@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.ExternalModuleDependency
+import org.gradle.api.artifacts.MinimalExternalModuleDependency
 import prism.libs
 
 // A module of values that windows show, and that draws nothing itself: the preferences, the index's rules and
@@ -10,8 +12,14 @@ plugins {
 	id("prism.compose-stability")
 }
 
-// The tests are compiled by it too, and need it the same way.
+// The runtime's classes alone, and none of what it depends on: the compiler needs them to run, and nothing here uses
+// the runtime itself. Taking what it depends on would take the versions it asks for (an older kotlinx-coroutines), not
+// the ones prism builds with, which a module of no dependencies of its own would then be built against; and the Nix
+// build's lock holds only those. The tests are compiled by it too, and need the same.
 dependencies {
-	compileOnly(libs.library("compose-runtime"))
-	testCompileOnly(libs.library("compose-runtime"))
+	for (compiled in listOf("compileOnly", "testCompileOnly"))
+		for (runtime in listOf("compose-runtime", "compose-runtime-annotation"))
+			addProvider<MinimalExternalModuleDependency, ExternalModuleDependency>(compiled, libs.library(runtime)) {
+				isTransitive = false
+			}
 }
