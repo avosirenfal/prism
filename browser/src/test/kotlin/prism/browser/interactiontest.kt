@@ -957,6 +957,13 @@ class InteractionTest {
 			field("rename").assertIsFocused()
 			field("rename").assertTextEquals("notes.md")
 			field("rename").performTextReplacement("journal.md")
+			// What is typed is the field's until it is given: no key is a change of the window's, which would draw all
+			// of it again for each.
+			assertEquals(
+				"notes.md",
+				session.state.value.renaming
+					?.text,
+			)
 			press(Key.Enter)
 
 			waitUntil(timeoutMillis = TIMEOUT) { work.resolve("journal.md").exists() }

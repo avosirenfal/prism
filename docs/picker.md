@@ -88,7 +88,7 @@ giving a state and an event and looking at what comes back, and that is what `St
 | `search` | the search of the index: what is typed, what it found, which match the arrows are on; or why there is none |
 | `layout`, `zooms`, `whole` | the listing as rows or as a gallery; how large each is drawn; and how large a gallery tile can be before it is larger than the gallery, as last measured |
 | `landing` | where the cursor goes when the next read of the folder arrives: the folder just left, a file just renamed |
-| `renaming` | a row whose name is being typed over, and the name as typed so far |
+| `renaming` | a row whose name is being typed over, and the name given: what is typed stays the field's own until Enter, or the field is left, so a key redraws the field alone and not the window |
 | `cursor` | the row the keyboard is on, and the row a Shift-range starts from |
 | `address` | the path across the top: steps to click, or a path being typed |
 | `notice` | a question or a message drawn over the picker ("already exists; replace it?") |

@@ -2320,10 +2320,19 @@ private fun NameOf(
 	}
 
 	val focus = remember { FocusRequester() }
+	// What is typed is the field's own until the name is given: a key is no change of the window's, which would draw
+	// the whole window again for each, and only the name given is.
+	var typed by remember(row.id) { mutableStateOf(renamed) }
+
+	/** The name typed given, and taken: the keyboard's leaving gives nothing new after. */
+	fun given() {
+		onEvent(BrowserEvent.RenameTyped(typed))
+		onEvent(BrowserEvent.Renamed)
+	}
 
 	Field(
-		renamed,
-		{ onEvent(BrowserEvent.RenameTyped(it)) },
+		typed,
+		{ typed = it },
 		modifier.testTag("rename"),
 		height = with(LocalDensity.current) { (style.lineHeight * 1.5f).toDp() },
 		focus = focus,
@@ -2332,14 +2341,14 @@ private fun NameOf(
 
 			TextRange(0, dot ?: it.length)
 		},
-		onLeave = { onEvent(BrowserEvent.Renamed) },
+		onLeave = ::given,
 		onKey = {
 			when {
 				it.type != KeyEventType.KeyDown -> false
 				// What the field says first, then the keyboard back: leaving the field then gives nothing new.
 				it.isEnter ->
 					true.also {
-						onEvent(BrowserEvent.Renamed)
+						given()
 						stops.listing.requestFocus()
 					}
 				it.key == Key.Escape ->
