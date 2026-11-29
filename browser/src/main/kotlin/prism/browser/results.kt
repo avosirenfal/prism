@@ -53,26 +53,31 @@ import androidx.compose.ui.unit.dp
  */
 
 /**
- * [count] results, each drawn by [row] in a row [rowHeight] tall, at most [height] of them in sight, the rest reached
- * by scrolling: with the wheel, or by moving [highlighted] (the row the arrows are on; none while they are on none),
- * which is kept in sight. [heading] is what is written over a result that begins a group; [onChoose] is a row clicked,
- * and [onMenu] one clicked with the other button, where that asks for anything. [onPlaced] is told where in the window
- * the highlighted row is, each time that changes: what a menu of that result is drawn by ([ActionMenuLayer]).
+ * [count] results, the one at each place being [itemAt] it, each drawn by [row] in a row [rowHeight] tall, at most
+ * [height] of them in sight, the rest reached by scrolling: with the wheel, or by moving [highlighted] (the row the
+ * arrows are on; none while they are on none), which is kept in sight. [heading] is what is written over a result that
+ * begins a group, and [rowTag] what a result's row is known by to the tests; [onChoose] is a row clicked, and [onMenu]
+ * one clicked with the other button, where that asks for anything. [onPlaced] is told where in the window the
+ * highlighted row is, each time that changes: what a menu of that result is drawn by ([ActionMenuLayer]).
+ *
+ * A row is drawn again only where what it shows has changed: the highlight moved by the arrows draws the row it left
+ * and the row it came to, and none of the rest.
  */
 @Composable
-fun ResultList(
+fun <T> ResultList(
 	count: Int,
+	itemAt: (Int) -> T,
 	highlighted: Int?,
 	rowHeight: Dp,
 	height: Dp,
 	modifier: Modifier = Modifier,
 	tag: String = "results-list",
 	heading: (Int) -> String? = { null },
-	rowTag: (Int) -> String = { "result:$it" },
+	rowTag: (T) -> String,
 	onMenu: ((Int) -> Unit)? = null,
 	onPlaced: ((Rect) -> Unit)? = null,
 	onChoose: (Int) -> Unit,
-	row: @Composable RowScope.(Int) -> Unit,
+	row: @Composable RowScope.(T) -> Unit,
 ) {
 	val state = rememberLazyListState()
 	val rowPixels = with(LocalDensity.current) { rowHeight.toPx() }
@@ -96,27 +101,20 @@ fun ResultList(
 				),
 		) {
 			items(count, key = { it }) { at ->
-				Column {
-					heading(at)?.let { ResultHeading(it) }
-					ResultRow(
-						at == highlighted,
-						rowHeight,
-						Modifier
-							.testTag(rowTag(at))
-							.then(
-								if (onMenu == null)
-									Modifier
-								else
-									Modifier.onSecondaryPress { onMenu(at) },
-							).then(
-								if (onPlaced == null || at != highlighted)
-									Modifier
-								else
-									Modifier.onGloballyPositioned { onPlaced(it.boundsInRoot()) },
-							),
-						{ onChoose(at) },
-					) { row(at) }
-				}
+				val item = itemAt(at)
+
+				ResultItem(
+					item,
+					at,
+					at == highlighted,
+					heading(at),
+					rowTag(item),
+					rowHeight,
+					onMenu,
+					onPlaced.takeIf { at == highlighted },
+					onChoose,
+					row,
+				)
 			}
 		}
 		if (state.canScroll)
@@ -125,6 +123,45 @@ fun ResultList(
 				Modifier.align(Alignment.CenterEnd),
 				tag = "$tag-scrollbar",
 			)
+	}
+}
+
+/**
+ * The result [item], the [at]th, with the [heading] over it that begins a group, if it does: its row [highlighted] or
+ * not, and known to the tests by [tag]. Everything it is given is a value, or a function the list holds on to, so that
+ * a row whose result and highlight are as they were is not drawn again.
+ */
+@Composable
+private fun <T> ResultItem(
+	item: T,
+	at: Int,
+	highlighted: Boolean,
+	heading: String?,
+	tag: String,
+	height: Dp,
+	onMenu: ((Int) -> Unit)?,
+	onPlaced: ((Rect) -> Unit)?,
+	onChoose: (Int) -> Unit,
+	row: @Composable RowScope.(T) -> Unit,
+) {
+	Column {
+		heading?.let { ResultHeading(it) }
+		ResultRow(
+			highlighted,
+			height,
+			Modifier
+				.testTag(tag)
+				.then(onMenu?.let { Modifier.onSecondaryPress { it(at) } } ?: Modifier)
+				.then(
+					onPlaced?.let {
+						Modifier.onGloballyPositioned { coordinates ->
+							it(coordinates.boundsInRoot())
+						}
+					}
+						?: Modifier,
+				),
+			{ onChoose(at) },
+		) { row(item) }
 	}
 }
 

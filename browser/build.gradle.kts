@@ -3,6 +3,7 @@
 // against a disk (browser.source), an index, and the desktop.
 plugins {
 	id("prism.compose")
+	`java-test-fixtures`
 }
 
 tasks.test {
@@ -39,4 +40,7 @@ dependencies {
 	// Compose's own test harness: the picker composed headless, and pressed and typed at as a user would.
 	@OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
 	testImplementation(compose.uiTest)
+	// The test fixtures count what is composed again (composed.kt), for this module's tests, the explorer's and the
+	// launcher's.
+	testFixturesImplementation(compose.runtime)
 }

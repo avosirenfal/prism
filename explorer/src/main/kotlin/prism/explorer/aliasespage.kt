@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import prism.browser.Card
+import prism.browser.Changer
 import prism.browser.Emphasis
 import prism.browser.Field
 import prism.browser.Glyph
@@ -38,7 +40,10 @@ import prism.browser.QueryColouring
 import prism.browser.Space
 import prism.browser.ToolButton
 import prism.browser.colouredQuery
+import prism.browser.rememberChanger
 import prism.index.query.AliasName
+import prism.index.query.AliasProblem
+import prism.index.query.Aliases
 import prism.index.query.QueryText
 import prism.browser.Page as PageLayout
 
@@ -60,10 +65,15 @@ private val NAME_WIDTH = 190.dp
 internal fun AliasesPage(edits: AliasEdits, onChange: (AliasEdits) -> Unit) {
 	// The row whose name the keyboard goes to once it is there: one just added.
 	var entering by remember { mutableStateOf<Int?>(null) }
+	// What a row changes is made from the edits as they are when it is changed: given that, and no more of the edits
+	// than what is its own to show, a row is composed again only when that changes, and not for what is typed into
+	// another.
+	val now by rememberUpdatedState(edits)
+	val change = rememberChanger(edits, onChange)
 
 	fun add() {
-		entering = edits.drafts.size
-		onChange(edits.added())
+		entering = now.drafts.size
+		change { it.added() }
 	}
 
 	PageLayout(
@@ -82,13 +92,17 @@ internal fun AliasesPage(edits: AliasEdits, onChange: (AliasEdits) -> Unit) {
 						AliasRow(
 							at,
 							draft,
-							edits,
+							edits.problemAt(at),
+							edits.hintAt(at),
+							// A query with no alias in it is read the same with none: given none, its row is not
+							// composed again as other aliases change.
+							edits.aliases.takeIf { AliasName.SIGN in draft.query } ?: Aliases.NONE,
 							enter = entering == at,
 							onEntered = { entering = null },
-							onChange = onChange,
+							change = change,
 							onNext = {
-								if (at == edits.drafts.lastIndex) {
-									if (!draft.blank)
+								if (at == now.drafts.lastIndex) {
+									if (!now.drafts[at].blank)
 										add()
 								} else {
 									entering = at + 1
@@ -133,22 +147,21 @@ private fun Headings() {
 private fun AliasRow(
 	at: Int,
 	draft: AliasDraft,
-	edits: AliasEdits,
+	problem: AliasProblem?,
+	hint: FolderHint?,
+	aliases: Aliases,
 	enter: Boolean,
 	onEntered: () -> Unit,
-	onChange: (AliasEdits) -> Unit,
+	change: Changer<AliasEdits>,
 	onNext: () -> Unit,
 ) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
 	val name = remember { FocusRequester() }
 	val query = remember { FocusRequester() }
-	val problem = edits.problemAt(at)
-	val hint = remember(edits, at) { edits.hintAt(at) }
-
 	val colouring =
-		remember(draft.query, edits.aliases, palette) {
-			QueryColouring(QueryText.read(draft.query, edits.aliases), palette)
+		remember(draft.query, aliases, palette) {
+			QueryColouring(QueryText.read(draft.query, aliases), palette)
 		}
 
 	LaunchedEffect(enter) {
@@ -177,7 +190,7 @@ private fun AliasRow(
 				draft.name,
 				// The `@` is how a name is used, and is shown after the field: typed here, it is not part of the name.
 				{ typed ->
-					onChange(edits.set(at) { copy(name = typed.removeSuffix("${AliasName.SIGN}")) })
+					change { it.set(at) { copy(name = typed.removeSuffix("${AliasName.SIGN}")) } }
 				},
 				Modifier.width(NAME_WIDTH).testTag("alias-name:$at"),
 				hint = "name",
@@ -188,7 +201,7 @@ private fun AliasRow(
 			)
 			Field(
 				draft.query,
-				{ typed -> onChange(edits.set(at) { copy(query = typed) }) },
+				{ typed -> change { it.set(at) { copy(query = typed) } } },
 				Modifier.weight(1f).testTag("alias-query:$at"),
 				hint = "Search",
 				focus = query,
@@ -202,7 +215,7 @@ private fun AliasRow(
 				"Remove",
 				enabled = true,
 				Modifier.testTag("alias-remove:$at"),
-			) { onChange(edits.removed(at)) }
+			) { change { it.removed(at) } }
 		}
 		when {
 			problem != null ->
@@ -237,7 +250,7 @@ private fun AliasRow(
 						maxLines = 1,
 						modifier =
 							Modifier.testTag("alias-mend:$at").clickable {
-								onChange(edits.set(at) { copy(query = hint.mended) })
+								change { it.set(at) { copy(query = hint.mended) } }
 							},
 					)
 				}

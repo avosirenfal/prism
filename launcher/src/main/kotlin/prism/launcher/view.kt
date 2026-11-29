@@ -465,18 +465,17 @@ private fun ColumnScope.Found(
 		} else {
 			ResultList(
 				state.entries.size,
+				state.entries::get,
 				state.highlighted,
 				LauncherDims.row,
 				height = Dp.Infinity,
 				tag = "launcher-results",
 				heading = state::headingAt,
-				rowTag = { "entry:${state.entries[it].key}" },
+				rowTag = { "entry:${it.key}" },
 				onMenu = { onEvent(LauncherEvent.MenuOpened(it)) },
 				onPlaced = onAnchor,
 				onChoose = { onEvent(LauncherEvent.Chosen(it)) },
-			) { at ->
-				val entry = state.entries[at]
-
+			) { entry ->
 				EntryIcon(entry, LauncherDims.icon)
 				Spacer(Modifier.width(Space.m))
 				ResultText(entry.title, entry.detail, entry.kind)

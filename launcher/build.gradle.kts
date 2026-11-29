@@ -14,6 +14,8 @@ dependencies {
 
 	@OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
 	testImplementation(compose.uiTest)
+	// What is composed again, counted (the browser's test fixtures).
+	testImplementation(testFixtures(project(":browser")))
 }
 
 tasks.test {

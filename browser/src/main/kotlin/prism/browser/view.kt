@@ -470,6 +470,8 @@ private fun Line(color: Color) =
  */
 @Composable
 private fun Toolbar(state: BrowserState, stops: Stops, onEvent: (BrowserEvent) -> Unit) {
+	// The menus read the state as they open, so that their buttons are not composed again with every change to it.
+	val now by rememberUpdatedState(state)
 	val bindings = LocalBindings.current
 
 	/** What [label] does, and the key that does it too, where there is one. */
@@ -487,7 +489,7 @@ private fun Toolbar(state: BrowserState, stops: Stops, onEvent: (BrowserEvent) -
 		// The window's own menu first, where a window's menu is on every desktop.
 		if (state.choosing is Choosing.Exploring) {
 			MenuButton(Glyph.Menu, "Menu", {
-				appMenuOf(state, bindings)
+				appMenuOf(now, bindings)
 			}, onEvent, Modifier.testTag("menu-button"))
 		}
 		// Then what closes the sidebar under it and opens it again: not where there is none.
@@ -565,20 +567,25 @@ private fun Toolbar(state: BrowserState, stops: Stops, onEvent: (BrowserEvent) -
 				modifier = Modifier.testTag("recent-tabbed").semantics { selected = view.tabbed },
 			) { onEvent(BrowserEvent.RecentsTabbed(!view.tabbed)) }
 		}
-		// Every window's, and kept: so it is here in a list too, where no picture is drawn to be seen going.
+
+		// Every window's, and kept: so it is here in a list too, where no picture is drawn to be seen going. Said to be
+		// on by what is held of it alone, not the state it is read from, so that the button is not composed again with
+		// every change to that.
+		val thumbnails = state.thumbnails
+
 		ToolButton(
-			if (state.thumbnails)
+			if (thumbnails)
 				Glyph.Pictures
 			else
 				Glyph.PicturesOff,
 			"Thumbnails",
 			enabled = state.listsFiles,
-			modifier = Modifier.testTag("thumbnails").semantics { selected = state.thumbnails },
+			modifier = Modifier.testTag("thumbnails").semantics { selected = thumbnails },
 		) { onEvent(BrowserEvent.ToggledThumbnails) }
 		MenuButton(
 			Glyph.Filter,
 			"Filters",
-			{ filterMenuOf(state) },
+			{ filterMenuOf(now) },
 			onEvent,
 			Modifier.testTag("filters"),
 			selected = state.entryFilters.kinds.isNotEmpty(),
@@ -985,6 +992,9 @@ private fun SidebarPane(
 	val bindings = LocalBindings.current
 	val source = remember { MutableInteractionSource() }
 	val felt = source.felt()
+	// The window as it is when a place's menu opens: read then, so that a place is drawn again only for what is
+	// shown of it.
+	val now by rememberUpdatedState(state)
 
 	/** Whether [item] is what the window shows. */
 	fun isShown(item: SidebarItem): Boolean =
@@ -1048,24 +1058,17 @@ private fun SidebarPane(
 				}
 				for (item in group.items) {
 					val index = items.indexOf(item)
-					val path = item.path
 
 					PlaceRow(
 						item,
 						current = isShown(item),
 						keyed = felt.ringed && index == at,
-						Modifier
-							.then(
-								path?.let {
-									Modifier.folderDrop(
-										it,
-										{ onEvent(BrowserEvent.Opened(it)) }.takeIf { path != state.folder },
-										onEvent,
-									)
-								} ?: Modifier,
-							).contextMenu(
-								menus,
-							) { held -> contextMenuOf(state, Target.Sidebar(item), bindings, held = held) },
+						opensOnDrop = item.path != state.folder,
+						menus = menus,
+						menuOf = { held ->
+							contextMenuOf(now, Target.Sidebar(item), bindings, held = held)
+						},
+						onEvent = onEvent,
 					) {
 						// A place clicked takes the keyboard to the places, as a list clicked does on any desktop.
 						at = index
@@ -1084,7 +1087,10 @@ private fun PlaceRow(
 	item: SidebarItem,
 	current: Boolean,
 	keyed: Boolean,
-	modifier: Modifier,
+	opensOnDrop: Boolean,
+	menus: ContextMenus<BrowserEvent>,
+	menuOf: (Set<Held>) -> Menu<BrowserEvent>?,
+	onEvent: (BrowserEvent) -> Unit,
 	onOpen: () -> Unit,
 ) {
 	val palette = LocalPalette.current
@@ -1099,8 +1105,22 @@ private fun PlaceRow(
 			else -> Color.Transparent
 		}
 
+	val path = item.path
+
 	Row(
-		modifier
+		Modifier
+			// A place on disk takes what is dropped on it, and opens, held there, where it is not the folder shown.
+			.then(
+				path?.let {
+					Modifier.folderDrop(
+						it,
+						{
+							onEvent(BrowserEvent.Opened(it))
+						}.takeIf { opensOnDrop },
+						onEvent,
+					)
+				} ?: Modifier,
+			).contextMenu(menus, menu = menuOf)
 			.fillMaxWidth()
 			.height(type.row)
 			.ring(keyed, palette.focus, outset = 0.dp, width = 1.5.dp)
@@ -1362,42 +1382,6 @@ private fun ListingPane(
 		draggedWith(row).let { all ->
 			all.mapNotNull { it.path }.takeIf { it.size == all.size }.orEmpty()
 		}
-
-	/**
-	 * [row] as something dragged, and, for a folder, as somewhere to drop: a drag of it is a drag of what it drags, and
-	 * a move another application made of them is the folder changed, read again.
-	 */
-	@Composable
-	fun dragging(row: Row): Modifier {
-		val pictures = rememberDragPictures()
-
-		return Modifier
-			.filesDragged(
-				paths = { dragged(row) },
-				// The row taken shows, and how many go with it.
-				picture = {
-					pictures(
-						Carrying(
-							if (row.isFolder) Glyph.Folder else Glyph.File,
-							row.category,
-							draggedWith(row).size,
-						),
-					)
-				},
-				onStart = { deferred = null },
-				onEnd = {
-					if (it == Transfer.Move)
-						onEvent(BrowserEvent.Refreshed)
-				},
-				// Entries of a place are dragged as what brings them out of it, where its place says what does.
-				carried = { state.carrying(draggedWith(row)) },
-			).then(
-				// Only a folder on disk takes what is dropped: a place's own folders are not there to put files in.
-				row.path?.takeIf { row.isFolder }?.let {
-					Modifier.folderDrop(it, { onEvent(BrowserEvent.Activated(row.id)) }, onEvent)
-				} ?: Modifier,
-			)
-	}
 
 	/** The rows a key acts on: those chosen, or the cursor's where none is. */
 	fun targets(): List<Row> =
@@ -1789,6 +1773,24 @@ private fun ListingPane(
 				}
 			}
 
+	// What a row asks of the listing as it is pressed, dragged, given its menu or its heading pressed: asked of the
+	// listing as it is when it is asked, so that a row is drawn again for what is shown of it alone, and not for every
+	// change of the window's (a key typed, the cursor moved).
+	val hands =
+		rememberUpdatedState(
+			RowHands(
+				press = ::press,
+				release = ::release,
+				menuOf = ::menuOf,
+				menuOpening = ::menuOpening,
+				draggedWith = ::draggedWith,
+				dragged = ::dragged,
+				carrying = { state.carrying(it) },
+				dragStarted = { deferred = null },
+				fold = ::fold,
+			),
+		)
+
 	BoxWithConstraints(
 		modifier
 			.fillMaxHeight()
@@ -1826,6 +1828,8 @@ private fun ListingPane(
 				else
 					0.dp
 		val sideways = wide > maxWidth
+		// How every row is drawn, the same for each: one value, equal to the last while what it says is the same.
+		val look = RowLook(columns, state.home, layout, dates, zoom)
 
 		Column(Modifier.fillMaxSize()) {
 			// The Recents page's rows are in its own order, under its own headings or tabs: there is none to choose.
@@ -1924,21 +1928,16 @@ private fun ListingPane(
 										)
 									},
 								) { row, scale ->
-									Tile(
+									GalleryTile(
 										row,
-										row.path,
 										chosen = row.id in chosen,
 										cursor = felt.ringed && row.id == cursor,
 										zoom = scale,
 										renamed = renaming?.takeIf { it.row == row.id }?.text,
 										stops = stops,
-										onPress = { press(row.id, it) },
-										onRelease = { release(row.id) },
+										menus = menus,
+										hands = hands,
 										onEvent = onEvent,
-										modifier =
-											dragging(row).contextMenu(menus, { menuOpening(row) }) { held ->
-												menuOf(row, held)
-											},
 									)
 								}
 							else ->
@@ -1964,44 +1963,25 @@ private fun ListingPane(
 												// What the Recents page says of the row: its section, and when.
 												val mark = marks[row.id]
 
-												RecentSlot(
-													mark,
+												ListedRow(
+													row,
+													look,
+													chosen = row.id in chosen,
+													cursor = felt.ringed && row.id == cursor,
+													renamed = renaming?.takeIf { it.row == row.id }?.text,
+													mark = mark,
 													over = headings[index].orEmpty(),
 													before = marks[rows.idAt((index - 1).coerceAtLeast(0))],
 													first = index == 0,
-													zoom = zoom,
 													dimmed = row.id in dimmed,
 													indented = tabs == null,
-													onToggle = ::fold,
-												) {
-													EntryRow(
-														row,
-														columns = if (mark == null) columns else RECENT_COLUMNS,
-														home = state.home,
-														layout = layout,
-														dates = dates,
-														chosen = row.id in chosen,
-														cursor = felt.ringed && row.id == cursor,
-														zoom = zoom,
-														renamed = renaming?.takeIf { it.row == row.id }?.text,
-														stops = stops,
-														onPress = { press(row.id, it) },
-														onRelease = { release(row.id) },
-														onEvent = onEvent,
-														modifier = dragging(row),
-														// The row's menu over its name, and the space after it in the name's column; the
-														// other columns are the listing's, whose menu is the folder's.
-														nameMenu =
-															Modifier.contextMenu(menus, { menuOpening(row) }) { held ->
-																menuOf(row, held)
-															},
-														quiet = mark?.stale == true,
-														trailing =
-															recent?.takeIf { mark != null }?.let { page ->
-																{ RecentAgo(mark!!.at, page.read, ago, zoom) }
-															},
-													)
-												}
+													read = recent?.read,
+													ago = ago,
+													stops = stops,
+													menus = menus,
+													hands = hands,
+													onEvent = onEvent,
+												)
 											}
 											// The headings of the sections collapsed after the last row are over no row: in a place of
 											// their own, past every row's, so that a row's place in the list is still its place among
@@ -2572,6 +2552,9 @@ private fun ColumnHeadings(
 	onEvent: (BrowserEvent) -> Unit,
 ) {
 	val type = LocalType.current
+	// What a heading's menu offers is read from the state as the menu opens: the headings are not composed again for
+	// every change to a state they do not show.
+	val now by rememberUpdatedState(state)
 
 	Box(
 		Modifier
@@ -2599,6 +2582,10 @@ private fun ColumnHeadings(
 				// Each heading is its column's wherever it stands, so that one hidden takes only its own with it
 				// (and its own menu, where that is the one open).
 				key(heading.id) {
+					// The column alone in what its menu is made from: the setting is a type of the preferences', which
+					// Compose cannot tell is unchanging, and a function holding it would be made anew every time.
+					val column = heading.id
+
 					HeaderCell(
 						heading,
 						state.kind.labelOf(heading.id),
@@ -2606,7 +2593,8 @@ private fun ColumnHeadings(
 						Modifier.width(layout.of(heading.id)),
 						align = heading.aligned,
 						enabled = (state.listing as? Listing.Found)?.orders(heading.id) != false,
-						menu = Modifier.contextMenu(menus) { headingsMenuOf(state, heading.id) },
+						menus,
+						menuOf = { headingsMenuOf(now, column) },
 						onEvent,
 					)
 				}
@@ -2625,6 +2613,7 @@ private fun SortHeadings(
 	onEvent: (BrowserEvent) -> Unit,
 ) {
 	val type = LocalType.current
+	val now by rememberUpdatedState(state)
 
 	Row(
 		Modifier
@@ -2644,7 +2633,8 @@ private fun SortHeadings(
 				Modifier,
 				align = Align.Start,
 				enabled = (state.listing as? Listing.Found)?.orders(column) != false,
-				menu = Modifier.contextMenu(menus) { headingsMenuOf(state, column) },
+				menus,
+				menuOf = { headingsMenuOf(now, column) },
 				onEvent,
 			)
 	}
@@ -2655,7 +2645,7 @@ private fun SortHeadings(
  * [layoutOf], from the rows' room and what each column needs.
  */
 @Immutable
-private class ColumnLayout(
+private data class ColumnLayout(
 	private val widths: Map<ColumnId, Dp>,
 	val row: Dp,
 ) {
@@ -2718,7 +2708,8 @@ private fun HeaderCell(
 	modifier: Modifier,
 	align: Align,
 	enabled: Boolean,
-	menu: Modifier,
+	menus: ContextMenus<BrowserEvent>,
+	menuOf: (Set<Held>) -> Menu<BrowserEvent>?,
 	onEvent: (BrowserEvent) -> Unit,
 ) {
 	val palette = LocalPalette.current
@@ -2730,7 +2721,7 @@ private fun HeaderCell(
 	Row(
 		modifier
 			.fillMaxHeight()
-			.then(menu)
+			.contextMenu(menus, menu = menuOf)
 			.background(
 				if (felt.hovered && enabled)
 					palette.hover
@@ -2927,6 +2918,175 @@ private fun rememberCharacterWidth(style: TextStyle): Dp {
 				.toDp()
 		} / sample.length
 	}
+}
+
+/**
+ * What a row of the listing asks of it, as it is when asked: to be pressed and let go, its menu (and what opening it
+ * does first), what dragging it drags, and a section of the Recents page folded. Given to each row as the latest of
+ * these ([androidx.compose.runtime.State]), so that the row itself is drawn again only for what is shown of it.
+ */
+private class RowHands(
+	val press: (RowId, Press) -> Unit,
+	val release: (RowId) -> Unit,
+	val menuOf: (Row, Set<Held>) -> Menu<BrowserEvent>,
+	val menuOpening: (Row) -> Unit,
+	val draggedWith: (Row) -> List<Row>,
+	val dragged: (Row) -> List<Path>,
+	val carrying: (List<Row>) -> Carried?,
+	val dragStarted: () -> Unit,
+	val fold: (RecentSection) -> Unit,
+)
+
+/** How every row of a listing is drawn, besides what it is: its columns, as laid out, at the listing's zoom. */
+@Immutable
+private data class RowLook(
+	val columns: List<ColumnSetting>,
+	val home: Path,
+	val layout: ColumnLayout,
+	val dates: DateWidths,
+	val zoom: Float,
+)
+
+/**
+ * [row] as something dragged (what [hands] says dragging it drags), and, for a folder on disk, as somewhere to drop:
+ * a move another application made of what was dragged is the folder changed, read again.
+ */
+@Composable
+private fun draggingOf(
+	row: Row,
+	hands: androidx.compose.runtime.State<RowHands>,
+	onEvent: (BrowserEvent) -> Unit,
+): Modifier {
+	val pictures = rememberDragPictures()
+
+	return Modifier
+		.filesDragged(
+			paths = { hands.value.dragged(row) },
+			// The row taken shows, and how many go with it.
+			picture = {
+				pictures(
+					Carrying(
+						if (row.isFolder) Glyph.Folder else Glyph.File,
+						row.category,
+						hands.value.draggedWith(row).size,
+					),
+				)
+			},
+			onStart = { hands.value.dragStarted() },
+			onEnd = {
+				if (it == Transfer.Move)
+					onEvent(BrowserEvent.Refreshed)
+			},
+			// Entries of a place are dragged as what brings them out of it, where its place says what does.
+			carried = { hands.value.carrying(hands.value.draggedWith(row)) },
+		).then(
+			// Only a folder on disk takes what is dropped: a place's own folders are not there to put files in.
+			row.path?.takeIf { row.isFolder }?.let {
+				Modifier.folderDrop(it, { onEvent(BrowserEvent.Activated(row.id)) }, onEvent)
+			} ?: Modifier,
+		)
+}
+
+/**
+ * A row of the list, with what the Recents page puts around it ([RecentSlot]), where it is the page's: given what is
+ * shown of it alone, and what it asks of the listing ([hands]) as the listing is when it asks, so that a change of the
+ * window's that changes nothing of the row (a key typed, the cursor moved to another row) does not draw it again.
+ */
+@Composable
+private fun ListedRow(
+	row: Row,
+	look: RowLook,
+	chosen: Boolean,
+	cursor: Boolean,
+	renamed: String?,
+	mark: RecentPage.Mark?,
+	over: List<RecentPage.Heading>,
+	before: RecentPage.Mark?,
+	first: Boolean,
+	dimmed: Boolean,
+	indented: Boolean,
+	read: java.time.Instant?,
+	ago: Dp,
+	stops: Stops,
+	menus: ContextMenus<BrowserEvent>,
+	hands: androidx.compose.runtime.State<RowHands>,
+	onEvent: (BrowserEvent) -> Unit,
+) {
+	RecentSlot(
+		mark,
+		over = over,
+		before = before,
+		first = first,
+		zoom = look.zoom,
+		dimmed = dimmed,
+		indented = indented,
+		onToggle = { hands.value.fold(it) },
+	) {
+		EntryRow(
+			row,
+			columns =
+				if (mark == null)
+					look.columns
+				else
+					RECENT_COLUMNS,
+			home = look.home,
+			layout = look.layout,
+			dates = look.dates,
+			chosen = chosen,
+			cursor = cursor,
+			zoom = look.zoom,
+			renamed = renamed,
+			stops = stops,
+			onPress = { hands.value.press(row.id, it) },
+			onRelease = { hands.value.release(row.id) },
+			onEvent = onEvent,
+			modifier = draggingOf(row, hands, onEvent),
+			// The row's menu over its name, and the space after it in the name's column; the other columns are the
+			// listing's, whose menu is the folder's.
+			nameMenu =
+				Modifier.contextMenu(menus, { hands.value.menuOpening(row) }) { held ->
+					hands.value.menuOf(row, held)
+				},
+			quiet = mark?.stale == true,
+			trailing =
+				read?.takeIf { mark != null }?.let { at ->
+					{ RecentAgo(mark!!.at, at, ago, look.zoom) }
+				},
+		)
+	}
+}
+
+/** A tile of the gallery, given what is shown of it alone, as a row of the list is ([ListedRow]). */
+@Composable
+private fun GalleryTile(
+	row: Row,
+	chosen: Boolean,
+	cursor: Boolean,
+	zoom: Float,
+	renamed: String?,
+	stops: Stops,
+	menus: ContextMenus<BrowserEvent>,
+	hands: androidx.compose.runtime.State<RowHands>,
+	onEvent: (BrowserEvent) -> Unit,
+) {
+	Tile(
+		row,
+		row.path,
+		chosen = chosen,
+		cursor = cursor,
+		zoom = zoom,
+		renamed = renamed,
+		stops = stops,
+		onPress = { hands.value.press(row.id, it) },
+		onRelease = { hands.value.release(row.id) },
+		onEvent = onEvent,
+		modifier =
+			draggingOf(row, hands, onEvent).contextMenu(menus, {
+				hands.value.menuOpening(row)
+			}) { held ->
+				hands.value.menuOf(row, held)
+			},
+	)
 }
 
 @Composable

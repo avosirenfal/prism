@@ -1,5 +1,6 @@
 package prism.explorer
 
+import androidx.compose.runtime.Immutable
 import java.nio.file.Path
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -36,7 +37,11 @@ import prism.thumbnails.Totals
  * had been left.
  */
 
-/** What the Thumbnails page shows that it does not set: what the running prism says of its thumbnails. */
+/**
+ * What the Thumbnails page shows that it does not set: what the running prism says of its thumbnails. Values all, a
+ * path among them, which Compose cannot tell is one: so said, the page's sections are compared by what these say.
+ */
+@Immutable
 data class ThumbnailFacts(
 	/** Where thumbnails are kept where no folder is set. */
 	val default: Path = ThumbnailCache.defaultRoot(),

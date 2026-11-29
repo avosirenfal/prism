@@ -109,15 +109,16 @@ fun DmenuPane(
 			if (state.lines.isNotEmpty())
 				ResultList(
 					state.lines.size,
+					state.lines::get,
 					state.highlighted,
 					LauncherDims.row,
 					height = Dp.Infinity,
 					tag = "launcher-results",
 					heading = { at -> state.heading.takeIf { at == 0 } },
-					rowTag = { "line:${state.lines[it].at}" },
+					rowTag = { "line:${it.at}" },
 					onChoose = { onEvent(DmenuEvent.Chosen(it)) },
-				) { at ->
-					ResultText(state.lines[at].text, "")
+				) { line ->
+					ResultText(line.text, "")
 				}
 			// Given lines, and none of them fits: said, with what Enter then answers. Given none, it is a question
 			// with no choices to it, and what is typed is the answer from the start.

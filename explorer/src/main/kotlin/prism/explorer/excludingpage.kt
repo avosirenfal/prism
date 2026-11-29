@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +45,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.delay
 import prism.browser.Card
+import prism.browser.Changer
 import prism.browser.Emphasis
 import prism.browser.Field
 import prism.browser.Finder
@@ -64,6 +66,7 @@ import prism.browser.Switch
 import prism.browser.Tone
 import prism.browser.ToolButton
 import prism.browser.colouredQuery
+import prism.browser.rememberChanger
 import prism.index.Exclusions
 import prism.index.FeedKind
 import prism.index.Keeping
@@ -136,6 +139,11 @@ internal fun ExcludingPage(
 	onChange: (ExcludingEdits) -> Unit,
 ) {
 	val type = LocalType.current
+	// The rules worked out again only when what they are made from changes, and not with each letter typed to add one:
+	// the same rules, so that a row is composed again only where its own rule has changed. What a row changes is made
+	// from the edits as they are when it is clicked.
+	val rules = remember(edits.kept, edits.home) { edits.rules.rules }
+	val change = rememberChanger(edits, onChange)
 
 	PageLayout(
 		"Indexing",
@@ -150,11 +158,12 @@ internal fun ExcludingPage(
 			Text("Your rules", style = type.heading)
 			Card {
 				Adding(edits, onChange)
-				if (edits.own.isNotEmpty())
+				rules.filterNot { it.builtIn }.takeIf { it.isNotEmpty() }?.let { own ->
 					Column(Modifier.padding(vertical = Space.s)) {
-						for (rule in edits.own)
-							RuleRow(rule, edits, onChange)
+						for (rule in own)
+							RuleRow(rule, edits.excluded(rule), edits.home, change)
 					}
+				}
 			}
 		}
 		Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -169,8 +178,8 @@ internal fun ExcludingPage(
 			}
 			Card {
 				Column(Modifier.padding(vertical = Space.s)) {
-					for (rule in edits.builtIn)
-						RuleRow(rule, edits, onChange)
+					for (rule in rules.filter { it.builtIn })
+						RuleRow(rule, edits.excluded(rule), edits.home, change)
 				}
 			}
 		}
@@ -581,12 +590,13 @@ private fun Adding(edits: ExcludingEdits, onChange: (ExcludingEdits) -> Unit) {
 @Composable
 private fun RuleRow(
 	rule: Exclusions.Rule,
-	edits: ExcludingEdits,
-	onChange: (ExcludingEdits) -> Unit,
+	excluded: Excluded,
+	home: Path,
+	change: Changer<ExcludingEdits>,
 ) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
-	val text = remember(rule, palette) { shown(rule, edits.home, palette) }
+	val text = remember(rule, palette) { shown(rule, home, palette) }
 
 	Row(
 		Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.xs),
@@ -594,8 +604,8 @@ private fun RuleRow(
 		horizontalArrangement = Arrangement.spacedBy(Space.m),
 	) {
 		if (rule.builtIn)
-			Switch(rule.on, Modifier.testTag("rule-on:${rule.written}")) {
-				onChange(edits.switched(rule.written, it))
+			Switch(rule.on, Modifier.testTag("rule-on:${rule.written}")) { on ->
+				change { it.switched(rule.written, on) }
 			}
 		Text(
 			text,
@@ -614,18 +624,18 @@ private fun RuleRow(
 		)
 		Segmented(
 			Excluded.entries,
-			edits.excluded(rule),
+			excluded,
 			::labelOf,
 			Modifier.width(DOING_WIDTH),
 			tag = "rule-doing:${rule.written}",
 			enabled = rule.on,
-		) { onChange(edits.doing(rule.written, it)) }
+		) { doing -> change { it.doing(rule.written, doing) } }
 		if (!rule.builtIn)
 			ToolButton(
 				Glyph.Close,
 				"Remove",
 				enabled = true,
 				Modifier.testTag("rule-remove:${rule.written}"),
-			) { onChange(edits.removed(rule.written)) }
+			) { change { it.removed(rule.written) } }
 	}
 }

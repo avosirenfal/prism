@@ -43,7 +43,10 @@ it; with no windows' thread, AWT's runs them as it would. See "When a frame fail
 **A frame.** Each window has a Compose scene (`CanvasLayersComposeScene`) and its recomposer (`FrameRecomposer`, as
 Compose 1.12 has platforms drive frames). When the scene says something changed, the window asks for a frame; the
 loop then runs the recomposer's frame, lays the scene out and draws it. A window with nothing to change draws nothing,
-and the loop sleeps until an event comes.
+and the loop sleeps until an event comes. A frame asked for draws only where its composing and laying out left
+something to draw: what is composed can write state as it is (a `rememberUpdatedState`, a field's text), which asks
+for another frame though nothing it shows has changed, and that frame composes and lays out (finding nothing to do) and
+draws nothing. A window resized, shown, or moved to a display of another scale is drawn whatever is pending.
 
 **Events, a frame's worth at a time** (`queue.kt`). Between frames the loop takes the events queued when it looks, and
 no more: what comes while they are handled waits for the next frame. Of the pointer's moves one after another (the same

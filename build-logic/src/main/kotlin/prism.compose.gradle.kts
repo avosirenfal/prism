@@ -18,6 +18,13 @@ dependencies {
 	implementation(libs.library("compose-material3"))
 }
 
+// What the compiler is told is a value though it is another module's: compose-stability.conf says which, and why.
+composeCompiler {
+	stabilityConfigurationFiles.add(
+		rootProject.layout.projectDirectory.file("compose-stability.conf"),
+	)
+}
+
 tasks.withType<Test>().configureEach {
 	jvmArgs(
 		"-Dskiko.renderApi=SOFTWARE",

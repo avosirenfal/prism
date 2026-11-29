@@ -187,13 +187,16 @@ fun SettingsView(
 	// The keys as they are applied, not as the bindings page is changing them.
 	val bindings = remember(settings.base) { Bindings.of(settings.base) }
 	val filter = remember { FocusRequester() }
+	// The page chosen is made from the settings as they are when it is chosen: the list of pages is not composed again
+	// for every change to settings it does not show.
+	val now by rememberUpdatedState(settings)
 
 	SettingsFrame(
 		Page.entries,
 		settings.page,
 		Page::label,
 		::glyphOf,
-		onPage = { onChange(settings.copy(page = it)) },
+		onPage = { onChange(now.copy(page = it)) },
 		rebinding = settings.rebound.takeIf { settings.page == Page.Bindings },
 		onRebinding = { onChange(settings.rebound(it)) },
 		changed = settings.changed,

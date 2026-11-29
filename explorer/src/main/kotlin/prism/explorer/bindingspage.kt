@@ -53,6 +53,7 @@ import prism.browser.Act
 import prism.browser.Bindable
 import prism.browser.ButtonRow
 import prism.browser.Card
+import prism.browser.Changer
 import prism.browser.Chip
 import prism.browser.Chord
 import prism.browser.Divider
@@ -69,6 +70,7 @@ import prism.browser.Radius
 import prism.browser.Space
 import prism.browser.ToolButton
 import prism.browser.mouseChords
+import prism.browser.rememberChanger
 import prism.window.WindowLocals
 import prism.browser.Page as PageLayout
 
@@ -122,6 +124,10 @@ private fun ColumnScope.Bindings(
 	val list = rememberLazyListState()
 	val finding = rebinding.finding
 	val seeking = rebinding.hearing as? Hearing.Seeking
+	// What a row changes is made from the bindings as they are when it is clicked: given this, and no more of the
+	// bindings than its own chords and whether one of its places is waiting for a key, a row is composed again only
+	// when those change, and not for every letter typed into the filter.
+	val change = rememberChanger(rebinding, onChange)
 
 	// Those shown, in their groups, in the order the actions are in: a group with none shown is not there.
 	val groups =
@@ -174,12 +180,12 @@ private fun ColumnScope.Bindings(
 				selected = seeking != null || finding is Finding.Shortcut,
 			) {
 				// Opened afresh, every action is shown until a shortcut is pressed; pressed again, it closes.
-				onChange(
-					if (seeking != null)
-						rebinding.finding(Finding.ALL)
+				change {
+					if (it.hearing is Hearing.Seeking)
+						it.finding(Finding.ALL)
 					else
-						rebinding.seeking(),
-				)
+						it.seeking()
+				}
 			}
 			if (seeking != null)
 				FindShortcut(seeking.found, onPressed = { onChange(rebinding.pressed(it)) }) {
@@ -213,7 +219,12 @@ private fun ColumnScope.Bindings(
 			groups.entries.forEachIndexed { at, (group, actions) ->
 				item(key = "group:${group.label}") { GroupHeading(group, first = at == 0) }
 				items(actions, key = { it.key }) { action ->
-					BindingRow(action, rebinding, onChange)
+					BindingRow(
+						action,
+						rebinding.bindings.of(action),
+						rebinding.awaited?.takeIf { it.action == action },
+						change,
+					)
 				}
 			}
 			if (groups.isEmpty())
@@ -367,12 +378,12 @@ private fun FindShortcut(chord: Chord?, onPressed: (Chord) -> Unit, onClose: () 
 @Composable
 private fun BindingRow(
 	action: Bindable,
-	rebinding: Rebinding,
-	onChange: (Rebinding) -> Unit,
+	chords: List<Chord>,
+	awaited: Slot?,
+	change: Changer<Rebinding>,
 ) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
-	val chords = rebinding.bindings.of(action)
 	val changed = chords != action.defaults
 	val hover = remember { MutableInteractionSource() }
 	val hovered by hover.collectIsHoveredAsState()
@@ -425,25 +436,28 @@ private fun BindingRow(
 		) {
 			chords.forEach { chord ->
 				val slot = Slot.Bound(action, chord)
-				val awaited = rebinding.awaited == slot
+				val pressing = awaited == slot
 
 				Chip(
-					if (awaited) "Press a key…" else chord.toString(),
-					Modifier.testTag("chord:${if (awaited) "awaited" else chord.toString()}"),
-					strong = awaited,
+					if (pressing)
+						"Press a key…"
+					else
+						chord.toString(),
+					Modifier.testTag("chord:${if (pressing) "awaited" else chord.toString()}"),
+					strong = pressing,
 					removeTag = "remove:$chord",
-					onRemove = { onChange(rebinding.removed(slot)) }.takeIf { !awaited },
-				) { onChange(rebinding.awaiting(slot)) }
+					onRemove = { change { it.removed(slot) } }.takeIf { !pressing },
+				) { change { it.awaiting(slot) } }
 			}
 
 			val added = Slot.New(action)
-			val adding = rebinding.awaited == added
+			val adding = awaited == added
 
 			Chip(
 				if (adding) "Press a key…" else "+",
 				Modifier.testTag(if (adding) "chord:awaited" else "chord:+"),
 				strong = adding,
-			) { onChange(rebinding.awaiting(added)) }
+			) { change { it.awaiting(added) } }
 		}
 		// Its room is kept where there is nothing to reset, so the chords of every row start at the same place.
 		Text(
@@ -461,7 +475,7 @@ private fun BindingRow(
 					.then(
 						if (changed)
 							Modifier
-								.clickable { onChange(rebinding.reset(action)) }
+								.clickable { change { it.reset(action) } }
 								.testTag("reset:${action.key}")
 						else
 							Modifier,

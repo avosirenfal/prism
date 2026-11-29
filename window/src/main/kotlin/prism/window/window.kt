@@ -236,6 +236,12 @@ class NativeWindow internal constructor(
 	internal var wantsFrame = true
 		private set
 
+	/**
+	 * Whether the next frame is drawn whatever the scene says it has to draw: the window's pixels are new, or gone
+	 * (it is shown, uncovered, resized, or scaled), and only a drawing of the whole of it puts them back.
+	 */
+	private var mustDraw = true
+
 	// What fails as the window's content is composed again, or in an effect or a coroutine of it, never reaches
 	// whoever asked for the frame: the recomposer's own coroutine ends with it, and tells whoever is in its context.
 	private val recomposer =
@@ -723,10 +729,18 @@ class NativeWindow internal constructor(
 
 		val drew =
 			try {
+				// Composed and laid out first, and drawn only where that left something to draw: a frame is asked for
+				// as state is written while the last was composed (what an effect remembers of it, a field's text),
+				// which nothing shown reads, and drawing the whole window again for it drew what was there already.
+				recomposer.performFrame(nanos)
+				scene.measureAndLayout()
+
+				if (!mustDraw && !scene.hasPendingDraw && before.drawn)
+					return asked()
+
+				mustDraw = false
 				pixels.frame(pixelSize.width, pixelSize.height) { canvas ->
 					canvas.clear(0)
-					recomposer.performFrame(nanos)
-					scene.measureAndLayout()
 					scene.draw(canvas.asComposeCanvas())
 				}
 			} catch (error: RuntimeException) {
@@ -756,7 +770,11 @@ class NativeWindow internal constructor(
 		}
 		// On the screen with a frame in it from here on; unless it failed as the frame was drawn, which it stays.
 		life = life.drawnIn()
+		asked()
+	}
 
+	/** Another frame asked for, where what the last left wants one: more to compose, lay out or draw. */
+	private fun asked() {
 		if (scene.hasPendingDraw || scene.hasPendingMeasureOrLayout ||
 			recomposer.hasPendingWork()
 		)
@@ -792,6 +810,7 @@ class NativeWindow internal constructor(
 			SDL_EVENT_WINDOW_RESIZED, SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED -> {
 				pixelSize = pixelSizeOf()
 				scene.size = pixelSize
+				mustDraw = true
 				invalidate()
 			}
 			SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED -> {
@@ -799,10 +818,12 @@ class NativeWindow internal constructor(
 				scene.density = density
 				pixelSize = pixelSizeOf()
 				scene.size = pixelSize
+				mustDraw = true
 				invalidate()
 			}
 			SDL_EVENT_WINDOW_EXPOSED, SDL_EVENT_WINDOW_SHOWN -> {
 				wantsFrame = false
+				mustDraw = true
 				invalidate()
 			}
 			SDL_EVENT_WINDOW_FOCUS_GAINED -> {

@@ -354,13 +354,14 @@ private fun Searching(
 	if (search.listed > 0)
 		ResultList(
 			search.listed,
+			search::listedAt,
 			search.highlighted,
 			rowHeight = type.row + Space.xs,
 			height = (type.row + Space.xs) * Search.SHOWN,
 			modifier = Modifier.padding(horizontal = Space.s).padding(bottom = Space.s),
 			tag = "matches",
-			rowTag = { at ->
-				when (val listed = search.listedAt(at)) {
+			rowTag = { listed ->
+				when (listed) {
 					null -> "match:"
 					is Search.Listed.Prisms -> "own:${listed.own.title}"
 					is Search.Listed.Named -> "alias:${listed.alias.name}"
@@ -371,8 +372,8 @@ private fun Searching(
 			onMenu = { onEvent(BrowserEvent.MatchMenuOpened(it)) },
 			onPlaced = onAnchor,
 			onChoose = { onEvent(BrowserEvent.MatchChosen(it)) },
-		) { at ->
-			when (val listed = search.listedAt(at)) {
+		) { listed ->
+			when (listed) {
 				null -> Unit
 				is Search.Listed.Prisms -> OwnResult(listed.own)
 				is Search.Listed.Named -> AliasResult(listed.alias)

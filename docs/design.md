@@ -144,3 +144,10 @@ Paste, Select all, `PrismContextMenus`), are drawn by one `MenuPopup`, so they l
 - Whatever has no words has a tip.
 - A dialog's buttons are in one order, the primary last.
 - Text sizes are the user's, in points, and everything measured from text follows them.
+- A part is given what it shows, not the state it is shown from. A row given the whole state, or a function made from
+  it, is composed again whenever anything in the state changes, a letter typed elsewhere or the cursor on another row,
+  since what it is given is never what it was given last: the rows of a page are then composed again for every key. So
+  a part is given its own values, and its handlers read the state only when they run: the view holds the state with
+  `rememberUpdatedState`, and a handler made from that holder, and from values alone, is the same handler every time.
+  Another module's values that Compose cannot see are values are named in `compose-stability.conf`, so they are
+  compared by what they hold. `RecompositionTest` counts what a key composes, and says where a part is given too much.

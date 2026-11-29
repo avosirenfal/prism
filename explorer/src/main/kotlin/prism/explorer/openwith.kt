@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -201,8 +202,12 @@ fun OpenWithView(choice: Choice, explorer: Explorer, onClose: () -> Unit) {
 	var failure by remember { mutableStateOf<String?>(null) }
 	val filter = remember { FocusRequester() }
 	val chooser = edited ?: loaded ?: return Message("Loading applications…")
+	// What a row does when clicked is made from the chooser as it is then: the rows are not composed again for every
+	// move of the arrows, or letter typed, that leaves them as they were.
+	val now by rememberUpdatedState(chooser)
 
-	fun confirm() {
+	/** The application [chooser] has chosen opened with, as it says: by default, the chooser as it is now. */
+	fun confirm(chooser: Chooser = now) {
 		val application = chooser.chosen ?: return
 
 		scope.launch {
@@ -271,10 +276,12 @@ fun OpenWithView(choice: Choice, explorer: Explorer, onClose: () -> Unit) {
 									)
 								},
 								onDoubleClick = {
-									edited = chooser.copy(chosen = application)
-									confirm()
+									val picked = now.copy(chosen = application)
+
+									edited = picked
+									confirm(picked)
 								},
-							) { edited = chooser.copy(chosen = application) }
+							) { edited = now.copy(chosen = application) }
 						}
 					}
 					if (chooser.shown.isEmpty())

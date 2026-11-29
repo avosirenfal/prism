@@ -14,6 +14,8 @@ dependencies {
 
 	@OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
 	testImplementation(compose.uiTest)
+	// What is composed again, counted (the browser's test fixtures).
+	testImplementation(testFixtures(project(":browser")))
 }
 
 // prism's icon as a Mac's are drawn (nix/prism.icns, which tools/icons draws from nix/prism.svg), kept beside the

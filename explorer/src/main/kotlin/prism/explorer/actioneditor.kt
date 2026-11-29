@@ -91,6 +91,7 @@ import prism.browser.ToolButton
 import prism.browser.World
 import prism.browser.felt
 import prism.browser.menu
+import prism.browser.rememberChanger
 import prism.browser.ring
 import prism.preferences.Declared
 import prism.preferences.WhenSpec
@@ -1191,7 +1192,11 @@ internal fun ActionEditor(
 		}
 	val example = remember(acting, spec) { exampleOf(acting, spec, world) }
 
-	fun typed(form: ActionForm) = onChange(settings.copy(modal = modal.copy(form = form)))
+	// What each field changes is made from the form as it is when it changes, through these: what a field is given to
+	// do then stays the same as the others are typed into, and they are not composed again for it.
+	val change = rememberChanger(modal) { onChange(settings.copy(modal = it)) }
+
+	fun typed(edit: ActionForm.() -> ActionForm) = change { it.copy(form = it.form.edit()) }
 
 	fun close() = onChange(settings.copy(modal = null))
 
@@ -1224,12 +1229,12 @@ internal fun ActionEditor(
 					form.label,
 					form.submenu,
 					EXAMPLE_NAMES,
-					onLabel = { typed(form.named(it, catalog.ids)) },
-					onSubmenu = { typed(form.copy(submenu = it)) },
+					onLabel = { typed { named(it, catalog.ids) } },
+					onSubmenu = { typed { copy(submenu = it) } },
 				)
 				Headed("Type") {
 					Segmented(Does.entries, form.does, Does::label, tag = "does") {
-						typed(form.copy(does = it))
+						typed { copy(does = it) }
 					}
 				}
 				when (form.does) {
@@ -1248,10 +1253,10 @@ internal fun ActionEditor(
 							onAsk = { at, folder ->
 								val name = answerName(form.asks, folder)
 
-								typed(
-									form.copy(
+								typed {
+									copy(
 										asks =
-											form.asks +
+											asks +
 												AskForm(
 													name,
 													folder,
@@ -1261,16 +1266,16 @@ internal fun ActionEditor(
 														"Enter a value",
 												),
 										ways =
-											form.ways.mapIndexed { index, way ->
+											ways.mapIndexed { index, way ->
 												if (index == at)
 													way.copy(command = way.command.with("{$name}"))
 												else
 													way
 											},
-									),
-								)
+									)
+								}
 							},
-						) { typed(form.copy(ways = it)) }
+						) { typed { copy(ways = it) } }
 						ExampleSaid(example)
 						if (form.asks.isNotEmpty())
 							Headed(
@@ -1279,17 +1284,17 @@ internal fun ActionEditor(
 							) {
 								form.asks.forEachIndexed { at, ask ->
 									fun asking(to: AskForm) =
-										typed(
-											form.copy(
+										typed {
+											copy(
 												asks =
-													form.asks.mapIndexed { index, was ->
+													asks.mapIndexed { index, was ->
 														if (index == at)
 															to
 														else
 															was
 													},
-											),
-										)
+											)
+										}
 
 									Row(
 										verticalAlignment = Alignment.CenterVertically,
@@ -1326,9 +1331,9 @@ internal fun ActionEditor(
 											enabled = true,
 											Modifier.testTag("ask-remove:$at"),
 										) {
-											typed(
-												form.copy(asks = form.asks.filterIndexed { index, _ -> index != at }),
-											)
+											typed {
+												copy(asks = asks.filterIndexed { index, _ -> index != at })
+											}
 										}
 									}
 								}
@@ -1341,7 +1346,7 @@ internal fun ActionEditor(
 							"show-folder",
 							hint = "{parent}",
 							mono = true,
-						) { typed(form.copy(folder = it)) }
+						) { typed { copy(folder = it) } }
 						Fields(
 							1f to {
 								Typed(
@@ -1350,11 +1355,11 @@ internal fun ActionEditor(
 									"show-choose",
 									hint = "{name}",
 									mono = true,
-								) { typed(form.copy(folderChoose = it)) }
+								) { typed { copy(folderChoose = it) } }
 							},
 							1f to {
 								Choice("Open it in", Opens.entries, form.opens, "opens", Opens::label) {
-									typed(form.copy(opens = it))
+									typed { copy(opens = it) }
 								}
 							},
 						)
@@ -1367,7 +1372,7 @@ internal fun ActionEditor(
 								form.place.takeIf { it in places }.orEmpty(),
 								{ it.ifEmpty { "Choose a place…" } },
 								Modifier.fillMaxWidth().testTag("show-place"),
-							) { typed(form.copy(place = it)) }
+							) { typed { copy(place = it) } }
 						}
 						places[form.place]?.takes?.forEach { name ->
 							Typed(
@@ -1376,10 +1381,10 @@ internal fun ActionEditor(
 								"show-with:$name",
 								hint = "{path}",
 								mono = true,
-							) { typed(form.copy(placeWith = form.placeWith + (name to it))) }
+							) { typed { copy(placeWith = placeWith + (name to it)) } }
 						}
 						Choice("Open it in", Opens.entries, form.opens, "opens", Opens::label) {
-							typed(form.copy(opens = it))
+							typed { copy(opens = it) }
 						}
 						ExampleSaid(example)
 					}
@@ -1394,7 +1399,7 @@ internal fun ActionEditor(
 									catalog[id]?.spec?.let { "${it.label}  (${it.id})" } ?: "Choose an action…"
 								},
 								Modifier.fillMaxWidth().testTag("like"),
-							) { typed(form.copy(like = it)) }
+							) { typed { copy(like = it) } }
 						}
 						settings.actions[form.like]?.questions?.forEach { question ->
 							Typed(
@@ -1403,10 +1408,10 @@ internal fun ActionEditor(
 								"given:${question.name}",
 								hint = "Empty: ask",
 								mono = true,
-							) { typed(form.copy(given = form.given + (question.name to it))) }
+							) { typed { copy(given = given + (question.name to it)) } }
 						}
 						Typed("Then select", form.choose, "then-choose", hint = "{stem}", mono = true) {
-							typed(form.copy(choose = it))
+							typed { copy(choose = it) }
 						}
 						ExampleSaid(example)
 					}
@@ -1416,7 +1421,7 @@ internal fun ActionEditor(
 				if (form.does == Does.Run) {
 					Headed("Run", help = form.running.help) {
 						Segmented(Running.entries, form.running, Running::label, tag = "running") {
-							typed(form.copy(running = it))
+							typed { copy(running = it) }
 						}
 					}
 					if (form.running == Running.Watched) {
@@ -1424,14 +1429,14 @@ internal fun ActionEditor(
 							"Refresh when finished",
 							form.reread,
 							Modifier.testTag("then-reread"),
-						) { typed(form.copy(reread = it)) }
+						) { typed { copy(reread = it) } }
 						Typed(
 							"Then select",
 							form.choose,
 							"then-choose",
 							hint = "{stem}.png",
 							mono = true,
-						) { typed(form.copy(choose = it)) }
+						) { typed { copy(choose = it) } }
 						Fields(
 							1f to {
 								Typed(
@@ -1440,11 +1445,11 @@ internal fun ActionEditor(
 									"then-from",
 									hint = "{temp}",
 									mono = true,
-								) { typed(form.copy(bringFrom = it)) }
+								) { typed { copy(bringFrom = it) } }
 							},
 							1f to {
 								Typed("To", form.bringTo, "then-to", hint = "{dest}", mono = true) {
-									typed(form.copy(bringTo = it))
+									typed { copy(bringTo = it) }
 								}
 							},
 						)
@@ -1457,24 +1462,24 @@ internal fun ActionEditor(
 					form.confirm,
 					"confirm",
 					hint = "Optional",
-				) { typed(form.copy(confirm = it)) }
+				) { typed { copy(confirm = it) } }
 			}
 			ActionTab.Offered -> {
 				OfferedSaid(offeredSaid(spec.conditions, On.Files, catalog.scenes))
 				ConditionsEditor(form.conditions, catalog.scenes, search = false) {
-					typed(form.copy(conditions = it))
+					typed { copy(conditions = it) }
 				}
 				CheckBox(
 					"Run on double-click instead of opening",
 					form.default,
 					Modifier.testTag("form-default"),
-				) { typed(form.copy(default = it)) }
+				) { typed { copy(default = it) } }
 				Knowing(
 					form.key,
 					form.id,
 					form.fresh,
-					onKey = { typed(form.copy(key = it)) },
-					onId = { typed(form.copy(id = it)) },
+					onKey = { typed { copy(key = it) } },
+					onId = { typed { copy(id = it) } },
 				)
 			}
 		}
@@ -1548,7 +1553,11 @@ internal fun SearchEditor(
 	val example = remember(acting, spec) { exampleOf(acting, spec, world) }
 	val (prints, printed) = printsSaid(form)
 
-	fun typed(form: SearchForm) = onChange(settings.copy(modal = modal.copy(form = form)))
+	// What each field changes is made from the form as it is when it changes, through these: what a field is given to
+	// do then stays the same as the others are typed into, and they are not composed again for it.
+	val change = rememberChanger(modal) { onChange(settings.copy(modal = it)) }
+
+	fun typed(edit: SearchForm.() -> SearchForm) = change { it.copy(form = it.form.edit()) }
 
 	fun close() = onChange(settings.copy(modal = null))
 
@@ -1595,8 +1604,8 @@ internal fun SearchEditor(
 					form.label,
 					form.submenu,
 					"Find TODOs…" to "Search",
-					onLabel = { typed(form.named(it, catalog.ids)) },
-					onSubmenu = { typed(form.copy(submenu = it)) },
+					onLabel = { typed { named(it, catalog.ids) } },
+					onSubmenu = { typed { copy(submenu = it) } },
 				)
 				Headed("Input", help = givenSaid(form.takes)) {
 					Segmented(
@@ -1609,7 +1618,7 @@ internal fun SearchEditor(
 							}
 						},
 						tag = "takes",
-					) { typed(form.copy(takes = it)) }
+					) { typed { copy(takes = it) } }
 				}
 				WaysEditor(
 					form.ways,
@@ -1621,7 +1630,7 @@ internal fun SearchEditor(
 						"{folder}" to "Folder the command runs in",
 					),
 					reads = true,
-				) { typed(form.copy(ways = it)) }
+				) { typed { copy(ways = it) } }
 				ExampleSaid(example)
 				Headed(
 					"Query",
@@ -1643,7 +1652,7 @@ internal fun SearchEditor(
 							}
 						},
 						tag = "query-use",
-					) { typed(form.copy(query = it)) }
+					) { typed { copy(query = it) } }
 				}
 			}
 			SearchTab.Prints -> {
@@ -1660,7 +1669,7 @@ internal fun SearchEditor(
 							}
 						},
 						tag = "read",
-					) { typed(form.copy(read = it)) }
+					) { typed { copy(read = it) } }
 				}
 				Printed(printed, "prints-example")
 				if (form.read == HitRead.Lines || form.read == HitRead.Paths)
@@ -1668,7 +1677,7 @@ internal fun SearchEditor(
 						"Paths end with NUL (grep -Z, rg -0)",
 						form.nul,
 						Modifier.testTag("nul"),
-					) { typed(form.copy(nul = it)) }
+					) { typed { copy(nul = it) } }
 				if (form.read != HitRead.Paths)
 					Choice(
 						"Position",
@@ -1681,24 +1690,24 @@ internal fun SearchEditor(
 								Positions.Offsets -> "Byte offset"
 							}
 						},
-					) { typed(form.copy(positions = it)) }
+					) { typed { copy(positions = it) } }
 				Headed(
 					"Options",
 					help = "Toggles next to the search field. Each adds arguments at {options}.",
 				) {
 					form.options.forEachIndexed { at, option ->
 						fun opting(to: OptionForm) =
-							typed(
-								form.copy(
+							typed {
+								copy(
 									options =
-										form.options.mapIndexed { index, was ->
+										options.mapIndexed { index, was ->
 											if (index == at)
 												to
 											else
 												was
 										},
-								),
-							)
+								)
+							}
 
 						Row(
 							verticalAlignment = Alignment.CenterVertically,
@@ -1737,9 +1746,9 @@ internal fun SearchEditor(
 								enabled = true,
 								Modifier.testTag("option-remove:$at"),
 							) {
-								typed(
-									form.copy(options = form.options.filterIndexed { index, _ -> index != at }),
-								)
+								typed {
+									copy(options = options.filterIndexed { index, _ -> index != at })
+								}
 							}
 						}
 					}
@@ -1749,7 +1758,7 @@ internal fun SearchEditor(
 						enabled = true,
 						Modifier.testTag("option-add"),
 						glyph = Glyph.Plus,
-					) { typed(form.copy(options = form.options + OptionForm())) }
+					) { typed { copy(options = options + OptionForm()) } }
 				}
 			}
 			SearchTab.Shows -> {
@@ -1764,7 +1773,7 @@ internal fun SearchEditor(
 						enabled = true,
 						Modifier.testTag("preview-way-add"),
 						glyph = Glyph.Plus,
-					) { typed(form.copy(previews = listOf(WayForm()))) }
+					) { typed { copy(previews = listOf(WayForm())) } }
 				else
 					WaysEditor(
 						form.previews,
@@ -1773,12 +1782,12 @@ internal fun SearchEditor(
 						ofLine,
 						label = "Preview command",
 						least = 0,
-					) { typed(form.copy(previews = it)) }
+					) { typed { copy(previews = it) } }
 				CheckBox(
 					"Open results with a custom command",
 					form.opening,
 					Modifier.testTag("opening"),
-				) { typed(form.copy(opening = it)) }
+				) { typed { copy(opening = it) } }
 				if (form.opening) {
 					WaysEditor(
 						listOf(WayForm(command = form.open)),
@@ -1787,13 +1796,13 @@ internal fun SearchEditor(
 						ofLine,
 						label = "Open command",
 						fallbacks = false,
-					) { ways -> typed(form.copy(open = ways.first().command)) }
+					) { ways -> typed { copy(open = ways.first().command) } }
 					CheckBox(
 						"Run in terminal",
 						form.openInTerminal,
 						Modifier.testTag("open-terminal"),
 					) {
-						typed(form.copy(openInTerminal = it))
+						typed { copy(openInTerminal = it) }
 					}
 				}
 			}
@@ -1801,7 +1810,7 @@ internal fun SearchEditor(
 				if (form.takes == Takes.Files) {
 					OfferedSaid(offeredSaid(spec.conditions, null, catalog.scenes))
 					ConditionsEditor(form.conditions, catalog.scenes, search = true) {
-						typed(form.copy(conditions = it))
+						typed { copy(conditions = it) }
 					}
 				} else {
 					OfferedSaid(
@@ -1812,8 +1821,8 @@ internal fun SearchEditor(
 					form.key,
 					form.id,
 					form.fresh,
-					onKey = { typed(form.copy(key = it)) },
-					onId = { typed(form.copy(id = it)) },
+					onKey = { typed { copy(key = it) } },
+					onId = { typed { copy(id = it) } },
 				)
 			}
 		}

@@ -66,6 +66,7 @@ import prism.browser.Tone
 import prism.browser.ToolButton
 import prism.browser.World
 import prism.browser.menu
+import prism.browser.rememberChanger
 import prism.preferences.ActionSpec
 import prism.preferences.Declared
 import prism.preferences.TextSearchSpec
@@ -169,11 +170,15 @@ internal fun <S : Declared> ScriptsPage(
 	val groups = remember(catalog, narrowing) { catalog.groups(narrowing) }
 	val shown = groups.flatMap { it.entries }.distinctBy { it.id }.size
 
-	fun narrow(to: Narrowing) = onChange(settings.showing(kind, to))
+	// What is changed is made from the settings as they are when it is asked for, and not from these: what a row is
+	// given to do then stays the same as the filter is typed into, and the rows are not composed again for it.
+	val change = rememberChanger(settings, onChange)
 
-	fun acted(to: Acting) = onChange(settings.copy(acting = to))
+	fun narrow(to: Narrowing) = change { it.showing(kind, to) }
 
-	fun open(modal: ActingModal) = onChange(settings.copy(modal = modal))
+	fun acted(to: Acting) = change { it.copy(acting = to) }
+
+	fun open(modal: ActingModal) = change { it.copy(modal = modal) }
 
 	PageLayout(wording.title, wording.description, scrolls = false) {
 		Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {

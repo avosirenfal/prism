@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +28,7 @@ import prism.browser.Act
 import prism.browser.ButtonRow
 import prism.browser.Card
 import prism.browser.CardItem
+import prism.browser.Changer
 import prism.browser.Emphasis
 import prism.browser.Field
 import prism.browser.LocalPalette
@@ -44,8 +47,10 @@ import prism.browser.Spinner
 import prism.browser.Stepper
 import prism.browser.Switch
 import prism.browser.Tone
+import prism.browser.rememberChanger
 import prism.browser.sizeOf
 import prism.thumbnails.Medium
+import prism.thumbnails.ThumbnailSettings
 import prism.thumbnails.ThumbnailSize
 import prism.thumbnails.Thumbnailer
 import prism.browser.Page as PageLayout
@@ -70,15 +75,19 @@ internal fun ThumbnailsPage(
 	onRelocate: (Relocate) -> Unit,
 	onChange: (ThumbnailEdits) -> Unit,
 ) {
+	// The sections under the folder's are given what is kept, and not what is typed for the folder; what they change
+	// is made from the edits as they are when it is changed. So typing a folder does not compose them again.
+	val change = rememberChanger(edits, onChange)
+
 	PageLayout(
 		"Thumbnails",
 		"Small pictures of files, shown in the gallery. They are made the first time a folder is looked " +
 			"at, and kept so they need not be made again.",
 	) {
 		FolderSection(edits, facts, onRelocate, onChange)
-		LimitsSection(edits, onChange)
-		MakingSection(edits, onChange)
-		ProgramsSection(edits, facts, onChange)
+		LimitsSection(edits.kept, change)
+		MakingSection(edits.kept, change)
+		ProgramsSection(edits.kept, facts, change)
 	}
 }
 
@@ -166,8 +175,8 @@ private fun FolderSection(
 
 /** How much is kept: in bytes, and in files. */
 @Composable
-private fun LimitsSection(edits: ThumbnailEdits, onChange: (ThumbnailEdits) -> Unit) {
-	val budget = edits.kept.budget
+private fun LimitsSection(kept: ThumbnailSettings, change: Changer<ThumbnailEdits>) {
+	val budget = kept.budget
 	val bytes = ThumbnailEdits.nearest(ThumbnailEdits.BYTES, budget.bytes)
 	val files = ThumbnailEdits.nearest(ThumbnailEdits.FILES, budget.files)
 
@@ -184,14 +193,14 @@ private fun LimitsSection(edits: ThumbnailEdits, onChange: (ThumbnailEdits) -> U
 					bytes > 0,
 					bytes < ThumbnailEdits.BYTES.lastIndex,
 					tag = "thumbnails-bytes",
-				) {
-					onChange(
-						edits.budgeted(
+				) { by ->
+					change {
+						it.budgeted(
 							budget.copy(
-								bytes = ThumbnailEdits.BYTES[(bytes + it).coerceIn(ThumbnailEdits.BYTES.indices)],
+								bytes = ThumbnailEdits.BYTES[(bytes + by).coerceIn(ThumbnailEdits.BYTES.indices)],
 							),
-						),
-					)
+						)
+					}
 				}
 			}
 			SettingRow("Maximum number", description = "How many thumbnails may be kept.") {
@@ -200,14 +209,14 @@ private fun LimitsSection(edits: ThumbnailEdits, onChange: (ThumbnailEdits) -> U
 					files > 0,
 					files < ThumbnailEdits.FILES.lastIndex,
 					tag = "thumbnails-files",
-				) {
-					onChange(
-						edits.budgeted(
+				) { by ->
+					change {
+						it.budgeted(
 							budget.copy(
-								files = ThumbnailEdits.FILES[(files + it).coerceIn(ThumbnailEdits.FILES.indices)],
+								files = ThumbnailEdits.FILES[(files + by).coerceIn(ThumbnailEdits.FILES.indices)],
 							),
-						),
-					)
+						)
+					}
 				}
 			}
 		}
@@ -216,9 +225,9 @@ private fun LimitsSection(edits: ThumbnailEdits, onChange: (ThumbnailEdits) -> U
 
 /** How large thumbnails are made, and how far ahead of what is shown. */
 @Composable
-private fun MakingSection(edits: ThumbnailEdits, onChange: (ThumbnailEdits) -> Unit) {
-	val size = edits.kept.size
-	val nearby = ThumbnailEdits.nearest(ThumbnailEdits.NEARBY, edits.kept.nearby)
+private fun MakingSection(kept: ThumbnailSettings, change: Changer<ThumbnailEdits>) {
+	val size = kept.size
+	val nearby = ThumbnailEdits.nearest(ThumbnailEdits.NEARBY, kept.nearby)
 
 	Section("Thumbnails") {
 		Card {
@@ -236,7 +245,7 @@ private fun MakingSection(edits: ThumbnailEdits, onChange: (ThumbnailEdits) -> U
 					{ if (it) "Custom" else "Automatic" },
 					tag = "thumbnails-resolution",
 				) { custom ->
-					onChange(edits.sized(ThumbnailSize.Large.takeIf { custom }))
+					change { it.sized(ThumbnailSize.Large.takeIf { custom }) }
 				}
 				if (size != null)
 					Select(
@@ -244,7 +253,7 @@ private fun MakingSection(edits: ThumbnailEdits, onChange: (ThumbnailEdits) -> U
 						size,
 						{ "${it.pixels} px" },
 						Modifier.width(CHOICE_WIDTH).testTag("thumbnails-size"),
-					) { onChange(edits.sized(it)) }
+					) { size -> change { it.sized(size) } }
 			}
 			SettingRow(
 				"Make ahead",
@@ -260,12 +269,12 @@ private fun MakingSection(edits: ThumbnailEdits, onChange: (ThumbnailEdits) -> U
 					nearby > 0,
 					nearby < ThumbnailEdits.NEARBY.lastIndex,
 					tag = "thumbnails-nearby",
-				) {
-					onChange(
-						edits.ahead(
-							ThumbnailEdits.NEARBY[(nearby + it).coerceIn(ThumbnailEdits.NEARBY.indices)],
-						),
-					)
+				) { by ->
+					change {
+						it.ahead(
+							ThumbnailEdits.NEARBY[(nearby + by).coerceIn(ThumbnailEdits.NEARBY.indices)],
+						)
+					}
 				}
 			}
 		}
@@ -275,15 +284,15 @@ private fun MakingSection(edits: ThumbnailEdits, onChange: (ThumbnailEdits) -> U
 /** The programs that make thumbnails: each with what it is for and what it runs, and a switch. */
 @Composable
 private fun ProgramsSection(
-	edits: ThumbnailEdits,
+	kept: ThumbnailSettings,
 	facts: ThumbnailFacts,
-	onChange: (ThumbnailEdits) -> Unit,
+	change: Changer<ThumbnailEdits>,
 ) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
 
 	val thumbnailers =
-		edits.thumbnailers(
+		ThumbnailEdits(kept).thumbnailers(
 			(facts.ffmpeg as? ThumbnailFacts.Found.Installed)?.ffmpeg,
 		)
 
@@ -296,8 +305,10 @@ private fun ProgramsSection(
 	) {
 		Card {
 			for (thumbnailer in thumbnailers.all)
-				ProgramRow(thumbnailer, thumbnailer.id !in edits.kept.off) {
-					onChange(edits.switched(thumbnailer.id, it))
+				ProgramRow(thumbnailer, thumbnailer.id !in kept.off) { on ->
+					change {
+						it.switched(thumbnailer.id, on)
+					}
 				}
 			when (facts.ffmpeg) {
 				ThumbnailFacts.Found.Looking ->
