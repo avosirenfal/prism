@@ -1,9 +1,13 @@
 package prism.preferences
 
+import java.io.IOException
+import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import prism.platform.OwnFolders
 import prism.shared.Format
 import prism.shared.Loaded
@@ -57,6 +61,32 @@ object PreferenceFormat : Format<Preferences> {
 			Loaded.Unreadable(wrong.message ?: wrong.toString())
 		}
 
+	/**
+	 * Whether [bytes] leave out anything the file of what they say would have ([written]): a setting this version has
+	 * that the version that wrote them did not, or a file written by hand that leaves out what it does not change.
+	 * Every object of what would be written is looked at, inside one another; text that is no JSON object lacks all.
+	 */
+	fun lacksAny(bytes: ByteArray): Boolean {
+		val read = read(bytes) as? Loaded.Read ?: return false
+
+		fun lacks(whole: JsonElement, had: JsonElement?): Boolean =
+			when (whole) {
+				is JsonObject ->
+					had !is JsonObject ||
+						whole.any { (key, value) -> key !in had || lacks(value, had[key]) }
+				else -> false
+			}
+
+		return try {
+			lacks(
+				json.encodeToJsonElement(Preferences.serializer(), read.value),
+				json.parseToJsonElement(bytes.toString(Charsets.UTF_8)),
+			)
+		} catch (wrong: SerializationException) {
+			false
+		}
+	}
+
 	override fun written(value: Preferences): ByteArray =
 		(
 			json.encodeToString(
@@ -68,8 +98,29 @@ object PreferenceFormat : Format<Preferences> {
 
 /** The preferences' file. */
 object PreferenceFile {
-	/** The preferences in [file], held, and kept there as they change. */
-	fun open(file: Path = defaultFile()): PreferenceStore = Stored.of(file, PreferenceFormat)
+	/**
+	 * The preferences in [file], held, and kept there as they change. Where the file is not there yet, or leaves out
+	 * a setting ([PreferenceFormat.lacksAny]), it is written now, every setting in it, defaults too: so that what can
+	 * be set is there to be seen and changed by hand from the first. A file that cannot be read is left as it is until
+	 * something is changed, and one that cannot be written is only held.
+	 */
+	fun open(file: Path = defaultFile()): PreferenceStore =
+		Stored.of(file, PreferenceFormat).also { store ->
+			val complete =
+				store.problem != null ||
+					try {
+						Files.exists(file) && !PreferenceFormat.lacksAny(Files.readAllBytes(file))
+					} catch (unread: IOException) {
+						true
+					}
+
+			if (!complete)
+				try {
+					store.update { this }
+				} catch (unwritten: IOException) {
+					// Held, and written with the first change, where it can be by then.
+				}
+		}
 
 	/**
 	 * `preferences.json` in prism's folder for what the user sets ([OwnFolders.config]): `$XDG_CONFIG_HOME/prism` on

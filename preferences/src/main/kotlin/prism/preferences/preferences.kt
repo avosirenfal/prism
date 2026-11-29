@@ -118,6 +118,8 @@ data class Preferences(
 	val recentsCollapsed: Set<RecentSection> = emptySet(),
 	/** How the Recents page is shown (as tabs, or as groups) and how its most relevant folders are found. */
 	val recentsView: RecentsView = RecentsView(),
+	/** What is asked of Linux's desktop alone: whether files open in a new window of their application's. */
+	val linux: LinuxPreferences = LinuxPreferences(),
 	/** Whether files are shown by small pictures of themselves where there are any: icons alone, where not. */
 	val thumbnails: Boolean = true,
 	/**

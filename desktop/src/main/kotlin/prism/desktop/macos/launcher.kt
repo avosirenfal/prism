@@ -42,6 +42,7 @@ class OpenLauncher(
 		application: Application,
 		paths: List<Path>,
 		terminal: TerminalChoice,
+		newWindow: Boolean,
 	): Launched =
 		run(
 			application.command +

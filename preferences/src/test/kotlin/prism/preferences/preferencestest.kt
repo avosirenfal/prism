@@ -30,12 +30,71 @@ class PreferencesTest {
 	private val file get() = folder.resolve("prism/preferences.json")
 
 	@Test
-	fun nothingSetIsEveryDefault() {
+	fun nothingSetIsEveryDefault_WrittenAsTheFileIsFirstOpened_EverySettingInIt() {
 		PreferenceFile.open(file).let {
 			assertEquals(Preferences.DEFAULT, it.preferences.value)
 			assertNull(it.problem)
 		}
-		assertEquals(Loaded.Missing, PreferenceFile.read(file))
+		assertEquals(Loaded.Read(Preferences.DEFAULT), PreferenceFile.read(file))
+
+		// Every setting is there to be seen, the defaults too: Linux's new windows among them.
+		val written = file.readText()
+
+		assertTrue("\"linux\": {" in written, written)
+		assertTrue("\"newInstance\": true" in written, written)
+		assertTrue("\"newInstanceByType\": {}" in written, written)
+		assertFalse(PreferenceFormat.lacksAny(written.toByteArray()))
+	}
+
+	@Test
+	fun aFileThatLeavesOutASettingIsWrittenWithItAsItIsOpened_AndWhatItSaysIsKept() {
+		Files.createDirectories(file.parent)
+		// As a version before Linux's settings wrote it, or as a person might write one by hand.
+		file.writeText("{ \"terminal\": \"kitty\", \"linux\": { \"newInstance\": false } }")
+
+		assertTrue(PreferenceFormat.lacksAny(file.readText().toByteArray()))
+
+		PreferenceFile.open(file)
+
+		val written = file.readText()
+
+		assertFalse(PreferenceFormat.lacksAny(written.toByteArray()))
+		assertTrue("\"newInstanceByType\": {}" in written, written)
+		PreferenceFile.read(file).orElse(Preferences.DEFAULT).let {
+			assertEquals(TerminalChoice.Named("kitty"), it.terminal)
+			assertFalse(it.linux.newInstance)
+		}
+
+		// One that cannot be read is left as it is, to be set aside when something is changed.
+		file.writeText("{ unclosed")
+		PreferenceFile.open(file)
+		assertEquals("{ unclosed", file.readText())
+	}
+
+	@Test
+	fun aTypeOpensInANewWindowAsItSays_OrAsTheTypeItIsAKindOf_OrAsEveryType() {
+		val kotlin = listOf("text/x-kotlin", "text/plain")
+		val linux = LinuxPreferences()
+
+		assertTrue(linux.newInstanceFor(kotlin))
+
+		// Said of plain text, it is said of Kotlin too, which is a kind of it.
+		val plain = linux.newInstanceOf(listOf("text/plain"), false)
+
+		assertEquals(mapOf("text/plain" to false), plain.newInstanceByType)
+		assertFalse(plain.newInstanceFor(kotlin))
+
+		// Kotlin said otherwise is said of it alone; said as plain text has it again, it is said no more.
+		val own = plain.newInstanceOf(kotlin, true)
+
+		assertEquals(
+			mapOf("text/plain" to false, "text/x-kotlin" to true),
+			own.newInstanceByType,
+		)
+		assertTrue(own.newInstanceFor(kotlin))
+		assertEquals(plain, own.newInstanceOf(kotlin, false))
+		// And plain text as every type has it is said no more.
+		assertEquals(linux, plain.newInstanceOf(listOf("text/plain"), true))
 	}
 
 	@Test

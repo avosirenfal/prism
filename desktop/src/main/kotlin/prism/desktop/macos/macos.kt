@@ -7,6 +7,7 @@ import java.nio.file.attribute.BasicFileAttributes
 import prism.desktop.Desktop
 import prism.desktop.FileFacts
 import prism.desktop.JvmFacts
+import prism.desktop.MimeType
 import prism.desktop.Opening
 import prism.desktop.TerminalChoice
 
@@ -33,7 +34,11 @@ class MacDesktop(
 	 * Services' to open, which starts an application and gives a document to whatever opens it; anything else is
 	 * opened with its type's application, as on every platform.
 	 */
-	override fun open(paths: List<Path>, terminal: TerminalChoice): Opening {
+	override fun open(
+		paths: List<Path>,
+		terminal: TerminalChoice,
+		newWindow: (MimeType) -> Boolean,
+	): Opening {
 		val (packages, files) =
 			paths.partition {
 				Files.isDirectory(it) &&
@@ -49,7 +54,7 @@ class MacDesktop(
 			if (files.isEmpty())
 				Opening(emptyList(), emptyList())
 			else
-				super.open(files, terminal)
+				super.open(files, terminal, newWindow)
 
 		return Opening(opened + rest.launched, rest.unopened)
 	}

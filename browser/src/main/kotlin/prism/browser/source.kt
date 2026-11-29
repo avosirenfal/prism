@@ -403,8 +403,15 @@ fun Services.answer(
 			)
 		is Effect.Open ->
 			Answer.Opened(
-				desktop?.open(asking.paths, preferences.preferences.value.terminal)
-					?: Opening(emptyList(), asking.paths),
+				desktop?.let { desktop ->
+					val now = preferences.preferences.value
+
+					// On Linux, in a new window of the application's, where the preferences say so of the file's type.
+					desktop.open(asking.paths, now.terminal) { type ->
+						Os.current == Os.Linux &&
+							now.linux.newInstanceFor(desktop.types.lineage(type).map { it.name })
+					}
+				} ?: Opening(emptyList(), asking.paths),
 			)
 		is Effect.Terminal ->
 			Answer.Started(

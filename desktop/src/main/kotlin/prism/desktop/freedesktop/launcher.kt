@@ -49,10 +49,14 @@ class DetachedLauncher(
 		application: Application,
 		paths: List<Path>,
 		terminal: TerminalChoice,
+		newWindow: Boolean,
 	): Launched =
 		Exec
-			.expand(application.command, paths, application)
-			.map {
+			.expand(
+				inNewWindow(application)?.takeIf { newWindow } ?: application.command,
+				paths,
+				application,
+			).map {
 				if (application.inTerminal)
 					when (val opening = terminalCommand(xdg.home, terminal, it)) {
 						is TerminalCommand.Ready -> run(opening.words, xdg.home, label = application.id)
@@ -65,6 +69,9 @@ class DetachedLauncher(
 
 	override fun run(command: List<String>, folder: Path): Launched =
 		run(command, folder, label = null)
+
+	override fun opensNewWindows(application: Application): Boolean =
+		newWindowWords(application) != null
 
 	private fun run(command: List<String>, folder: Path, label: String?): Launched {
 		val program =

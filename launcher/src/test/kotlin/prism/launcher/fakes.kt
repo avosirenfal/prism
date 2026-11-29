@@ -118,6 +118,7 @@ class FakeDesktop(
 				application: Application,
 				paths: List<Path>,
 				terminal: TerminalChoice,
+				newWindow: Boolean,
 			): Launched =
 				failing?.let { Launched.Failed(application.name, it) }
 					?: Launched.Started(application.name).also { started += application to paths }

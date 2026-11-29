@@ -98,6 +98,7 @@ class ExploreTest {
 						application: Application,
 						paths: List<Path>,
 						terminal: TerminalChoice,
+						newWindow: Boolean,
 					): Launched {
 						started += application.name to paths
 

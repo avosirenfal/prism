@@ -55,6 +55,7 @@ class FakeDesktop(
 				application: Application,
 				paths: List<Path>,
 				terminal: TerminalChoice,
+				newWindow: Boolean,
 			) = Launched.Started(application.name)
 
 			override fun run(command: List<String>, folder: Path) =

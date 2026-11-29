@@ -57,6 +57,8 @@ import prism.desktop.Applications
 import prism.desktop.FileTypes
 import prism.desktop.Launched
 import prism.desktop.MimeType
+import prism.platform.Os
+import prism.preferences.LinuxPreferences
 import prism.preferences.preferences
 
 /*
@@ -74,7 +76,8 @@ data class Section(
 /**
  * The applications offered for [choice]: those [recommended] for what is chosen for, and the [others]. What [filter]
  * leaves of them is shown, and [chosen] is one of those, or none where it leaves nothing; [always] is whether the one
- * chosen is to become the default too, which only files of one type can be given.
+ * chosen is to become the default too, which only files of one type can be given. [newWindow] is whether the files
+ * open in a new window of the application's, where that is asked (files opened, on Linux), and none where it is not.
  */
 data class Chooser(
 	val choice: Choice,
@@ -83,6 +86,7 @@ data class Chooser(
 	val filter: String = "",
 	val chosen: Application? = recommended.firstOrNull() ?: others.firstOrNull(),
 	val always: Boolean = false,
+	val newWindow: Boolean? = null,
 ) {
 	/** The sections the filter leaves, each with something in it. */
 	val sections: List<Section> =
@@ -123,8 +127,16 @@ data class Chooser(
 			id.contains(text.trim(), ignoreCase = true)
 }
 
-/** The chooser for [choice]: the applications that open every type it is for recommended, and the rest after them. */
-fun chooserOf(choice: Choice, applications: Applications, types: FileTypes): Chooser {
+/**
+ * The chooser for [choice]: the applications that open every type it is for recommended, and the rest after them.
+ * Files opened where [linux] is asked (on Linux) open in a new window as it says of the first one's type.
+ */
+fun chooserOf(
+	choice: Choice,
+	applications: Applications,
+	types: FileTypes,
+	linux: LinuxPreferences? = null,
+): Chooser {
 	val forTypes =
 		when (choice) {
 			is Choice.Open -> choice.paths.map(types::of).distinct()
@@ -137,7 +149,17 @@ fun chooserOf(choice: Choice, applications: Applications, types: FileTypes): Cho
 			.reduceOrNull { both, next -> both.filter { it in next } }
 			.orEmpty()
 
-	return Chooser(choice, recommended, applications.all().filterNot { it in recommended })
+	val newWindow =
+		(choice as? Choice.Open)?.paths?.firstOrNull()?.let { first ->
+			linux?.newInstanceFor(types.lineage(types.of(first)).map { it.name })
+		}
+
+	return Chooser(
+		choice,
+		recommended,
+		applications.all().filterNot { it in recommended },
+		newWindow = newWindow,
+	)
 }
 
 /** The heading over the applications: what they are chosen for. */
@@ -161,10 +183,20 @@ fun OpenWithView(choice: Choice, explorer: Explorer, onClose: () -> Unit) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
 	val scope = rememberCoroutineScope()
+
 	val loaded by produceState<Chooser?>(null, choice) {
 		value =
-			withContext(Dispatchers.IO) { chooserOf(choice, desktop.applications, desktop.types) }
+			withContext(Dispatchers.IO) {
+				chooserOf(
+					choice,
+					desktop.applications,
+					desktop.types,
+					explorer.preferences.preferences.value.linux
+						.takeIf { Os.current == Os.Linux },
+				)
+			}
 	}
+
 	var edited by remember { mutableStateOf<Chooser?>(null) }
 	var failure by remember { mutableStateOf<String?>(null) }
 	val filter = remember { FocusRequester() }
@@ -257,6 +289,18 @@ fun OpenWithView(choice: Choice, explorer: Explorer, onClose: () -> Unit) {
 					edited = chooser.copy(always = always)
 				}
 			}
+			chooser.newWindow?.let { newWindow ->
+				CheckBox("Open in a new window", newWindow) { edited = chooser.copy(newWindow = it) }
+				// Where the application chosen has no way to be asked for one, said: it opens as it always does.
+				chooser.chosen
+					?.takeIf { newWindow && !desktop.launcher.opensNewWindows(it) }
+					?.let {
+						Text(
+							"${it.name} can't be asked for a new window, and opens in the one it has.",
+							style = type.muted,
+						)
+					}
+			}
 			failure?.let { Text(it, style = type.body.copy(color = palette.dangerText)) }
 		}
 		DialogFoot {
@@ -288,6 +332,25 @@ private fun confirmed(
 				?.takeIf {
 					chooser.always
 				}?.let { explorer.setDefault(it, application) }
+			// Whether files of the type open in a new window is kept for the type, where it was changed here.
+			chooser.newWindow?.let { newWindow ->
+				chooser.defaultable?.let { type ->
+					val lineage =
+						explorer.desktop.types
+							.lineage(type)
+							.map { it.name }
+
+					if (explorer.preferences.preferences.value.linux
+							.newInstanceFor(lineage) !=
+						newWindow
+					)
+						explorer.preferences.update {
+							copy(
+								linux = linux.newInstanceOf(lineage, newWindow),
+							)
+						}
+				}
+			}
 
 			when (
 				val launched =
@@ -295,6 +358,7 @@ private fun confirmed(
 						application,
 						choice.paths,
 						explorer.preferences.preferences.value.terminal,
+						newWindow = chooser.newWindow == true,
 					)
 			) {
 				is Launched.Started -> null

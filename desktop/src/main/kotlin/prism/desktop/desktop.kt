@@ -31,21 +31,25 @@ interface Desktop {
 
 	/**
 	 * [paths] opened, each with the default application for its type: one start of an application for every file it
-	 * is given where it takes one at a time, or one for all of them where it takes several. What no application opens
-	 * is said, for the user to choose one ("Open with").
+	 * is given where it takes one at a time, or one for all of them where it takes several; each in a new window of
+	 * its application's where [newWindow] says so of its type ([Launcher.launch]). What no application opens is said,
+	 * for the user to choose one ("Open with").
 	 */
-	fun open(paths: List<Path>, terminal: TerminalChoice = TerminalChoice.Found): Opening {
-		val defaults =
-			paths.map { it to types.of(it) }.associate { (path, type) ->
-				path to
-					applications.defaultFor(type)
-			}
+	fun open(
+		paths: List<Path>,
+		terminal: TerminalChoice = TerminalChoice.Found,
+		newWindow: (MimeType) -> Boolean = { false },
+	): Opening {
+		val typed = paths.associateWith(types::of)
+		val defaults = typed.mapValues { (_, type) -> applications.defaultFor(type) }
 		val unopened = paths.filter { defaults[it] == null }
 		val started =
 			paths
 				.filter { defaults[it] != null }
-				.groupBy { defaults.getValue(it)!! }
-				.map { (application, files) -> launcher.launch(application, files, terminal) }
+				.groupBy { defaults.getValue(it)!! to newWindow(typed.getValue(it)) }
+				.map { (how, files) ->
+					launcher.launch(how.first, files, terminal, newWindow = how.second)
+				}
 
 		return Opening(started, unopened)
 	}
@@ -233,12 +237,20 @@ sealed interface Launched {
  * nothing it opened with it.
  */
 interface Launcher {
-	/** [application] started with [paths]: once, or once for each where it takes one at a time; in [terminal] if it runs in one. */
+	/**
+	 * [application] started with [paths]: once, or once for each where it takes one at a time; in [terminal] if it runs
+	 * in one. Where [newWindow], it is asked to open them in a new window of its own, rather than in one it has open,
+	 * where the launcher knows how to ask it ([opensNewWindows]); where it does not, it is started as ever.
+	 */
 	fun launch(
 		application: Application,
 		paths: List<Path>,
 		terminal: TerminalChoice = TerminalChoice.Found,
+		newWindow: Boolean = false,
 	): Launched
+
+	/** Whether [application] can be asked to open what it is given in a new window of its own ([launch]). */
+	fun opensNewWindows(application: Application): Boolean = false
 
 	/** [command] started in [folder]. */
 	fun run(command: List<String>, folder: Path): Launched

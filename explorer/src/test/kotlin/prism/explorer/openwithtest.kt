@@ -8,6 +8,7 @@ import prism.desktop.Application
 import prism.desktop.Applications
 import prism.desktop.FileTypes
 import prism.desktop.MimeType
+import prism.preferences.LinuxPreferences
 
 /** The applications offered to open files with: those for every type first, then the rest, narrowed as typed. */
 class OpenWithTest {
@@ -71,6 +72,32 @@ class OpenWithTest {
 		assertNull(two.defaultable)
 		// Choosing a default is for one type, and makes it the default anyway.
 		assertNull(chooserOf(Choice.Default(png), applications, types).defaultable)
+	}
+
+	@Test
+	fun onLinuxFilesOpenInANewWindowAsTheirTypeSays_AndNowhereElseIsThatAsked() {
+		val linux = LinuxPreferences(newInstanceByType = mapOf("image/jpeg" to false))
+
+		fun opening(vararg names: String, linux: LinuxPreferences?) =
+			chooserOf(
+				Choice.Open(
+					names.map {
+						Path.of(it)
+					},
+					null,
+				),
+				applications,
+				types,
+				linux,
+			).newWindow
+
+		assertEquals(true, opening("a.png", linux = linux))
+		assertEquals(false, opening("b.jpg", linux = linux))
+		// Of several, as the first one's type says.
+		assertEquals(false, opening("b.jpg", "a.png", linux = linux))
+		// Not asked where it is not Linux, nor where a default is chosen.
+		assertNull(opening("a.png", linux = null))
+		assertNull(chooserOf(Choice.Default(png), applications, types, linux).newWindow)
 	}
 
 	@Test

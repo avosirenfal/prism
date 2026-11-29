@@ -46,6 +46,21 @@ of its own and leaves it a child of init rather than of prism; where the user's 
 `systemd-run --user --scope --slice=app.slice` too, as desktops start applications, so it is not in prism's group of
 processes either. Closing the window, or stopping the daemon, takes nothing it opened with it.
 
+**On Linux, in a window of its own.** Many programs keep one process: Kate, gedit, a browser. Started a second time,
+such a program hands the file to the window it has open, which shows it in a new tab and comes forward. prism asks it
+for a new window instead (`freedesktop/newwindow.kt`), where it knows how. The words for that come from the entry's
+own action for a new window, where it has one: gedit's `[Desktop Action new-window]` says `Exec=gedit --new-window`,
+so `gedit --new-window %U` opens the file in a new window. Failing that, they come from what prism knows of the
+program: Kate's `--new`, Geany's `--new-instance`, Mousepad's `--opening-mode=window`. The words go before the field
+code, which in a Flatpak's entry is wrapped in `@@u … @@`. A program that has no way to be asked is started as it
+always is. KWrite is one: it keeps one process over D-Bus, and has no option for another.
+
+Whether files open this way is a preference, read on Linux alone: `linux.newInstance`, on unless it is turned off,
+and `linux.newInstanceByType`, by MIME type, for the types said otherwise. What is said of a type holds for every type
+that is a kind of it, unless that type says otherwise itself: `text/plain` said `false` is said of `text/x-kotlin`
+too. "Open with" has a box for it, "Open in a new window", which starts as the type has it and sets it for the type
+as the files are opened. Where the application chosen can't be asked, the window says so.
+
 The scope is named for the application, as systemd's document for desktops names one:
 `app-prism-org.gnome.Evince-1a2b3c4d.scope`, the desktop entry's name (or, for a command no entry starts, its
 program) between the launcher's and eight random digits, with a `-` in it written `\x2d` (`AppScope`,
@@ -210,6 +225,13 @@ otherwise the terminal chosen, in one of the forms "Choosing the terminal" (belo
 preferences leaves every default in place, and is copied beside itself with `.unreadable` after its name before
 anything is written over it, so nothing written by hand is lost.
 
+Every setting is written, defaults too, so that the file shows everything there is to set. The file is written as
+prism opens it, where it is not there yet, or where it leaves a setting out (`PreferenceFile.open`,
+`PreferenceFormat.lacksAny`): a file an older version wrote gains the settings added since, and one written by hand
+gains what it did not say, with what it did say kept. A file that cannot be read is left as it is until something
+is changed. Some settings are written even though no window sets them: `linux` (below, "On Linux, in a window of its
+own") is changed by hand, or by "Open with".
+
 Recents, first in quick access, is the page docs/picker.md describes ("Recents"). In the explorer it shows the most
 relevant folders (among those it shows, and wherever any application was answered from), the newest files the index
 saw made, the files and the folders pickers were lately answered with (for every application together), and the
@@ -307,7 +329,9 @@ cannot tick them.
 
 The chooser lists first the applications that open every type among the files ("Recommended"), then every other
 application, by name. Typing narrows both; the arrows move through what is shown, and Enter or a double-click
-confirms. For files that are all of one type, a box offers to make the one chosen that type's default as well.
+confirms. For files that are all of one type, a box offers to make the one chosen that type's default as well. On
+Linux, another box says whether they open in a new window of the application's ("On Linux, in a window of its own",
+above): what it is set to is kept for their type, where the files are all of one.
 
 A default is set as every desktop's settings set it: in the user's `mimeapps.list`, as the `[Default Applications]`
 entry for the type, with the application added to `[Added Associations]` too, so other file managers and `xdg-open`
