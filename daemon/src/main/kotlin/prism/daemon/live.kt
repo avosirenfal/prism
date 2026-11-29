@@ -14,6 +14,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.toJavaDuration
+import kotlinx.collections.immutable.toPersistentList
 import prism.index.Away
 import prism.index.Change
 import prism.index.FileId
@@ -488,7 +489,7 @@ class LiveIndex private constructor(
 			IgnoreRules(
 				added.filterNot { it is Ignored.At }.toSet(),
 				emptySet(),
-				Seeking(seekingMore, rules.sought.home),
+				Seeking(seekingMore.toPersistentList(), rules.sought.home),
 			)
 
 		val back = places(removed).filter(::holds).toSet()

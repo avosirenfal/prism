@@ -76,6 +76,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import java.time.Instant
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import prism.preferences.ColumnId
 import prism.preferences.ColumnSetting
 import prism.preferences.RecentSection
@@ -597,7 +599,7 @@ internal sealed interface GalleryPlaces {
 		private val held: List<Held> =
 			(0..rows).flatMap { row ->
 				listOfNotNull(
-					over[row]?.let { Held.Headings(it) },
+					over[row]?.let { Held.Headings(it.toPersistentList()) },
 					Held.Row(row).takeIf { row < rows },
 				)
 			}
@@ -670,7 +672,7 @@ internal sealed interface GalleryPlaces {
 			) : Held
 
 			data class Headings(
-				val headings: List<RecentPage.Heading>,
+				val headings: PersistentList<RecentPage.Heading>,
 			) : Held
 		}
 	}

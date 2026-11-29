@@ -1,9 +1,18 @@
+@file:UseSerializers(PersistentListSerializer::class, PersistentSetSerializer::class)
+
 package prism.thumbnails
 
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.json.JsonElement
+import prism.shared.PersistentListSerializer
+import prism.shared.PersistentSetSerializer
 
 /*
  * What the user has set of thumbnails, as the preferences keep it: where they are kept, how much may be, how large
@@ -47,9 +56,9 @@ data class ThumbnailSettings(
 	 */
 	val nearby: Int = NEARBY,
 	/** The ids of the programs turned off, ffmpeg's among them ([Thumbnailer.FFMPEG]). */
-	val off: Set<String> = emptySet(),
+	val off: PersistentSet<String> = persistentSetOf(),
 	/** The user's own programs, each as it is written ([ThumbnailerSpec]), in the order they are tried. */
-	val thumbnailers: List<JsonElement> = emptyList(),
+	val thumbnailers: PersistentList<JsonElement> = persistentListOf(),
 ) {
 	val resolution: Resolution get() = size?.let(Resolution::Fixed) ?: Resolution.Automatic
 

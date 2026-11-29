@@ -6,6 +6,8 @@ import java.nio.file.Path
 import kotlin.io.path.extension
 import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import prism.desktop.Application
 import prism.desktop.ApplicationAction
 import prism.desktop.Applications
@@ -202,13 +204,13 @@ class LaunchServicesApplications(
 							)?.let(UniformFileTypes::mimeOf)
 					} +
 						bundle.opensMime.map(::MimeType)
-				).toSet(),
-			command = listOf(OPEN, "-a", bundle.path.toString()),
+				).toPersistentSet(),
+			command = listOf(OPEN, "-a", bundle.path.toString()).toPersistentList(),
 			inTerminal = false,
 			icon = bundle.path.toString(),
 			source = bundle.path,
 			generic = bundle.category?.let(::categoryName),
-			actions = actionsOf(bundle),
+			actions = actionsOf(bundle).toPersistentList(),
 		)
 
 	/**
@@ -220,7 +222,11 @@ class LaunchServicesApplications(
 			?.takeIf { bundle.identifier == PRISM }
 			?.let {
 				listOf(
-					ApplicationAction("new-window", "New Window", listOf(it.toString(), "explore")),
+					ApplicationAction(
+						"new-window",
+						"New Window",
+						listOf(it.toString(), "explore").toPersistentList(),
+					),
 				)
 			}.orEmpty()
 

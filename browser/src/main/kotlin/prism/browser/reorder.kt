@@ -42,6 +42,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.zIndex
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import prism.preferences.Moved
 import prism.preferences.moved
 
@@ -73,7 +77,7 @@ class Grip internal constructor(
 /** The entries being dragged (their places, in order), and the one of them held. */
 @Immutable
 private data class Lifted(
-	val moved: List<Int>,
+	val moved: PersistentList<Int>,
 	val held: Int,
 )
 
@@ -172,7 +176,11 @@ fun <T> ReorderableColumn(
 			}
 		val liftedDrawn = what.moved.zip(topsOf(what.moved)) { at, top -> at to blockTop + top }
 
-		return Layout(tops, (restDrawn + liftedDrawn).toMap(), Moved(what.moved, to))
+		return Layout(
+			tops.toPersistentList(),
+			(restDrawn + liftedDrawn).toMap().toPersistentMap(),
+			Moved(what.moved, to),
+		)
 	}
 
 	// Worked out once a frame of a drag, for every entry to be drawn by.
@@ -193,11 +201,11 @@ fun <T> ReorderableColumn(
 
 		lifted =
 			if (index in group) {
-				Lifted(group, index)
+				Lifted(group.toPersistentList(), index)
 			} else {
 				if (choosable(index))
 					chosen = setOf(keyOf(latest[index]))
-				Lifted(listOf(index), index)
+				Lifted(listOf(index).toPersistentList(), index)
 			}
 		travel = 0f
 	}
@@ -308,8 +316,8 @@ private class Placement {
 
 /** Where a drag would put what it lifts: the tops the entries have, those it draws them at, and the move it makes. */
 private class Layout(
-	val tops: List<Float>,
-	val drawn: Map<Int, Float>,
+	val tops: PersistentList<Float>,
+	val drawn: PersistentMap<Int, Float>,
 	val move: Moved,
 )
 

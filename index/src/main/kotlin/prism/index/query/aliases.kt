@@ -1,5 +1,11 @@
 package prism.index.query
 
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+
 /*
  * The user's aliases: a name for a query written often, used in another by its name and an `@`. `projects@ prism/`,
  * where `projects` was defined as `~/projects`, is everything under that folder with `prism/` in its path;
@@ -137,7 +143,7 @@ sealed interface AliasProblem {
  * so each has a name that is one, no two have one name, and every one's query reads and ends.
  */
 class Aliases private constructor(
-	private val defined: Map<String, Alias>,
+	private val defined: PersistentMap<String, Alias>,
 ) : AliasSource {
 	/** Every one, in the order they were written. */
 	val all: List<Alias> get() = defined.values.toList()
@@ -175,7 +181,7 @@ class Aliases private constructor(
 	class Read internal constructor(
 		val aliases: Aliases,
 		/** For each alias written, in order: what is wrong with it, or null where it was made. */
-		val problems: List<AliasProblem?>,
+		val problems: PersistentList<AliasProblem?>,
 	) {
 		/**
 		 * What stops the alias written [at]th from being kept as it is: what is wrong with it, or what its query
@@ -199,7 +205,7 @@ class Aliases private constructor(
 
 	companion object {
 		/** None. */
-		val NONE = Aliases(emptyMap())
+		val NONE = Aliases(persistentMapOf())
 
 		/**
 		 * The aliases [written], each a name and its query's text: those that can be made, and why each of the rest
@@ -217,7 +223,7 @@ class Aliases private constructor(
 
 			val resolving =
 				Resolving(
-					first.mapValues { (_, at) -> names[at]!! to written[at].second },
+					first.mapValues { (_, at) -> names[at]!! to written[at].second }.toPersistentMap(),
 				)
 
 			val problems =
@@ -237,9 +243,10 @@ class Aliases private constructor(
 					first.keys
 						.mapNotNull { key ->
 							(resolving.resolved(key) as? Resolved.Made)?.let { key to it.alias }
-						}.toMap(),
+						}.toMap()
+						.toPersistentMap(),
 				),
-				problems,
+				problems.toPersistentList(),
 			)
 		}
 
@@ -265,7 +272,7 @@ class Aliases private constructor(
 data class AliasCompletion(
 	val text: String,
 	val from: Int,
-	val aliases: List<Alias>,
+	val aliases: PersistentList<Alias>,
 ) {
 	/** The text with [alias] where the name was being typed, and a space after it, for the next term. */
 	fun completed(alias: Alias): String = text.substring(0, from) + alias.name.written + " "
@@ -287,7 +294,7 @@ fun Aliases.completing(read: ReadQuery): AliasCompletion? {
 		return null
 
 	return beginning(typed.text).takeIf { it.isNotEmpty() }?.let {
-		AliasCompletion(read.text, typed.span.start, it)
+		AliasCompletion(read.text, typed.span.start, it.toPersistentList())
 	}
 }
 
@@ -310,7 +317,7 @@ private sealed interface Resolved {
  * to itself is seen to.
  */
 private class Resolving(
-	private val written: Map<String, Pair<AliasName, String>>,
+	private val written: PersistentMap<String, Pair<AliasName, String>>,
 ) {
 	private val done = HashMap<String, Resolved>()
 	private val reading = ArrayList<String>()

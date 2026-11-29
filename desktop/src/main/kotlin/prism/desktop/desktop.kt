@@ -2,6 +2,10 @@ package prism.desktop
 
 import java.nio.file.Path
 import java.time.Instant
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import prism.desktop.macos.ApplicationSource
 import prism.platform.Os
 
@@ -27,7 +31,7 @@ interface Desktop {
 	val trash: Trash get() = Trash.ofUser()
 
 	/** The machine's drives and what is on them, as the System page shows them; none, where the desktop knows none. */
-	val storage: StorageReader get() = StorageReader { Storage(emptyList()) }
+	val storage: StorageReader get() = StorageReader { Storage(persistentListOf()) }
 
 	/**
 	 * [paths] opened, each with the default application for its type: one start of an application for every file it
@@ -51,7 +55,7 @@ interface Desktop {
 					launcher.launch(how.first, files, terminal, newWindow = how.second)
 				}
 
-		return Opening(started, unopened)
+		return Opening(started.toPersistentList(), unopened.toPersistentList())
 	}
 }
 
@@ -73,8 +77,8 @@ fun currentDesktop(
 
 /** What opening files came to: each application started (or why not), and the files nothing opens. */
 data class Opening(
-	val launched: List<Launched>,
-	val unopened: List<Path>,
+	val launched: PersistentList<Launched>,
+	val unopened: PersistentList<Path>,
 ) {
 	val failures: List<Launched.Failed> get() = launched.filterIsInstance<Launched.Failed>()
 }
@@ -121,9 +125,9 @@ data class Application(
 	val id: String,
 	val name: String,
 	/** The types it says it opens. */
-	val types: Set<MimeType>,
+	val types: PersistentSet<MimeType>,
 	/** How it is started, as its words with the desktop's placeholders for what it is given (`%f`, `%U`). */
-	val command: List<String>,
+	val command: PersistentList<String>,
 	/** Whether it runs in a terminal. */
 	val inTerminal: Boolean,
 	/** Its icon, as the desktop names it, where it has one. */
@@ -135,9 +139,9 @@ data class Application(
 	/** What it is for, in a line, where it says. */
 	val comment: String? = null,
 	/** Other words it is found by: "internet", "www", of a browser. */
-	val keywords: List<String> = emptyList(),
+	val keywords: PersistentList<String> = persistentListOf(),
 	/** The other things it can be started to do: a new private window, of a browser. */
-	val actions: List<ApplicationAction> = emptyList(),
+	val actions: PersistentList<ApplicationAction> = persistentListOf(),
 	/** What its windows name as their application, where that is not [id] without `.desktop`: `StartupWMClass`. */
 	val wmClass: String? = null,
 ) {
@@ -157,7 +161,7 @@ data class ApplicationAction(
 	val id: String,
 	val name: String,
 	/** How the application is started to do it, as [Application.command] is written. */
-	val command: List<String>,
+	val command: PersistentList<String>,
 	val icon: String? = null,
 )
 

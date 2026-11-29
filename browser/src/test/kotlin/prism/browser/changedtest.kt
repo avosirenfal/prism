@@ -16,6 +16,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -97,15 +99,19 @@ class ChangedTest {
 		assertTrue(newestFirst(first))
 
 		// Told that an entry was made: that one is asked for, and nothing shown changes until it is read.
-		val told = step(first, Answer.Touched(folder, Touch.Entries(setOf("asdf"))))
+		val told =
+			step(first, Answer.Touched(folder, Touch.Entries(setOf("asdf").toPersistentSet())))
 
-		assertEquals(listOf<Effect>(Effect.ReadEntries(folder, setOf("asdf"))), told.effects)
+		assertEquals(
+			listOf<Effect>(Effect.ReadEntries(folder, setOf("asdf").toPersistentSet())),
+			told.effects,
+		)
 		assertSame(first, told.state)
 
 		val made =
 			step(
 				told.state,
-				Answer.EntriesRead(folder, mapOf("asdf" to row("asdf", 9000))),
+				Answer.EntriesRead(folder, mapOf("asdf" to row("asdf", 9000)).toPersistentMap()),
 			)
 
 		assertEquals(emptyList<Effect>(), made.effects)
@@ -115,7 +121,11 @@ class ChangedTest {
 		assertEquals("asdf", made.state.rows[300].name)
 
 		// Taken away again, it is gone, and the rest are where they were.
-		val gone = step(made.state, Answer.EntriesRead(folder, mapOf("asdf" to null))).state
+		val gone =
+			step(
+				made.state,
+				Answer.EntriesRead(folder, mapOf("asdf" to null).toPersistentMap()),
+			).state
 
 		assertEquals(first.rows.list, gone.rows.list)
 		assertTrue(newestFirst(gone))
@@ -127,7 +137,8 @@ class ChangedTest {
 		assertSame(gone.rows, all.state.rows)
 
 		// What it is told of while that read is under way waits for it: the read began before, and may not hold it.
-		val meanwhile = step(all.state, Answer.Touched(folder, Touch.Entries(setOf("zxcv"))))
+		val meanwhile =
+			step(all.state, Answer.Touched(folder, Touch.Entries(setOf("zxcv").toPersistentSet())))
 
 		assertEquals(emptyList<Effect>(), meanwhile.effects)
 		assertSame(gone.rows, meanwhile.state.rows)
@@ -142,12 +153,18 @@ class ChangedTest {
 			)
 
 		// The read back, what changed meanwhile is read, after it; and then nothing more is.
-		assertEquals(listOf<Effect>(Effect.ReadEntries(folder, setOf("zxcv"))), read.effects)
+		assertEquals(
+			listOf<Effect>(Effect.ReadEntries(folder, setOf("zxcv").toPersistentSet())),
+			read.effects,
+		)
 		assertTrue(newestFirst(read.state))
 		assertEquals("qwer", read.state.rows[300].name)
 
 		val last =
-			step(read.state, Answer.EntriesRead(folder, mapOf("zxcv" to row("zxcv", 9900))))
+			step(
+				read.state,
+				Answer.EntriesRead(folder, mapOf("zxcv" to row("zxcv", 9900)).toPersistentMap()),
+			)
 
 		assertEquals(emptyList<Effect>(), last.effects)
 		assertEquals(
@@ -157,8 +174,11 @@ class ChangedTest {
 			},
 		)
 		assertEquals(
-			listOf<Effect>(Effect.ReadEntries(folder, setOf("a"))),
-			step(last.state, Answer.Touched(folder, Touch.Entries(setOf("a")))).effects,
+			listOf<Effect>(Effect.ReadEntries(folder, setOf("a").toPersistentSet())),
+			step(
+				last.state,
+				Answer.Touched(folder, Touch.Entries(setOf("a").toPersistentSet())),
+			).effects,
 		)
 	}
 
@@ -175,7 +195,11 @@ class ChangedTest {
 				modified = Instant.parse("2026-11-15T00:00:00Z"),
 			)
 
-		val unseen = step(first, Answer.EntriesRead(folder, mapOf(".history" to written))).state
+		val unseen =
+			step(
+				first,
+				Answer.EntriesRead(folder, mapOf(".history" to written).toPersistentMap()),
+			).state
 
 		assertNotSame(first.listing, unseen.listing)
 		assertSame(first.rows, unseen.rows)
@@ -191,7 +215,10 @@ class ChangedTest {
 		val more =
 			step(
 				unseen,
-				Answer.EntriesRead(folder, mapOf(".lock" to row(".lock", 9000), ".history" to null)),
+				Answer.EntriesRead(
+					folder,
+					mapOf(".lock" to row(".lock", 9000), ".history" to null).toPersistentMap(),
+				),
 			).state
 
 		assertSame(first.rows, more.rows)
@@ -202,7 +229,10 @@ class ChangedTest {
 
 		assertSame(
 			first,
-			step(first, Answer.EntriesRead(folder, mapOf(same.name to same.copy()))).state,
+			step(
+				first,
+				Answer.EntriesRead(folder, mapOf(same.name to same.copy()).toPersistentMap()),
+			).state,
 		)
 		// The whole folder read again and found as it was: the very state, whatever order the disk gave it in.
 		assertSame(
@@ -218,7 +248,7 @@ class ChangedTest {
 			folders.rows,
 			step(
 				folders,
-				Answer.EntriesRead(folder, mapOf("asdf" to row("asdf", 9000))),
+				Answer.EntriesRead(folder, mapOf("asdf" to row("asdf", 9000)).toPersistentMap()),
 			).state.rows,
 		)
 
@@ -227,7 +257,7 @@ class ChangedTest {
 				folders,
 				Answer.EntriesRead(
 					folder,
-					mapOf("new folder" to row("new folder", 9000, bytes = null)),
+					mapOf("new folder" to row("new folder", 9000, bytes = null)).toPersistentMap(),
 				),
 			).state
 
@@ -246,7 +276,7 @@ class ChangedTest {
 				chosen,
 				Answer.EntriesRead(
 					folder,
-					mapOf("asdf" to row("asdf", 9000), "file-008.txt" to null),
+					mapOf("asdf" to row("asdf", 9000), "file-008.txt" to null).toPersistentMap(),
 				),
 			).state
 
@@ -257,7 +287,7 @@ class ChangedTest {
 		val gone =
 			step(
 				changed,
-				Answer.EntriesRead(folder, mapOf("file-007.txt" to null)),
+				Answer.EntriesRead(folder, mapOf("file-007.txt" to null).toPersistentMap()),
 			).state
 
 		assertEquals(emptySet<RowId>(), gone.choosing.rows)
@@ -266,10 +296,16 @@ class ChangedTest {
 		// What is told of a folder since left is too late to matter.
 		val left = step(gone, BrowserEvent.Opened(home)).state
 
-		assertSame(left, step(left, Answer.Touched(folder, Touch.Entries(setOf("x")))).state)
 		assertSame(
 			left,
-			step(left, Answer.EntriesRead(folder, mapOf("x" to row("x", 1)))).state,
+			step(left, Answer.Touched(folder, Touch.Entries(setOf("x").toPersistentSet()))).state,
+		)
+		assertSame(
+			left,
+			step(
+				left,
+				Answer.EntriesRead(folder, mapOf("x" to row("x", 1)).toPersistentMap()),
+			).state,
 		)
 
 		// A folder picker's listing holds no files: one made is not among its entries.
@@ -284,7 +320,10 @@ class ChangedTest {
 				picking,
 				Answer.EntriesRead(
 					folder,
-					mapOf("asdf" to row("asdf", 9000), "made" to row("made", 9001, bytes = null)),
+					mapOf(
+						"asdf" to row("asdf", 9000),
+						"made" to row("made", 9001, bytes = null),
+					).toPersistentMap(),
 				),
 			).state
 
@@ -364,9 +403,24 @@ class ChangedTest {
 			val file = watched.resolve("a.txt")
 
 			// Made, written to, its permissions and its date changed: each is said of it, by its name.
-			assertEquals(Touch.Entries(setOf("a.txt")), said { file.writeText("a") })
-			assertEquals(Touch.Entries(setOf("a.txt")), said { file.writeText("ab") })
-			assertEquals(Touch.Entries(setOf("a.txt")), said { file.toFile().setExecutable(true) })
+			assertEquals(
+				Touch.Entries(setOf("a.txt").toPersistentSet()),
+				said {
+					file.writeText("a")
+				},
+			)
+			assertEquals(
+				Touch.Entries(setOf("a.txt").toPersistentSet()),
+				said {
+					file.writeText("ab")
+				},
+			)
+			assertEquals(
+				Touch.Entries(setOf("a.txt").toPersistentSet()),
+				said {
+					file.toFile().setExecutable(true)
+				},
+			)
 			// Read, or the folder listed (which is all showing it does): nothing is said, so showing a folder
 			// never makes it be read again.
 			assertTrue(unsaid { Files.readString(file) })
@@ -376,11 +430,11 @@ class ChangedTest {
 			assertTrue(unsaid { sub.resolve("inner").writeText("x") })
 			// Renamed, it is gone by one name and come by another; removed, gone.
 			assertEquals(
-				Touch.Entries(setOf("a.txt", "b.txt")),
+				Touch.Entries(setOf("a.txt", "b.txt").toPersistentSet()),
 				said { Files.move(file, watched.resolve("b.txt")) },
 			)
 			assertEquals(
-				Touch.Entries(setOf("b.txt")),
+				Touch.Entries(setOf("b.txt").toPersistentSet()),
 				said {
 					Files.delete(watched.resolve("b.txt"))
 				},
@@ -514,7 +568,7 @@ class ChangedTest {
 						touched,
 						FileTime.from(Instant.parse("2031-01-01T00:00:00Z")),
 					)
-					watcher.telling.get()!!(Touch.Entries(setOf("file-0500.txt")))
+					watcher.telling.get()!!(Touch.Entries(setOf("file-0500.txt").toPersistentSet()))
 
 					val after =
 						session.state.first { state ->
@@ -529,7 +583,7 @@ class ChangedTest {
 					// A hidden file written to again and again: read each time, and the rows drawn are the very rows.
 					repeat(3) { round ->
 						watched.resolve(".history").writeText("x".repeat(round + 1))
-						watcher.telling.get()!!(Touch.Entries(setOf(".history")))
+						watcher.telling.get()!!(Touch.Entries(setOf(".history").toPersistentSet()))
 						session.state.first { state ->
 							(state.listing as Listing.Shown)
 								.entries
@@ -549,8 +603,8 @@ class ChangedTest {
 					val made = (0 until 50).map { "made-%02d.txt".format(it) }
 
 					made.forEach { watched.resolve(it).writeText(it) }
-					made.forEach { watcher.telling.get()!!(Touch.Entries(setOf(it))) }
-					watcher.telling.get()!!(Touch.Entries(setOf("came-and-went")))
+					made.forEach { watcher.telling.get()!!(Touch.Entries(setOf(it).toPersistentSet())) }
+					watcher.telling.get()!!(Touch.Entries(setOf("came-and-went").toPersistentSet()))
 
 					val grown = session.state.first { it.rows.size == 1050 }
 

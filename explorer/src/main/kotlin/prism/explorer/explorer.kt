@@ -3,6 +3,9 @@ package prism.explorer
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -122,7 +125,7 @@ sealed interface ExplorerWindow {
 	/** What can be known of [paths], and their permissions to change. */
 	data class Properties(
 		override val id: WindowId,
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 	) : ExplorerWindow
 
 	/** An application chosen, for [choice]. */
@@ -222,7 +225,7 @@ data class Asking(
 	/** Where it opens. */
 	val folder: Path,
 	/** The filters it offers: at least one; the first, unless [filter] is one of them, is the one in use at first. */
-	val filters: List<TypeFilter>,
+	val filters: PersistentList<TypeFilter>,
 	val filter: TypeFilter? = null,
 	/** What the button that accepts says, in the application's words. */
 	val acceptLabel: String? = null,
@@ -246,7 +249,7 @@ data class Answered(
 sealed interface Choice {
 	/** [paths] opened with it; [type], where they are all of one, the type it can be made the default for. */
 	data class Open(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 		val type: MimeType?,
 	) : Choice
 
@@ -460,15 +463,25 @@ class Explorer(
 				override fun copy(text: String) = doing { toClipboard(text) }
 
 				override fun copyFile(path: Path) =
-					doing { services.clipboard.put(FileClip(listOf(path), cut = false)) }
+					doing {
+						services.clipboard.put(
+							FileClip(listOf(path).toPersistentList(), cut = false),
+						)
+					}
 
-				override fun openWith(path: Path) = doing { ask(Request.OpenWith(listOf(path))) }
+				override fun openWith(path: Path) =
+					doing {
+						ask(Request.OpenWith(listOf(path).toPersistentList()))
+					}
 
-				override fun properties(path: Path) = doing { ask(Request.Properties(listOf(path))) }
+				override fun properties(path: Path) =
+					doing {
+						ask(Request.Properties(listOf(path).toPersistentList()))
+					}
 
 				override fun hide(id: String) {
 					preferences.update {
-						copy(launcher = launcher.copy(hidden = launcher.hidden + id))
+						copy(launcher = launcher.copy(hidden = (launcher.hidden + id).toPersistentSet()))
 					}
 				}
 			}

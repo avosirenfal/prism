@@ -1,5 +1,7 @@
 package prism.app
 
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -51,7 +53,7 @@ class DmenuServedTest {
 			asked,
 		)
 		// With nothing said, it is as the launcher is, with a word in its field.
-		assertEquals(Dmenu(emptyList()), dmenuOf(DmenuOptions(), ""))
+		assertEquals(Dmenu(persistentListOf()), dmenuOf(DmenuOptions(), ""))
 		assertEquals(Dmenu.PLACEHOLDER, dmenuOf(DmenuOptions(), "").placeholder)
 	}
 

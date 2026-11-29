@@ -4,6 +4,7 @@ import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -41,7 +42,9 @@ class IconsTest {
 
 	/** The icons, with GNOME's settings saying [gnome], and saying nothing where that is null. */
 	private fun icons(xdg: Xdg = xdg(), gnome: String? = null) =
-		IconThemes(xdg, ask = { gnome?.let { "'$it'\n" } }, pixmaps = listOf(pixmaps))
+		IconThemes(xdg, ask = {
+			gnome?.let { "'$it'\n" }
+		}, pixmaps = listOf(pixmaps).toPersistentList())
 
 	private fun write(path: Path, text: String = "picture"): Path =
 		path.also { it.parent.createDirectories() }.apply { writeText(text) }

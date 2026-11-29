@@ -15,6 +15,9 @@ import java.awt.datatransfer.UnsupportedFlavorException
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.UUID
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,13 +42,13 @@ import org.lwjgl.system.MemoryUtil
 
 /** What is put on the clipboard: each MIME type it is offered as, and its bytes in that type. */
 data class ClipOffer(
-	val types: Map<String, ByteArray>,
+	val types: PersistentMap<String, ByteArray>,
 ) {
 	companion object {
 		/** Text, as every program reads it. */
 		fun text(text: String): ClipOffer =
 			text.encodeToByteArray().let { bytes ->
-				ClipOffer(mapOf(TEXT_UTF8 to bytes, TEXT to bytes))
+				ClipOffer(mapOf(TEXT_UTF8 to bytes, TEXT to bytes).toPersistentMap())
 			}
 	}
 }
@@ -245,7 +248,7 @@ internal object ComposeClipboard : Clipboard {
 	override suspend fun setClipEntry(clipEntry: ClipEntry?) {
 		val text = (clipEntry?.nativeClipEntry as? Transferable)?.textOf()
 
-		SystemClipboard.put(text?.let(ClipOffer::text) ?: ClipOffer(emptyMap()))
+		SystemClipboard.put(text?.let(ClipOffer::text) ?: ClipOffer(persistentMapOf()))
 	}
 
 	/** The desktop's clipboard as AWT's, which a text field's own menu asks whether there is text to paste. */
@@ -265,7 +268,9 @@ private object AwtClipboard : java.awt.datatransfer.Clipboard("prism") {
 		contents: Transferable?,
 		owner: java.awt.datatransfer.ClipboardOwner?,
 	) {
-		SystemClipboard.put(contents?.textOf()?.let(ClipOffer::text) ?: ClipOffer(emptyMap()))
+		SystemClipboard.put(
+			contents?.textOf()?.let(ClipOffer::text) ?: ClipOffer(persistentMapOf()),
+		)
 	}
 
 	override fun getAvailableDataFlavors(): Array<DataFlavor> =

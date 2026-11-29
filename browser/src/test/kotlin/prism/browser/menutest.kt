@@ -1,5 +1,7 @@
 package prism.browser
 
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -40,12 +42,13 @@ class MenuTest {
 
 	private fun rowsOf(state: BrowserState, vararg names: String) =
 		Target.Rows(
-			names.map { name ->
-				state.rows.list.single {
-					it.name ==
-						name
-				}
-			},
+			names
+				.map { name ->
+					state.rows.list.single {
+						it.name ==
+							name
+					}
+				}.toPersistentList(),
 		)
 
 	@Test
@@ -87,13 +90,13 @@ class MenuTest {
 			menu.item("Rename").action,
 		)
 		assertEquals(
-			BrowserEvent.CopiedPaths(listOf(home.resolve("notes.md"))),
+			BrowserEvent.CopiedPaths(listOf(home.resolve("notes.md")).toPersistentList()),
 			menu.item("Copy path").action,
 		)
 		assertEquals("F2", menu.item("Rename").keys)
 		// From a menu, the trash at once: only the Delete key alone asks first.
 		assertEquals(
-			BrowserEvent.Trashed(listOf(RowId("notes.md"))),
+			BrowserEvent.Trashed(listOf(RowId("notes.md")).toPersistentList()),
 			menu.item("Move to trash").action,
 		)
 	}
@@ -134,7 +137,7 @@ class MenuTest {
 			menu.labels(),
 		)
 		assertEquals(
-			BrowserEvent.Trashed(listOf(RowId("main.kt"), RowId("todo.txt"))),
+			BrowserEvent.Trashed(listOf(RowId("main.kt"), RowId("todo.txt")).toPersistentList()),
 			menu.item("Move to trash").action,
 		)
 	}
@@ -206,15 +209,15 @@ class MenuTest {
 	fun theFoldersMenuUndoesAndRedoesWhatThePickerChanged() {
 		val rename = Change.Rename(home.resolve("notes.md"), home.resolve("journal.md"))
 		val back = Change.Rename(home.resolve("journal.md"), home.resolve("notes.md"))
-		val trash = Change.Trash(listOf(home.resolve("main.kt")))
+		val trash = Change.Trash(listOf(home.resolve("main.kt")).toPersistentList())
 
 		val menu =
 			contextMenuOf(
 				picker().copy(
 					changes =
 						Changes(
-							undo = listOf(Undoable(rename, back)),
-							redo = listOf(Undoable(trash, trash)),
+							undo = listOf(Undoable(rename, back)).toPersistentList(),
+							redo = listOf(Undoable(trash, trash)).toPersistentList(),
 						),
 				),
 				Target.Folder,
@@ -388,7 +391,7 @@ class MenuTest {
 				MenuSpec().arranging(
 					key,
 					listOf(
-						Placed.Slot("mine.mail", Show.With(setOf(Held.Ctrl, Held.Alt))),
+						Placed.Slot("mine.mail", Show.With(setOf(Held.Ctrl, Held.Alt).toPersistentSet())),
 						Placed.Slot(submenuId("Share")),
 						Placed.Slot("share.phone", Show.Never),
 					),

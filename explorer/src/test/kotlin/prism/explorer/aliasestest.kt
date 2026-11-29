@@ -22,6 +22,8 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeBytes
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -119,7 +121,10 @@ class AliasesPageTest {
 		val folders = setOf(Path.of("/home/me/projects"), Path.of("/srv/Photos"))
 
 		fun hint(query: String) =
-			AliasEdits(listOf(AliasDraft("x", query))).hintAt(0, home) { it in folders }
+			AliasEdits(listOf(AliasDraft("x", query)).toPersistentList()).hintAt(0, home) {
+				it in
+					folders
+			}
 
 		assertEquals(FolderHint("~/projects", "~/projects/"), hint("~/projects"))
 		assertEquals(
@@ -142,8 +147,12 @@ class AliasesPageTest {
 
 	@Test
 	fun eachWindowWritesTheAliasesOnlyWhereItChangedThem() {
-		val base = Preferences(aliases = written)
-		val elsewhere = base.copy(aliases = written + ("docs" to "~/Documents/"))
+		val base = Preferences(aliases = written.toPersistentMap())
+
+		val elsewhere =
+			base.copy(
+				aliases = (written + ("docs" to "~/Documents/")).toPersistentMap(),
+			)
 
 		// Unchanged here, what another window wrote meanwhile is kept, by either window of settings.
 		assertEquals(elsewhere, Settings(base).over(elsewhere))
@@ -252,7 +261,7 @@ class AliasesPageTest {
 	@Test
 	fun theLaunchersSettingsHaveTheSamePageOverTheSameAliases() =
 		runComposeUiTest {
-			var applied = Preferences(aliases = written)
+			var applied = Preferences(aliases = written.toPersistentMap())
 			var settings by mutableStateOf(LauncherSettings(applied))
 
 			setContent {

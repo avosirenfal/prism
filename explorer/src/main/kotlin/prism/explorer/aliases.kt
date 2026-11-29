@@ -2,6 +2,9 @@ package prism.explorer
 
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import prism.index.query.AliasProblem
 import prism.index.query.Aliases
 import prism.index.query.BodySyntax
@@ -40,7 +43,7 @@ data class FolderHint(
 
 /** The aliases, as their page edits them: each as typed, in order. */
 data class AliasEdits(
-	val drafts: List<AliasDraft> = emptyList(),
+	val drafts: PersistentList<AliasDraft> = persistentListOf(),
 ) {
 	/** Where each draft with anything typed is among those: a row left empty is not an alias written wrong. */
 	private val typed: List<Int> = drafts.indices.filterNot { drafts[it].blank }
@@ -65,26 +68,29 @@ data class AliasEdits(
 	val written: Map<String, String>? get() = pairs.toMap().takeIf { fit }
 
 	/** These, with one more at the end: [draft], or a row to type one into. */
-	fun added(draft: AliasDraft = AliasDraft()): AliasEdits = copy(drafts = drafts + draft)
+	fun added(draft: AliasDraft = AliasDraft()): AliasEdits =
+		copy(drafts = (drafts + draft).toPersistentList())
 
 	fun removed(at: Int): AliasEdits =
 		copy(
 			drafts =
-				drafts.filterIndexed { index, _ ->
-					index !=
-						at
-				},
+				drafts
+					.filterIndexed { index, _ ->
+						index !=
+							at
+					}.toPersistentList(),
 		)
 
 	/** These, with the [at]th as [change] makes it. */
 	fun set(at: Int, change: AliasDraft.() -> AliasDraft): AliasEdits =
 		copy(
 			drafts =
-				drafts.mapIndexed { index, draft ->
-					if (index ==
-						at
-					) draft.change() else draft
-				},
+				drafts
+					.mapIndexed { index, draft ->
+						if (index ==
+							at
+						) draft.change() else draft
+					}.toPersistentList(),
 		)
 
 	/**
@@ -133,7 +139,7 @@ data class AliasEdits(
 	companion object {
 		/** The aliases [written] in the preferences, as the page shows them. */
 		fun of(written: Map<String, String>): AliasEdits =
-			AliasEdits(written.map { (name, query) -> AliasDraft(name, query) })
+			AliasEdits(written.map { (name, query) -> AliasDraft(name, query) }.toPersistentList())
 
 		/** What the page shows an alias to be, where there are none yet: each added as it is when chosen. */
 		val EXAMPLES: List<AliasDraft> =

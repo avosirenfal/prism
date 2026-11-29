@@ -3,6 +3,8 @@ package prism.browser
 import java.nio.file.Path
 import java.time.Instant
 import kotlin.io.path.Path
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import prism.desktop.Place
 import prism.desktop.Trashed
 import prism.preferences.Builtin
@@ -106,16 +108,19 @@ object Fixtures {
 	val sidebar: Sidebar =
 		Sidebar(
 			quick = QuickAccess.DEFAULT,
-			known = known,
+			known = known.toPersistentMap(),
 			drives =
 				listOf(
 					Place("Root", Place.Kind.Drive, Path("/")),
 					Place("Data", Place.Kind.Drive, Path("/mnt/data")),
-				),
+				).toPersistentList(),
 		)
 
 	val filters =
-		listOf(TypeFilter.ALL_FILES, TypeFilter("Images", listOf("*.png", "*.jpg")))
+		listOf(
+			TypeFilter.ALL_FILES,
+			TypeFilter("Images", listOf("*.png", "*.jpg").toPersistentList()),
+		)
 
 	/** A disk of [tree]: folders it holds are folders, rows that are not are files, and the rest is not there. */
 	object Memory : Disk {
@@ -170,11 +175,14 @@ object Fixtures {
 					Change.PutBack(
 						change.paths
 							.filterNot { it.startsWith(NO_TRASH) }
-							.map { Trashed(it, it.fileName.toString(), TRASH) },
+							.map { Trashed(it, it.fileName.toString(), TRASH) }
+							.toPersistentList(),
 					),
 					change.paths
 						.filter { it.startsWith(NO_TRASH) }
-						.map { Untrashable(it, "$NO_TRASH is kept in memory (tmpfs), which has no trash") },
+						.map {
+							Untrashable(it, "$NO_TRASH is kept in memory (tmpfs), which has no trash")
+						}.toPersistentList(),
 				)
 			else
 				ChangeResult.Done(
@@ -184,21 +192,35 @@ object Fixtures {
 						is Change.RemoveFolder -> Change.MakeFolder(change.path)
 						// Answered apart, below.
 						is Change.Trash -> error("trashed apart")
-						is Change.PutBack -> Change.Trash(change.entries.map { it.original })
+						is Change.PutBack ->
+							Change.Trash(
+								change.entries.map { it.original }.toPersistentList(),
+							)
 						is Change.MakeFile -> Change.RemoveFile(change.path)
 						is Change.RemoveFile -> Change.MakeFile(change.path)
 						// Copies and moves keep their names: the tree holds nothing to clash with.
 						is Change.Copy ->
 							Change.Trash(
-								change.sources.map { change.into.resolve(it.fileName) },
+								change.sources.map { change.into.resolve(it.fileName) }.toPersistentList(),
 							)
 						is Change.Link ->
 							Change.Trash(
-								change.sources.map { change.into.resolve(it.fileName) },
+								change.sources.map { change.into.resolve(it.fileName) }.toPersistentList(),
 							)
 						is Change.Move ->
-							Change.Relocate(change.sources.map { Moved(change.into.resolve(it.fileName), it) })
-						is Change.Relocate -> Change.Relocate(change.moves.map { Moved(it.to, it.from) })
+							Change.Relocate(
+								change.sources
+									.map {
+										Moved(change.into.resolve(it.fileName), it)
+									}.toPersistentList(),
+							)
+						is Change.Relocate ->
+							Change.Relocate(
+								change.moves
+									.map {
+										Moved(it.to, it.from)
+									}.toPersistentList(),
+							)
 					},
 				)
 

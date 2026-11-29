@@ -1,5 +1,8 @@
 package prism.preferences
 
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
+
 /*
  * A list reordered: entries taken from where they are and put down together somewhere else, as a list dragged into
  * order is (the columns of a listing, quick access, a context menu). One entry moved is the same as several, of one.
@@ -10,7 +13,7 @@ package prism.preferences
  * the first of them is at [to] once they are.
  */
 data class Moved(
-	val from: List<Int>,
+	val from: PersistentList<Int>,
 	val to: Int,
 ) {
 	init {
@@ -25,7 +28,7 @@ data class Moved(
 
 	companion object {
 		/** The entry at [from] moved so that it is at [to]. */
-		fun of(from: Int, to: Int): Moved = Moved(listOf(from), to)
+		fun of(from: Int, to: Int): Moved = Moved(listOf(from).toPersistentList(), to)
 	}
 }
 

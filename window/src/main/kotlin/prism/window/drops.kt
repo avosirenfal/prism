@@ -10,6 +10,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
 
 /*
  * Drag and drop, as a window takes it: things dragged over it from another program or from one of this process's
@@ -47,7 +48,7 @@ sealed interface DragOver {
 sealed interface Dropped {
 	/** Files, from another program. */
 	data class Files(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 	) : Dropped
 
 	/** Text, from another program. */

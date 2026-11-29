@@ -4,6 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
@@ -257,12 +258,12 @@ class ApplicationsTest {
 				ApplicationAction(
 					"new-window",
 					"Neues Fenster",
-					listOf("browser", "--new-window", "%u"),
+					listOf("browser", "--new-window", "%u").toPersistentList(),
 				),
 				ApplicationAction(
 					"private",
 					"Private Window",
-					listOf("browser", "--private", "--name=%c", "%i", "%k"),
+					listOf("browser", "--private", "--name=%c", "%i", "%k").toPersistentList(),
 					"mask",
 				),
 			),

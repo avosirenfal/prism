@@ -4,6 +4,8 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import prism.desktop.Desktop
 import prism.desktop.FileFacts
 import prism.desktop.JvmFacts
@@ -52,11 +54,11 @@ class MacDesktop(
 
 		val rest =
 			if (files.isEmpty())
-				Opening(emptyList(), emptyList())
+				Opening(persistentListOf(), persistentListOf())
 			else
 				super.open(files, terminal, newWindow)
 
-		return Opening(opened + rest.launched, rest.unopened)
+		return Opening((opened + rest.launched).toPersistentList(), rest.unopened)
 	}
 
 	private companion object {

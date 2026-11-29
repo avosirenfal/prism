@@ -1,13 +1,24 @@
+@file:UseSerializers(PersistentListSerializer::class, PersistentSetSerializer::class)
+
 package prism.thumbnails
 
 import java.io.IOException
 import java.nio.file.Files
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import prism.shared.PersistentListSerializer
+import prism.shared.PersistentSetSerializer
 
 /*
  * The programs that make thumbnails. One is a command line and the files it is for, by the extensions of their names
@@ -68,7 +79,7 @@ sealed interface Piece {
  * refuses what could not be run, so one that exists has a program to run and a file to run it on.
  */
 class Template private constructor(
-	val words: List<List<Piece>>,
+	val words: PersistentList<PersistentList<Piece>>,
 ) {
 	/** Whether the program writes its picture to a file it is given, rather than printing it. */
 	val writesFile: Boolean get() = Slot.Output in slots
@@ -148,7 +159,7 @@ class Template private constructor(
 					pieces.toList()
 				}
 
-			val template = Template(read)
+			val template = Template(read.map { it.toPersistentList() }.toPersistentList())
 
 			return when {
 				read.first().any { it is Piece.Filled } ->
@@ -171,9 +182,9 @@ class Template private constructor(
 /** The files a program is for: by the extensions of their names, and by their MIME types. */
 data class Handles(
 	/** In lower case, without the dot. */
-	val extensions: Set<String> = emptySet(),
+	val extensions: PersistentSet<String> = persistentSetOf(),
 	/** `application/pdf`; or every type of a kind, `video/` and a star. */
-	val types: Set<String> = emptySet(),
+	val types: PersistentSet<String> = persistentSetOf(),
 ) {
 	/** Whether a file named with [extension] is one, without its type being asked. */
 	fun byName(extension: String): Boolean = extension in extensions
@@ -195,9 +206,9 @@ data class ThumbnailerSpec(
 	/** What it is called to a person; its [id], where it has no other name. */
 	val name: String? = null,
 	/** Its command line, a word each, with slots ([Slot]). */
-	val command: List<String>,
-	val extensions: Set<String> = emptySet(),
-	val types: Set<String> = emptySet(),
+	val command: PersistentList<String>,
+	val extensions: PersistentSet<String> = persistentSetOf(),
+	val types: PersistentSet<String> = persistentSetOf(),
 	/** How long it is given to make one picture, in seconds. */
 	val seconds: Int = Thumbnailer.LIMIT.inWholeSeconds.toInt(),
 )
@@ -260,8 +271,8 @@ sealed interface Thumbnailer {
 										spec.name ?: spec.id,
 										command.template,
 										Handles(
-											spec.extensions.map { it.removePrefix(".").lowercase() }.toSet(),
-											spec.types.map { it.lowercase() }.toSet(),
+											spec.extensions.map { it.removePrefix(".").lowercase() }.toPersistentSet(),
+											spec.types.map { it.lowercase() }.toPersistentSet(),
 										),
 										spec.seconds.seconds,
 									),
@@ -284,7 +295,7 @@ sealed interface Thumbnailer {
 				ThumbnailerSpec(
 					program.id,
 					program.name.takeIf { it != program.id },
-					program.command.written,
+					program.command.written.toPersistentList(),
 					program.handles.extensions,
 					program.handles.types,
 					program.limit.inWholeSeconds.toInt(),
@@ -298,9 +309,9 @@ sealed interface Thumbnailer {
  * [off], and what was declared that is no program, and why ([broken]).
  */
 data class Thumbnailers(
-	val all: List<Thumbnailer>,
-	val off: Set<String> = emptySet(),
-	val broken: List<String> = emptyList(),
+	val all: PersistentList<Thumbnailer>,
+	val off: PersistentSet<String> = persistentSetOf(),
+	val broken: PersistentList<String> = persistentListOf(),
 ) {
 	/** Those that are on. */
 	val on: List<Thumbnailer> get() = all.filter { it.id !in off }
@@ -318,7 +329,7 @@ data class Thumbnailers(
 		on.any { it.handles.byName(extension) || it.handles.types.isNotEmpty() }
 
 	companion object {
-		val NONE = Thumbnailers(emptyList())
+		val NONE = Thumbnailers(persistentListOf())
 
 		/**
 		 * The programs [declared] in the preferences, each read on its own (so that one written wrong does not lose the
@@ -331,10 +342,16 @@ data class Thumbnailers(
 			val twice = programs.groupBy { it.id }.filterValues { it.size > 1 }.keys
 
 			return Thumbnailers(
-				programs.distinctBy { it.id } + listOfNotNull(ffmpeg?.let(Thumbnailer::Ffmpeg)),
-				off,
-				read.mapNotNull { it.exceptionOrNull()?.message } +
-					twice.map { "$it: declared more than once; the first is used" },
+				(
+					programs.distinctBy {
+						it.id
+					} + listOfNotNull(ffmpeg?.let(Thumbnailer::Ffmpeg))
+				).toPersistentList(),
+				off.toPersistentSet(),
+				(
+					read.mapNotNull { it.exceptionOrNull()?.message } +
+						twice.map { "$it: declared more than once; the first is used" }
+				).toPersistentList(),
 			)
 		}
 	}

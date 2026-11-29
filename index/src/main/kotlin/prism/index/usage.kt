@@ -9,6 +9,7 @@ import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
 import java.util.zip.CRC32C
+import kotlinx.collections.immutable.toPersistentMap
 import prism.shared.Format
 import prism.shared.Loaded
 import prism.shared.OnDisk
@@ -74,9 +75,10 @@ class Usage private constructor(
 
 		val counted =
 			Uses(
-				uses.uses.filter { (where, used) ->
-					used.weightAt(now) >= LEAST || picks[where]?.let { it >= cutoff } == true
-				},
+				uses.uses
+					.filter { (where, used) ->
+						used.weightAt(now) >= LEAST || picks[where]?.let { it >= cutoff } == true
+					}.toPersistentMap(),
 			).capped(KEPT, now)
 
 		return Usage(counted, picks.filterKeys { it in counted.uses })
@@ -182,7 +184,7 @@ object UsageFile {
 
 						Loaded.Read(
 							Usage.of(
-								Uses(used.associate { it.first to it.second }),
+								Uses(used.associate { it.first to it.second }.toPersistentMap()),
 								used.mapNotNull { (where, _, picked) -> picked?.let { where to it } }.toMap(),
 							),
 						)

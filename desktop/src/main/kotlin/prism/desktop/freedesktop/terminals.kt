@@ -3,6 +3,7 @@ package prism.desktop.freedesktop
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.collections.immutable.toPersistentList
 import prism.desktop.ExecArg
 import prism.desktop.FolderArgs
 import prism.desktop.KnownTerminals
@@ -54,13 +55,13 @@ class FreedesktopTerminals(
 
 		return known?.copy(
 			program =
-				listOf(found.toString()) + known.program.drop(1) + words.drop(1),
+				(listOf(found.toString()) + known.program.drop(1) + words.drop(1)).toPersistentList(),
 		)
 			?: Terminal(
 				program,
-				listOf(found.toString()) + words.drop(1),
+				(listOf(found.toString()) + words.drop(1)).toPersistentList(),
 				FolderArgs.None,
-				ExecArg.Before(listOf("-e")),
+				ExecArg.Before(listOf("-e").toPersistentList()),
 			)
 	}
 
@@ -92,7 +93,7 @@ class FreedesktopTerminals(
 			?: KnownTerminals.unixOf(name)?.let {
 				it.copy(
 					program =
-						listOf(found.toString()) + it.program.drop(1),
+						(listOf(found.toString()) + it.program.drop(1)).toPersistentList(),
 				)
 			}
 	}
@@ -200,9 +201,9 @@ class FreedesktopTerminals(
 		return KnownTerminals.unixOf(real.toString())
 			?: Terminal(
 				"x-terminal-emulator",
-				listOf(link.toString()),
+				listOf(link.toString()).toPersistentList(),
 				FolderArgs.None,
-				ExecArg.Before(listOf("-e")),
+				ExecArg.Before(listOf("-e").toPersistentList()),
 			)
 	}
 
@@ -264,13 +265,13 @@ class FreedesktopTerminals(
 
 		return Terminal(
 			name = keys["Name"] ?: id.removeSuffix(".desktop"),
-			program = listOf(found.toString()) + words.drop(1),
+			program = (listOf(found.toString()) + words.drop(1)).toPersistentList(),
 			folder =
 				keys["X-TerminalArgDir"]?.let(FolderArgs::ofOption) ?: known?.folder
 					?: FolderArgs.None,
 			exec =
 				keys["X-TerminalArgExec"]?.let(ExecArg::of) ?: known?.exec
-					?: ExecArg.Before(listOf("-e")),
+					?: ExecArg.Before(listOf("-e").toPersistentList()),
 		)
 	}
 }

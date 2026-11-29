@@ -6,6 +6,10 @@ import java.nio.file.Path
 import java.time.Instant
 import java.util.stream.IntStream
 import kotlin.io.path.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import prism.index.ActivityLog
 import prism.index.Exclusion
 import prism.index.Exclusions
@@ -220,7 +224,7 @@ fun aliasAdded(
 @Immutable
 @JvmInline
 value class Refines private constructor(
-	val texts: List<String>,
+	val texts: PersistentList<String>,
 ) {
 	val any: Boolean get() = texts.isNotEmpty()
 
@@ -229,10 +233,10 @@ value class Refines private constructor(
 		texts.flatMap { QueryText.read(it, aliases).query.terms }
 
 	/** These, and within them a search for [text]. */
-	operator fun plus(text: String): Refines = Refines(texts + text)
+	operator fun plus(text: String): Refines = Refines((texts + text).toPersistentList())
 
 	companion object {
-		val NONE = Refines(emptyList())
+		val NONE = Refines(persistentListOf())
 	}
 }
 
@@ -249,8 +253,14 @@ fun queryOf(
 	aliases: Aliases,
 ): Query =
 	Query(
-		Query(refines.terms(aliases) + read.query.terms).aimed().terms +
-			listOfNotNull(Term(Test.Is(setOf(Flag.Dir))).takeIf { choosing is Choosing.Folder }),
+		(
+			Query((refines.terms(aliases) + read.query.terms).toPersistentList()).aimed().terms +
+				listOfNotNull(
+					Term(Test.Is(setOf(Flag.Dir).toPersistentSet())).takeIf {
+						choosing is Choosing.Folder
+					},
+				)
+		).toPersistentList(),
 	)
 
 /**
@@ -312,7 +322,7 @@ sealed interface Search {
 		/** Whether how a query is written is shown in place of the field and what it found: not, each time it opens. */
 		val help: Boolean = false,
 		/** Which of prism's own things a search here can find: an explorer's, or a picker's fewer. */
-		val offers: List<Own> = emptyList(),
+		val offers: PersistentList<Own> = persistentListOf(),
 		val menu: Menu? = null,
 		/** The pinned searches this one is made within, as it was opened: none, for a search of everything. */
 		val refines: Refines = Refines.NONE,

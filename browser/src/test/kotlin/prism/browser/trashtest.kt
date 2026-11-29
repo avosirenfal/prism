@@ -8,6 +8,7 @@ import kotlin.io.path.createSymbolicLinkPointingTo
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -150,7 +151,10 @@ class TrashTest {
 		val notes = made(home.resolve("notes.md"))
 		val scratch = made(memory.resolve("scratch.txt"))
 
-		val result = disk.make(Change.Trash(listOf(scratch, notes))) as ChangeResult.Trashed
+		val result =
+			disk.make(
+				Change.Trash(listOf(scratch, notes).toPersistentList()),
+			) as ChangeResult.Trashed
 
 		assertEquals(listOf(Trashed(notes, "notes.md", homeTrash)), result.undo.entries)
 		assertEquals(listOf(scratch), result.nowhere.map { it.path })
@@ -167,7 +171,7 @@ class TrashTest {
 		made(folder.resolve("inner/deep.txt"))
 		folder.resolve("link").createSymbolicLinkPointingTo(kept.parent)
 
-		assertEquals(null, disk.erase(Erasing.Files(listOf(folder))))
+		assertEquals(null, disk.erase(Erasing.Files(listOf(folder).toPersistentList())))
 		assertFalse(folder.exists())
 		assertEquals("precious", kept.readText())
 	}
@@ -186,7 +190,7 @@ class TrashTest {
 
 		val a = rows.single { it.name == "a.txt" }.item as Item.InTrash
 
-		assertEquals(null, disk.erase(Erasing.FromTrash(listOf(a.trashed))))
+		assertEquals(null, disk.erase(Erasing.FromTrash(listOf(a.trashed).toPersistentList())))
 		assertEquals(listOf("b.txt"), (disk.trash() as Listing.Shown).entries.map { it.name })
 
 		assertEquals(null, disk.erase(Erasing.Everything))

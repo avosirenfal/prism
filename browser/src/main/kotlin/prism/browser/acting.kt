@@ -1,6 +1,9 @@
 package prism.browser
 
 import java.nio.file.Path
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 
 /*
  * The reducer's part in the user's own actions and in places (docs/menus.md): what choosing an action comes to, step by
@@ -19,14 +22,24 @@ import java.nio.file.Path
 /** What [target] is, as an action is offered for it and done to it. */
 fun BrowserState.subjectOf(target: Target): Subject =
 	when (target) {
-		is Target.Rows -> Subject(On.Files, target.rows.map(Thing::of), where)
+		is Target.Rows ->
+			Subject(
+				On.Files,
+				target.rows.map(Thing::of).toPersistentList(),
+				where,
+			)
 		// The folder shown is what its own menu is for; a place, or a search's results, is no folder to name.
-		Target.Folder -> Subject(On.Folder, listOfNotNull(folder?.let(Thing::folder)), where)
+		Target.Folder ->
+			Subject(
+				On.Folder,
+				listOfNotNull(folder?.let(Thing::folder)).toPersistentList(),
+				where,
+			)
 		// The trash is no one folder: an action is given nothing of it.
 		is Target.Sidebar ->
 			Subject(
 				On.Place,
-				listOfNotNull(target.item.path?.let(Thing::folder)),
+				listOfNotNull(target.item.path?.let(Thing::folder)).toPersistentList(),
 				where,
 			)
 	}
@@ -44,7 +57,7 @@ internal fun BrowserState.doing(pending: Pending): Step {
 		)
 
 	val answers = given.mapValues { it.value!! } + pending.answers
-	val filled = pending.copy(answers = answers)
+	val filled = pending.copy(answers = answers.toPersistentMap())
 	val filling = pending.subject.filling(answers)
 
 	return when (val next = action.questions.firstOrNull { it.name !in answers }) {
@@ -67,7 +80,7 @@ internal fun BrowserState.doing(pending: Pending): Step {
 								?: home,
 						),
 					),
-				),
+				).toPersistentList(),
 			)
 		null ->
 			when {
@@ -77,7 +90,7 @@ internal fun BrowserState.doing(pending: Pending): Step {
 					)
 				// A command that works in a folder of its own is given one first.
 				action.scratch && TEMP !in answers ->
-					Step(copy(pending = null), listOf(Effect.Scratch(filled)))
+					Step(copy(pending = null), listOf(Effect.Scratch(filled)).toPersistentList())
 				else -> copy(pending = null).done(filled, filling)
 			}
 	}
@@ -85,7 +98,11 @@ internal fun BrowserState.doing(pending: Pending): Step {
 
 /** A folder made for [pending]'s command to work in: it is done, with that its `{temp}`. */
 internal fun BrowserState.scratched(folder: Path, pending: Pending): Step =
-	doing(pending.copy(answers = pending.answers + (TEMP to folder.toString())))
+	doing(
+		pending.copy(
+			answers = (pending.answers + (TEMP to folder.toString())).toPersistentMap(),
+		),
+	)
 
 /** The line an action asked for, typed and given: its answer. */
 internal fun BrowserState.typed(text: String): Step {
@@ -96,7 +113,9 @@ internal fun BrowserState.typed(text: String): Step {
 			.firstOrNull { it.name !in pending.answers && it.name !in pending.action.given }
 			?: return Step(copy(pending = null))
 
-	return doing(pending.copy(answers = pending.answers + (asked.name to text)))
+	return doing(
+		pending.copy(answers = (pending.answers + (asked.name to text)).toPersistentMap()),
+	)
 }
 
 /** The folder an action asked for, chosen in a picker; or the picker cancelled, and the action let go. */
@@ -112,7 +131,9 @@ internal fun BrowserState.answered(folder: Path?): Step {
 		folder == null -> Step(copy(pending = null))
 		else ->
 			doing(
-				pending.copy(answers = pending.answers + (asked.name to folder.toString())),
+				pending.copy(
+					answers = (pending.answers + (asked.name to folder.toString())).toPersistentMap(),
+				),
 			)
 	}
 }
@@ -129,7 +150,10 @@ private fun BrowserState.done(pending: Pending, filling: Filling): Step {
 			val folder = filling.folder ?: home
 			// The values with names are the command's environment too, which is how a script reads them safely.
 			val environment = filling.values + ("folder" to folder.toString())
-			val invocations = runs.map { Invocation(it, folder, environment) }
+			val invocations =
+				runs.map {
+					Invocation(it.toPersistentList(), folder, environment.toPersistentMap())
+				}
 			val scratch = filling.values[TEMP]?.let { Path.of(it) }
 
 			when (val how = deed.how) {
@@ -137,8 +161,11 @@ private fun BrowserState.done(pending: Pending, filling: Filling): Step {
 					Step(
 						this,
 						listOf(
-							Effect.Launch(Job(action.label, invocations, scratch = scratch), terminal = false),
-						),
+							Effect.Launch(
+								Job(action.label, invocations.toPersistentList(), scratch = scratch),
+								terminal = false,
+							),
+						).toPersistentList(),
 					)
 				How.Terminal ->
 					if (!terminal.runsCommands)
@@ -151,8 +178,11 @@ private fun BrowserState.done(pending: Pending, filling: Filling): Step {
 						Step(
 							this,
 							listOf(
-								Effect.Launch(Job(action.label, invocations, scratch = scratch), terminal = true),
-							),
+								Effect.Launch(
+									Job(action.label, invocations.toPersistentList(), scratch = scratch),
+									terminal = true,
+								),
+							).toPersistentList(),
 						)
 				is How.Watched -> {
 					val after =
@@ -180,13 +210,17 @@ private fun BrowserState.done(pending: Pending, filling: Filling): Step {
 								into,
 								filling.things
 									.mapNotNull { thing -> thing.key?.let { it to thing.name } }
-									.takeIf { it.isNotEmpty() },
+									.takeIf { it.isNotEmpty() }
+									?.toPersistentList(),
 							)
 						}
 
-					val job = Job(action.label, invocations, after, scratch, bring)
+					val job = Job(action.label, invocations.toPersistentList(), after, scratch, bring)
 
-					Step(copy(running = running + Work(Task.Running(job))), listOf(Effect.Run(job)))
+					Step(
+						copy(running = (running + Work(Task.Running(job))).toPersistentList()),
+						listOf(Effect.Run(job)).toPersistentList(),
+					)
 				}
 			}
 		}
@@ -198,7 +232,10 @@ private fun BrowserState.done(pending: Pending, filling: Filling): Step {
 							?: return failed(action, "The folder to open couldn't be determined.")
 
 					if (deed.window == true && choosing is Choosing.Exploring)
-						Step(this, listOf(Effect.Ask(Request.NewWindow(Start.Folder(path)))))
+						Step(
+							this,
+							listOf(Effect.Ask(Request.NewWindow(Start.Folder(path)))).toPersistentList(),
+						)
 					else
 						went(
 							path,
@@ -214,12 +251,19 @@ private fun BrowserState.done(pending: Pending, filling: Filling): Step {
 					if (values.values.any { it == null })
 						return failed(action, "The values needed to open the place couldn't be filled in.")
 
-					val placed = Placed(type, values.mapValues { it.value!! })
+					val placed = Placed(type, values.mapValues { it.value!! }.toPersistentMap())
 
 					if ((deed.window ?: type.window) && choosing is Choosing.Exploring)
-						Step(this, listOf(Effect.Ask(Request.NewWindow(Start.Place(placed)))))
+						Step(
+							this,
+							listOf(Effect.Ask(Request.NewWindow(Start.Place(placed)))).toPersistentList(),
+						)
 					else
-						shown(Location.Place(placed), History(history.back + at, emptyList()), null)
+						shown(
+							Location.Place(placed),
+							History((history.back + at).toPersistentList(), persistentListOf()),
+							null,
+						)
 				}
 			}
 	}
@@ -237,7 +281,7 @@ private fun BrowserState.failed(action: UserAction, why: String): Step =
  */
 internal fun BrowserState.ran(job: Job, failure: String?): Step {
 	val work = running.firstOrNull { it.task == Task.Running(job) }
-	val rested = copy(running = running.filterNot { it === work })
+	val rested = copy(running = running.filterNot { it === work }.toPersistentList())
 	// A command the user stopped did not fail: they know why it ended.
 	val failure = failure.takeUnless { work?.stopping == true }
 
@@ -253,7 +297,7 @@ internal fun BrowserState.ran(job: Job, failure: String?): Step {
 				)
 			is After.Open ->
 				if (failure == null)
-					Step(rested, listOf(Effect.Open(after.paths)))
+					Step(rested, listOf(Effect.Open(after.paths)).toPersistentList())
 				else
 					Step(rested)
 		}
@@ -278,7 +322,8 @@ private fun BrowserState.rowNamed(name: String): RowId =
 
 /** What listing [placed] gave: shown, where that place is still what is shown. */
 internal fun BrowserState.listed(placed: Placed, listing: PlaceListing): Step {
-	val rested = copy(running = running.filterNot { it.task == Task.Listing(placed) })
+	val rested =
+		copy(running = running.filterNot { it.task == Task.Listing(placed) }.toPersistentList())
 	val place = rested.place?.takeIf { it.placed == placed } ?: return Step(rested)
 
 	return Step(
@@ -299,8 +344,8 @@ internal fun BrowserState.listing(placed: Placed): Step =
 		if (running.any { it.task == Task.Listing(placed) })
 			this
 		else
-			copy(running = running + Work(Task.Listing(placed))),
-		listOf(Effect.ListPlace(placed)),
+			copy(running = (running + Work(Task.Listing(placed))).toPersistentList()),
+		listOf(Effect.ListPlace(placed)).toPersistentList(),
 	)
 
 /** [task], under way, stopped by the user: its command is ended, and its ending is then not a failure to tell of. */
@@ -311,19 +356,30 @@ internal fun BrowserState.stopping(task: Task): Step =
 		Step(
 			copy(
 				running =
-					running.map {
-						if (it.task == task)
-							it.copy(stopping = true)
-						else
-							it
-					},
+					running
+						.map {
+							if (it.task == task)
+								it.copy(stopping = true)
+							else
+								it
+						}.toPersistentList(),
 			),
-			listOf(Effect.Stop(task)),
+			listOf(Effect.Stop(task)).toPersistentList(),
 		)
 
 /** A line [task] wrote, kept with what it has written, for whoever waits on it to read. */
 internal fun BrowserState.said(task: Task, line: String): Step =
-	Step(copy(running = running.map { if (it.task == task) it.saying(line) else it }))
+	Step(
+		copy(
+			running =
+				running
+					.map {
+						if (it.task ==
+							task
+						) it.saying(line) else it
+					}.toPersistentList(),
+		),
+	)
 
 /** The folder of the place shown at [within] gone to, the folder left behind it in the history. */
 internal fun BrowserState.wentWithin(
@@ -336,7 +392,11 @@ internal fun BrowserState.wentWithin(
 	return if (this.place != null && within == place.within)
 		Step(this)
 	else
-		shown(place.copy(within = within), History(history.back + at, emptyList()), landing)
+		shown(
+			place.copy(within = within.toPersistentList()),
+			History((history.back + at).toPersistentList(), persistentListOf()),
+			landing,
+		)
 }
 
 /** Up, where no folder on disk is shown: in a place, the folder above, the cursor on the one left. */
@@ -361,7 +421,8 @@ internal fun BrowserState.activatedInPlace(row: Row): Step {
 	return when {
 		row.isFolder -> wentWithin(sits ?: (place.within + row.name))
 		choosing is Choosing.Exploring ->
-			carrying(listOf(row))?.let { Step(this, listOf(Effect.Temp(it))) } ?: Step(this)
+			carrying(listOf(row))?.let { Step(this, listOf(Effect.Temp(it)).toPersistentList()) }
+				?: Step(this)
 		else -> Step(this)
 	}
 }
@@ -376,7 +437,8 @@ internal fun BrowserState.openingOut(folder: Path, carried: Carried): Step =
 			after =
 				After.Open(
 					carried.pending.subject.things
-						.map { folder.resolve(it.name) },
+						.map { folder.resolve(it.name) }
+						.toPersistentList(),
 				),
 		),
 	)
@@ -388,7 +450,7 @@ internal fun BrowserState.openingOut(folder: Path, carried: Carried): Step =
 fun BrowserState.carrying(rows: List<Row>): Carried? {
 	val place = inPlace ?: return null
 	val out = actions.outOf(place.placed) ?: return null
-	val subject = Subject(On.Files, rows.map(Thing::of), where)
+	val subject = Subject(On.Files, rows.map(Thing::of).toPersistentList(), where)
 
 	return out.destination
 		?.takeIf { rows.isNotEmpty() && out.fits(subject) }
@@ -406,16 +468,17 @@ fun BrowserState.carrying(entries: EntriesOut): Carried? {
 	val subject =
 		Subject(
 			On.Files,
-			entries.entries.map {
-				Thing(
-					Item.InPlace(it.key),
-					it.name,
-					if (it.folder)
-						ThingKind.Folder
-					else
-						ThingKind.File,
-				)
-			},
+			entries.entries
+				.map {
+					Thing(
+						Item.InPlace(it.key),
+						it.name,
+						if (it.folder)
+							ThingKind.Folder
+						else
+							ThingKind.File,
+					)
+				}.toPersistentList(),
 			Where.Place(placed, entries.within),
 		)
 
@@ -441,7 +504,7 @@ internal fun BrowserState.droppedCarried(carried: Carried, spot: DropSpot): Step
 /** A paste where no folder is shown: asked for only in a place that says what taking files in does. */
 internal fun BrowserState.pastingIn(): Step =
 	if (place?.let { actions.into(it.placed) } != null)
-		Step(this, listOf(Effect.ReadClip(null)))
+		Step(this, listOf(Effect.ReadClip(null)).toPersistentList())
 	else
 		Step(this)
 
@@ -466,7 +529,7 @@ internal fun BrowserState.pasted(into: Path?, clip: FileClip?, carried: Carried?
 internal fun BrowserState.givingIn(paths: List<Path>): Step {
 	val place = place ?: return Step(this)
 	val into = actions.into(place.placed) ?: return Step(this)
-	val subject = Subject(On.Files, paths.map(Thing::file), where)
+	val subject = Subject(On.Files, paths.map(Thing::file).toPersistentList(), where)
 
 	return if (paths.isEmpty() || !into.fits(subject))
 		Step(this)

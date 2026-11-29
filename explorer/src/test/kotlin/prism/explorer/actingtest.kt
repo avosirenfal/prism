@@ -2,6 +2,11 @@ package prism.explorer
 
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -67,7 +72,7 @@ class ActingTest {
 				ways =
 					listOf(
 						WaySpec(
-							listOf("missing"),
+							listOf("missing").toPersistentList(),
 							run =
 								listOf(
 									"sh",
@@ -77,11 +82,11 @@ class ActingTest {
 							read = "json",
 						),
 						WaySpec(
-							listOf("sh"),
+							listOf("sh").toPersistentList(),
 							run = listOf("sh", "-c", "cat >/dev/null; echo a.txt:2:two"),
 							read = "lines",
 						),
-					),
+					).toPersistentList(),
 			)
 
 		fun tried(way: Int?) =
@@ -276,7 +281,10 @@ class ActingTest {
 		assertTrue("decompress.gz" in shown(Narrowing(named = "gz")))
 		assertEquals(shown(Narrowing(named = ".zip")), shown(Narrowing(named = "zip")))
 		// With a mark.
-		assertEquals(listOf("decompress.gz"), shown(Narrowing(marks = setOf(Mark.Off))))
+		assertEquals(
+			listOf("decompress.gz"),
+			shown(Narrowing(marks = setOf(Mark.Off).toPersistentSet())),
+		)
 	}
 
 	@Test
@@ -292,7 +300,12 @@ class ActingTest {
 		assertEquals("mail-it", idFrom("Mail it…"))
 		assertEquals("mail-it-2", fresh("mail-it", setOf("mail-it")))
 
-		val to = Retarget.of(unpack).copy(within = listOf("results"), ext = "cbz, cb7")
+		val to =
+			Retarget
+				.of(
+					unpack,
+				).copy(within = listOf("results").toPersistentList(), ext = "cbz, cb7")
+
 		val moved = to.applied(unpack)
 
 		assertEquals(listOf("cbz", "cb7"), moved.conditions.ext)
@@ -311,7 +324,10 @@ class ActingTest {
 			ActionForm()
 				.named("Mail it", taken)
 				.copy(
-					ways = listOf(WayForm(command = CommandForm.Line("mail -a {path} 'a b'"))),
+					ways =
+						listOf(
+							WayForm(command = CommandForm.Line("mail -a {path} 'a b'")),
+						).toPersistentList(),
 					conditions = WhenForm(ext = "pdf, docx", count = prism.browser.Count.One),
 					folder = "~/Mail",
 				)
@@ -339,8 +355,14 @@ class ActingTest {
 		assertEquals(
 			listOf(listOf("mutt"), emptyList()),
 			form
-				.copy(ways = listOf(WayForm("mutt", CommandForm.Line("mutt -a {path}"))) + form.ways)
-				.spec()
+				.copy(
+					ways =
+						(
+							listOf(
+								WayForm("mutt", CommandForm.Line("mutt -a {path}")),
+							) + form.ways
+						).toPersistentList(),
+				).spec()
 				.ways
 				.map { it.programs },
 		)
@@ -359,14 +381,21 @@ class ActingTest {
 		)
 		assertTrue(checked(form.copy(id = "compress.zip", fresh = false)).savable)
 		assertTrue(
-			checked(form.copy(ways = listOf(WayForm(command = CommandForm.Line("mail {paht}")))))
-				.wrong
+			checked(
+				form.copy(
+					ways = listOf(WayForm(command = CommandForm.Line("mail {paht}"))).toPersistentList(),
+				),
+			).wrong
 				.single()
 				.contains("{paht}"),
 		)
 		assertEquals(
 			"mutt",
-			checked(form.copy(ways = listOf(WayForm("mutt", CommandForm.Line("mutt {path}"))))) {
+			checked(
+				form.copy(
+					ways = listOf(WayForm("mutt", CommandForm.Line("mutt {path}"))).toPersistentList(),
+				),
+			) {
 				false
 			}.missing,
 		)
@@ -431,17 +460,22 @@ class ActingTest {
 				"t.count",
 				"Count",
 				WhenSpec(ext = listOf("txt"), count = "many"),
-				ask = mapOf("word" to prism.preferences.AskSpec(text = "Which word?")),
+				ask =
+					mapOf(
+						"word" to prism.preferences.AskSpec(text = "Which word?"),
+					).toPersistentMap(),
 				run = listOf("sh", "-c", "grep -c \"\$word\" \"\$1\"", "sh", "{path}"),
 			)
 
 		// The example: two files of the extension it is for, and its answer as a name, since none is given yet.
 		assertEquals(
 			Example.Runs(
-				listOf("example.txt", "another.txt"),
-				listOf("example.txt", "another.txt").map {
-					listOf("sh", "-c", "grep -c \"\$word\" \"\$1\"", "sh", home.resolve(it).toString())
-				},
+				listOf("example.txt", "another.txt").toPersistentList(),
+				listOf("example.txt", "another.txt")
+					.map {
+						listOf("sh", "-c", "grep -c \"\$word\" \"\$1\"", "sh", home.resolve(it).toString())
+					}.map { it.toPersistentList() }
+					.toPersistentList(),
 			),
 			exampleOf(Acting(), spec, world),
 		)
@@ -467,11 +501,14 @@ class ActingTest {
 		)
 		assertEquals(
 			Tried.Refused("${home.resolve("nowhere")} doesn't exist."),
-			tried(Trial("nowhere", mapOf("word" to "one"))),
+			tried(Trial("nowhere", mapOf("word" to "one").toPersistentMap())),
 		)
 
 		// Run for each file, each with what it printed; and said not to be for a file its conditions leave out.
-		val ran = tried(Trial("a.txt\nb.md", mapOf("word" to "one"))) as Tried.Ran
+		val ran =
+			tried(
+				Trial("a.txt\nb.md", mapOf("word" to "one").toPersistentMap()),
+			) as Tried.Ran
 
 		assertEquals(listOf(0 to "2\n", 1 to "0\n"), ran.runs.map { it.status to it.output })
 		assertEquals(
@@ -488,7 +525,7 @@ class ActingTest {
 			tried(
 				Trial("a.txt\nb.md"),
 				spec.copy(
-					ask = emptyMap(),
+					ask = persistentMapOf(),
 					run = listOf("sh", "-c", "echo no >&2; exit 3", "sh", "{path}"),
 				),
 			) as Tried.Ran
@@ -516,7 +553,13 @@ class ActingTest {
 			)
 
 		assertEquals(
-			Example.Runs(emptyList(), listOf(spec.run!!)),
+			Example.Runs(
+				persistentListOf(),
+				listOf(spec.run!!)
+					.map {
+						it.toPersistentList()
+					}.toPersistentList(),
+			),
 			exampleOf(Acting(), spec, world),
 		)
 		assertEquals(
@@ -610,14 +653,14 @@ class ActingTest {
 		assertEquals(
 			Subject(
 				On.Files,
-				listOf(Thing(Item.OnDisk(Path.of("/a")), "a", ThingKind.File)),
+				listOf(Thing(Item.OnDisk(Path.of("/a")), "a", ThingKind.File)).toPersistentList(),
 				Where.Results,
 			).let { settings.actions["mine.mail"]!!.fits(it) },
 			true,
 		)
 
 		// What was turned off elsewhere meanwhile is kept, where it was not changed here.
-		val now = base.copy(disabled = setOf("git.changes"))
+		val now = base.copy(disabled = setOf("git.changes").toPersistentSet())
 
 		assertEquals(setOf("git.changes"), settings.over(now).disabled)
 		assertEquals(1, settings.over(now).actions.size)

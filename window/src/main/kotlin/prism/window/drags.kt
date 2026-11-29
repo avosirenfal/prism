@@ -4,6 +4,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.DpSize
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import org.lwjgl.sdl.SDLKeyboard.SDL_GetModState
 import org.lwjgl.sdl.SDLKeycode.SDLK_ESCAPE
 import org.lwjgl.sdl.SDLMouse.SDL_CaptureMouse
@@ -41,7 +43,7 @@ class DragPicture(
  */
 data class Outgoing(
 	val local: Any,
-	val files: List<Path>,
+	val files: PersistentList<Path>,
 	val text: String? = null,
 	val picture: DragPicture? = null,
 ) {
@@ -57,7 +59,7 @@ data class Outgoing(
 					mapOf(
 						"text/uri-list" to
 							files.joinToString("") { it.toUri().toString() + "\r\n" }.encodeToByteArray(),
-					),
+					).toPersistentMap(),
 				)
 			else
 				ClipOffer.text(text.orEmpty())

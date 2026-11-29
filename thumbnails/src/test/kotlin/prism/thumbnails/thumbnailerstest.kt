@@ -10,6 +10,7 @@ import kotlin.io.path.writeText
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -153,7 +154,13 @@ class ThumbnailersTest {
 
 		assertEquals("PDF pages", pdf.name)
 		// Extensions are as names have them, however they were written.
-		assertEquals(Handles(setOf("pdf", "ai"), setOf("application/pdf")), pdf.handles)
+		assertEquals(
+			Handles(
+				setOf("pdf", "ai").toPersistentSet(),
+				setOf("application/pdf").toPersistentSet(),
+			),
+			pdf.handles,
+		)
 		assertEquals(5.seconds, pdf.limit)
 		// Written, it reads back as itself.
 		assertEquals(pdf, Thumbnailer.read(Thumbnailer.written(pdf)).getOrThrow())
@@ -192,7 +199,10 @@ class ThumbnailersTest {
 	@Test
 	fun whichProgramsAreTriedForAFileAndInWhatOrder() {
 		val ffmpeg =
-			Ffmpeg(Path.of("/usr/bin/ffmpeg"), setOf("matroska", "mov", "png_pipe", "mp3"))
+			Ffmpeg(
+				Path.of("/usr/bin/ffmpeg"),
+				setOf("matroska", "mov", "png_pipe", "mp3").toPersistentSet(),
+			)
 
 		val thumbnailers =
 			Thumbnailers.of(
@@ -244,7 +254,7 @@ class ThumbnailersTest {
 		assertEquals(listOf("pdf", "totem", "ffmpeg"), thumbnailers.all.map { it.id })
 
 		// Turned off, a program is not tried, ffmpeg included; and is still there to turn on.
-		val without = thumbnailers.copy(off = setOf("ffmpeg", "totem"))
+		val without = thumbnailers.copy(off = setOf("ffmpeg", "totem").toPersistentSet())
 
 		assertEquals(emptyList<Thumbnailer>(), without.forFile("mkv") { "video/x-matroska" })
 		assertEquals(listOf("pdf", "totem", "ffmpeg"), without.all.map { it.id })

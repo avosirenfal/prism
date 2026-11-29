@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.Path
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -762,7 +763,7 @@ internal fun Explorer.show(showing: Showing) {
 			showing.paths
 				.groupBy { it.parent ?: it }
 				.forEach { (folder, items) -> browse(folder, items.first().fileName?.toString()) }
-		is Showing.Properties -> ask(Wanted.Properties(showing.paths))
+		is Showing.Properties -> ask(Wanted.Properties(showing.paths.toPersistentList()))
 	}
 }
 

@@ -1,5 +1,6 @@
 package prism.launcher
 
+import kotlinx.collections.immutable.toPersistentList
 import prism.desktop.Application
 import prism.desktop.ApplicationAction
 import prism.index.query.Own
@@ -130,7 +131,7 @@ class Listed internal constructor(
 	val application: Application,
 	windows: List<OpenWindow> = emptyList(),
 ) {
-	internal val entry = Entry.App(application, windows)
+	internal val entry = Entry.App(application, windows.toPersistentList())
 	internal val said: List<Said> = saidBy(application)
 
 	/** Its name, as what one of its actions is told by. */

@@ -2,6 +2,9 @@ package prism.launcher
 
 import java.nio.file.Path
 import java.time.Instant
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import prism.browser.ActionMenu
 import prism.desktop.Application
 import prism.index.query.Aliases
@@ -109,7 +112,7 @@ sealed interface LauncherEvent {
 	/** The index's search for [query] back: the first [files] of [total]. */
 	data class FilesArrived(
 		val query: String,
-		val files: List<Entry.File>,
+		val files: PersistentList<Entry.File>,
 		val total: Int,
 	) : LauncherEvent
 
@@ -120,7 +123,7 @@ sealed interface LauncherEvent {
 
 	/** What is installed read again. */
 	data class ApplicationsRead(
-		val applications: List<Application>,
+		val applications: PersistentList<Application>,
 	) : LauncherEvent
 
 	/** The user's settings changed. */
@@ -225,7 +228,7 @@ sealed interface LauncherEffect {
 /** A state, and what is to be done on the way to it. */
 data class LauncherStep(
 	val state: LauncherState,
-	val effects: List<LauncherEffect> = emptyList(),
+	val effects: PersistentList<LauncherEffect> = persistentListOf(),
 )
 
 /**
@@ -343,7 +346,7 @@ private fun stepped(state: LauncherState, event: LauncherEvent): LauncherStep =
 		LauncherEvent.MenuClosed, is LauncherEvent.MenuChosen -> LauncherStep(state)
 		is LauncherEvent.Acted ->
 			if (event.notice == null)
-				LauncherStep(state, listOf(LauncherEffect.Close))
+				LauncherStep(state, listOf(LauncherEffect.Close).toPersistentList())
 			else
 				// What was done may have changed what there is to find: a file in the trash is no longer one.
 				state.copy(notice = event.notice).searching()
@@ -354,14 +357,16 @@ private fun stepped(state: LauncherState, event: LauncherEvent): LauncherStep =
 					?.let(::pathOf)
 					?.let {
 						listOf(LauncherEffect.Reveal(it), LauncherEffect.Close)
-					}.orEmpty(),
+					}.orEmpty()
+					.toPersistentList(),
 			)
 		LauncherEvent.Copied ->
 			LauncherStep(
 				state,
 				(state.current as? Entry.File)
 					?.let { listOf(LauncherEffect.CopyFile(it.path), LauncherEffect.Close) }
-					.orEmpty(),
+					.orEmpty()
+					.toPersistentList(),
 			)
 		LauncherEvent.CopiedPath ->
 			LauncherStep(
@@ -370,15 +375,23 @@ private fun stepped(state: LauncherState, event: LauncherEvent): LauncherStep =
 					?.let(::pathOf)
 					?.let {
 						listOf(LauncherEffect.Copy(it.toString()), LauncherEffect.Close)
-					}.orEmpty(),
+					}.orEmpty()
+					.toPersistentList(),
 			)
 		LauncherEvent.AskedForSettings ->
-			LauncherStep(state, listOf(LauncherEffect.Settings, LauncherEffect.Close))
+			LauncherStep(
+				state,
+				listOf(LauncherEffect.Settings, LauncherEffect.Close).toPersistentList(),
+			)
 		LauncherEvent.Dismissed ->
 			when {
 				state.help -> LauncherStep(state.copy(help = false))
 				state.viewing != null -> state.leftView()
-				state.query.isEmpty() -> LauncherStep(state, listOf(LauncherEffect.Close))
+				state.query.isEmpty() ->
+					LauncherStep(
+						state,
+						listOf(LauncherEffect.Close).toPersistentList(),
+					)
 				else -> state.copy(query = "", arrowsOn = null, notice = null).searching()
 			}
 		LauncherEvent.HelpClosed -> LauncherStep(state.copy(help = false))
@@ -390,7 +403,11 @@ private fun stepped(state: LauncherState, event: LauncherEvent): LauncherStep =
 					notice = null,
 					help = false,
 				).searching()
-		LauncherEvent.Closed -> LauncherStep(state, listOf(LauncherEffect.Close))
+		LauncherEvent.Closed ->
+			LauncherStep(
+				state,
+				listOf(LauncherEffect.Close).toPersistentList(),
+			)
 		is LauncherEvent.FilesArrived ->
 			// An answer for what was typed before is dropped: the one for what is typed now is on its way.
 			if (event.query != state.query)
@@ -426,7 +443,10 @@ private fun stepped(state: LauncherState, event: LauncherEvent): LauncherStep =
 			if (event.failed == null)
 				LauncherStep(
 					state.copy(launches = state.launches.used(event.entry.key, event.at)),
-					listOf(LauncherEffect.Remember(event.entry.key, event.at), LauncherEffect.Close),
+					listOf(
+						LauncherEffect.Remember(event.entry.key, event.at),
+						LauncherEffect.Close,
+					).toPersistentList(),
 				)
 			else
 				LauncherStep(state.copy(notice = LauncherNotice.Failed(event.failed)))
@@ -504,7 +524,7 @@ internal fun LauncherState.did(act: ModuleAct): LauncherStep =
 		is ModuleAct.Copy ->
 			LauncherStep(
 				copy(notice = null),
-				listOf(LauncherEffect.Copy(act.text), LauncherEffect.Close),
+				listOf(LauncherEffect.Copy(act.text), LauncherEffect.Close).toPersistentList(),
 			)
 		is ModuleAct.Put -> typed(act.text)
 	}
@@ -520,7 +540,9 @@ private fun LauncherState.searching(): LauncherStep {
 	else
 		LauncherStep(
 			this,
-			listOf(LauncherEffect.Search(query, read.query, preferences.fileResults.number)),
+			listOf(
+				LauncherEffect.Search(query, read.query, preferences.fileResults.number),
+			).toPersistentList(),
 		)
 }
 
@@ -547,21 +569,25 @@ private fun LauncherState.opened(entry: Entry): LauncherStep =
 						LauncherCommand.Files -> LauncherEffect.Explore
 					},
 					LauncherEffect.Close,
-				),
+				).toPersistentList(),
 			)
 		is Entry.Prism ->
 			when (entry.own) {
 				Own.Settings ->
 					LauncherStep(
 						this,
-						listOf(LauncherEffect.Settings, LauncherEffect.Close),
+						listOf(LauncherEffect.Settings, LauncherEffect.Close).toPersistentList(),
 					)
 				Own.Bindings ->
 					LauncherStep(
 						this,
-						listOf(LauncherEffect.Bindings, LauncherEffect.Close),
+						listOf(LauncherEffect.Bindings, LauncherEffect.Close).toPersistentList(),
 					)
-				Own.System -> LauncherStep(this, listOf(LauncherEffect.System, LauncherEffect.Close))
+				Own.System ->
+					LauncherStep(
+						this,
+						listOf(LauncherEffect.System, LauncherEffect.Close).toPersistentList(),
+					)
 				// Shown here, in the launcher's own window, which stays.
 				Own.Help -> LauncherStep(copy(help = true, notice = null))
 			}
@@ -575,7 +601,7 @@ private fun LauncherState.opened(entry: Entry): LauncherStep =
 		is Entry.App, is Entry.Action, is Entry.File ->
 			LauncherStep(
 				copy(arrowsOn = entry.key, notice = null),
-				listOf(LauncherEffect.Start(entry)),
+				listOf(LauncherEffect.Start(entry)).toPersistentList(),
 			)
 		is Entry.Answer -> did(entry.row.act)
 		is Entry.Module -> intoView(entry.module, "")
@@ -592,12 +618,22 @@ private fun LauncherState.acted(entry: Entry, action: EntryAction): LauncherStep
 
 	/** [effects], and the launcher put away; nothing, for an entry that is nowhere on disk. */
 	fun away(effect: (Path) -> LauncherEffect): LauncherStep =
-		LauncherStep(on, path?.let { listOf(effect(it), LauncherEffect.Close) }.orEmpty())
+		LauncherStep(
+			on,
+			path
+				?.let {
+					listOf(effect(it), LauncherEffect.Close)
+				}.orEmpty()
+				.toPersistentList(),
+		)
 
 	return when (action) {
 		EntryAction.Open, EntryAction.Use -> on.opened(entry)
 		is EntryAction.Focus ->
-			LauncherStep(on, listOf(LauncherEffect.Focus(action.window), LauncherEffect.Close))
+			LauncherStep(
+				on,
+				listOf(LauncherEffect.Focus(action.window), LauncherEffect.Close).toPersistentList(),
+			)
 		is EntryAction.Run ->
 			LauncherStep(
 				on,
@@ -605,7 +641,7 @@ private fun LauncherState.acted(entry: Entry, action: EntryAction): LauncherStep
 					(entry as? Entry.App)?.let {
 						LauncherEffect.Start(Entry.Action(it.application, action.action))
 					},
-				),
+				).toPersistentList(),
 			)
 		is EntryAction.Reveal -> away(LauncherEffect::Reveal)
 		EntryAction.Copy -> away(LauncherEffect::CopyFile)
@@ -613,7 +649,7 @@ private fun LauncherState.acted(entry: Entry, action: EntryAction): LauncherStep
 		EntryAction.CopyName ->
 			LauncherStep(
 				on,
-				listOf(LauncherEffect.Copy(entry.title), LauncherEffect.Close),
+				listOf(LauncherEffect.Copy(entry.title), LauncherEffect.Close).toPersistentList(),
 			)
 		EntryAction.OpenWith -> away(LauncherEffect::OpenWith)
 		EntryAction.Properties -> away(LauncherEffect::Properties)
@@ -624,7 +660,7 @@ private fun LauncherState.acted(entry: Entry, action: EntryAction): LauncherStep
 					(entry as? Entry.File)
 						?.let { if (it.isFolder) it.path else it.path.parent }
 						?.let(LauncherEffect::Terminal),
-				),
+				).toPersistentList(),
 			)
 		EntryAction.Trash ->
 			LauncherStep(
@@ -633,13 +669,17 @@ private fun LauncherState.acted(entry: Entry, action: EntryAction): LauncherStep
 					(entry as? Entry.File)?.let {
 						LauncherEffect.Trash(it.path)
 					},
-				),
+				).toPersistentList(),
 			)
 		is EntryAction.Choice -> did(action.choice.act)
 		EntryAction.Hide ->
 			LauncherStep(
 				on,
-				listOfNotNull((entry as? Entry.App)?.let { LauncherEffect.Hide(it.application) }),
+				listOfNotNull(
+					(entry as? Entry.App)?.let {
+						LauncherEffect.Hide(it.application)
+					},
+				).toPersistentList(),
 			)
 	}
 }

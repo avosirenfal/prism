@@ -29,6 +29,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.sign
+import kotlinx.collections.immutable.persistentListOf
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import prism.preferences.Moved
@@ -176,7 +177,7 @@ class ReorderTest {
 
 			// d dragged up three rows by its room: b, chosen too, is gathered above it, and the two go first, in order.
 			drag("d", -3)
-			assertEquals(listOf(Moved(listOf(1, 3), 0)), letters.moves)
+			assertEquals(listOf(Moved(persistentListOf(1, 3), 0)), letters.moves)
 			assertEquals(listOf("b", "d", "a", "c", "e"), letters.order)
 			// They stay chosen, to be moved again; dragged by its grip, the same.
 			onNodeWithText("b lit").assertExists()

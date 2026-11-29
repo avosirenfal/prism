@@ -1,6 +1,11 @@
 package prism.explorer
 
 import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import prism.browser.Actions
 import prism.browser.BUILTINS
 import prism.browser.Item
@@ -82,7 +87,7 @@ fun keyOf(place: MenuPlace, of: MenuOf): MenuKey =
 data class Sample(
 	val label: String,
 	val name: String,
-	val types: List<String> = emptyList(),
+	val types: PersistentList<String> = persistentListOf(),
 )
 
 /** What an entry of a menu is: one of prism's own, one of the user's actions, a text search, or a submenu of them. */
@@ -115,7 +120,7 @@ sealed interface MenuLine {
 		/** Whether it is offered for the file the menu is seen for, as far as that decides it; or, for all files, to each. */
 		val fits: Boolean = true,
 		/** A submenu's items. */
-		val within: List<Entry> = emptyList(),
+		val within: PersistentList<Entry> = persistentListOf(),
 	) : MenuLine {
 		val id: String get() = slot.id
 		val show: Show get() = slot.show
@@ -134,7 +139,7 @@ sealed interface MenuLine {
  */
 @Immutable
 data class SeenMenu(
-	val all: List<MenuLine>,
+	val all: PersistentList<MenuLine>,
 ) {
 	val shown: List<MenuLine> =
 		all
@@ -145,7 +150,7 @@ data class SeenMenu(
 						line
 							.takeIf {
 								it.fits
-							}?.copy(within = line.within.filter { it.fits })
+							}?.copy(within = line.within.filter { it.fits }.toPersistentList())
 				}
 			}.fold(emptyList()) { kept, line ->
 				if (line is MenuLine.Line && kept.lastOrNull() is MenuLine.Line)
@@ -233,7 +238,7 @@ fun seenMenuOf(
 						label,
 						EntryKind.Submenu,
 						fits = within.any { it.fits },
-						within = within,
+						within = within.toPersistentList(),
 					)
 			}
 
@@ -248,12 +253,13 @@ fun seenMenuOf(
 			merged(known)
 
 	return SeenMenu(
-		lines.mapIndexed { at, placed ->
-			when (placed) {
-				Placed.Separator -> MenuLine.Line(at)
-				is Placed.Slot -> entries.getValue(placed.id)
-			}
-		},
+		lines
+			.mapIndexed { at, placed ->
+				when (placed) {
+					Placed.Separator -> MenuLine.Line(at)
+					is Placed.Slot -> entries.getValue(placed.id)
+				}
+			}.toPersistentList(),
 	)
 }
 
@@ -283,7 +289,7 @@ fun showing(menu: SeenMenu, id: String, show: Show): List<Placed> {
 					entry.slot.copy(show = show)
 				else
 					entry.slot,
-			within = entry.within.map(::shown),
+			within = entry.within.map(::shown).toPersistentList(),
 		)
 
 	return placedOf(menu.all.map { if (it is MenuLine.Entry) shown(it) else it })
@@ -302,7 +308,9 @@ fun movedWithin(menu: SeenMenu, submenu: String, move: Moved): List<Placed> {
 	return placedOf(
 		menu.all.map { line ->
 			if (line is MenuLine.Entry && line.id == submenu)
-				line.copy(within = line.within.movedAmong(shown, MenuLine.Entry::id, move))
+				line.copy(
+					within = line.within.movedAmong(shown, MenuLine.Entry::id, move).toPersistentList(),
+				)
 			else
 				line
 		},
@@ -529,7 +537,11 @@ fun samplesOf(
 		grouped(WhenSpec::names) {
 			Sample(labelOf(it), it.first().replace("*", "file").replace("?", "x"))
 		}
-	val types = grouped(WhenSpec::types) { Sample(labelOf(it), "file", listOf(it.first())) }
+
+	val types =
+		grouped(WhenSpec::types) {
+			Sample(labelOf(it), "file", listOf(it.first()).toPersistentList())
+		}
 
 	return (extensions + names + types).sortedBy { it.label.lowercase() }
 }
@@ -629,7 +641,7 @@ private fun subjectOf(key: MenuKey, sample: Sample, actions: Actions): Subject? 
 			ListingKind.Results -> Where.Results
 			ListingKind.Trash -> Where.Trash
 			is ListingKind.Place ->
-				actions.places[kind.type]?.let { Where.Place(PlacedIn(it, emptyMap())) }
+				actions.places[kind.type]?.let { Where.Place(PlacedIn(it, persistentMapOf())) }
 					?: return null
 		}
 
@@ -648,12 +660,14 @@ private fun subjectOf(key: MenuKey, sample: Sample, actions: Actions): Subject? 
 
 	return Subject(
 		On.Files,
-		if (key.of ==
-			MenuOf.Several
-		)
-			listOf(thing, thing)
-		else
-			listOf(thing),
+		(
+			if (key.of ==
+				MenuOf.Several
+			)
+				listOf(thing, thing)
+			else
+				listOf(thing)
+		).toPersistentList(),
 		where,
 	)
 }

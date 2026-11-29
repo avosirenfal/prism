@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 
 /*
  * Text that a listing draws in every row, laid out once and drawn from there. A folder's rows repeat their cells far more
@@ -89,10 +91,14 @@ fun CellText(
 	said: String,
 	modifier: Modifier = Modifier,
 	align: TextAlign = TextAlign.Start,
-) = Spacer(modifier.then(CellElement(runs, style, said, align, LocalCells.current)))
+) = Spacer(
+	modifier.then(
+		CellElement(runs.toPersistentList(), style, said, align, LocalCells.current),
+	),
+)
 
 private data class CellElement(
-	val runs: List<Run>,
+	val runs: PersistentList<Run>,
 	val style: TextStyle,
 	val said: String,
 	val align: TextAlign,

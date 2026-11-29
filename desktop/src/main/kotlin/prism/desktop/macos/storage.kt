@@ -3,6 +3,8 @@ package prism.desktop.macos
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import prism.desktop.Boot
 import prism.desktop.Part
 import prism.desktop.Reached
@@ -57,7 +59,7 @@ class VolumeStorage(
 								own -> StoreKind.Internal
 								else -> StoreKind.Removable
 							},
-						drives = emptyList(),
+						drives = persistentListOf(),
 						parts =
 							listOf(
 								Part.Volume(
@@ -68,13 +70,14 @@ class VolumeStorage(
 									reached =
 										listOf(
 											Reached.Mounted(nameOf(mount.at) ?: mount.at.toString(), mount.at, null),
-										),
+										).toPersistentList(),
 									readOnly = !own && MountFlag.ReadOnly in mount,
 								),
-							),
+							).toPersistentList(),
 						boot = Boot.Root.takeIf { own },
 					)
-				}.sortedBy { it.kind },
+				}.sortedBy { it.kind }
+				.toPersistentList(),
 		)
 	}
 

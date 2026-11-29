@@ -6,6 +6,9 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.exists
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -103,19 +106,26 @@ class ExplorerTest {
 
 			val browsing = explorer.browsers.single()
 
-			browsing.session.send(BrowserEvent.Requested(Request.Properties(listOf(root))))
 			browsing.session.send(
-				BrowserEvent.Requested(Request.OpenWith(listOf(root.resolve("a.txt")))),
+				BrowserEvent.Requested(Request.Properties(listOf(root).toPersistentList())),
+			)
+			browsing.session.send(
+				BrowserEvent.Requested(
+					Request.OpenWith(listOf(root.resolve("a.txt")).toPersistentList()),
+				),
 			)
 			browsing.session.send(BrowserEvent.Requested(Request.NewWindow(root)))
 
 			val opened = explorer.windows.first { it.size == 4 }
 
-			assertEquals(ExplorerWindow.Properties(WindowId(2), listOf(root)), opened[1])
+			assertEquals(
+				ExplorerWindow.Properties(WindowId(2), listOf(root).toPersistentList()),
+				opened[1],
+			)
 			assertEquals(
 				ExplorerWindow.OpenWith(
 					WindowId(3),
-					Choice.Open(listOf(root.resolve("a.txt")), MimeType.TEXT),
+					Choice.Open(listOf(root.resolve("a.txt")).toPersistentList(), MimeType.TEXT),
 				),
 				opened[2],
 			)
@@ -124,13 +134,13 @@ class ExplorerTest {
 			// For files an action of the user's opens, another application can be chosen, and no default set.
 			browsing.session.send(
 				BrowserEvent.Requested(
-					Request.OpenWith(listOf(root.resolve("a.txt")), settable = false),
+					Request.OpenWith(listOf(root.resolve("a.txt")).toPersistentList(), settable = false),
 				),
 			)
 			assertEquals(
 				ExplorerWindow.OpenWith(
 					WindowId(5),
-					Choice.Open(listOf(root.resolve("a.txt")), null),
+					Choice.Open(listOf(root.resolve("a.txt")).toPersistentList(), null),
 				),
 				explorer.windows.first { it.size == 5 }.last(),
 			)
@@ -201,7 +211,10 @@ class ExplorerTest {
 			preferences.update {
 				copy(
 					launcher =
-						launcher.copy(rows = LauncherRows.of(12), hidden = setOf("editor.desktop")),
+						launcher.copy(
+							rows = LauncherRows.of(12),
+							hidden = setOf("editor.desktop").toPersistentSet(),
+						),
 				)
 			}
 			settled { again.session.state.value.preferences.rows.number == 12 }
@@ -222,7 +235,7 @@ class ExplorerTest {
 			)
 
 			// What it starts is started, and it is put away; a folder it is asked for is a browser's window.
-			preferences.update { copy(launcher = launcher.copy(hidden = emptySet())) }
+			preferences.update { copy(launcher = launcher.copy(hidden = persistentSetOf())) }
 			explorer.launch()
 
 			val third =
@@ -257,7 +270,11 @@ class ExplorerTest {
 					.filterIsInstance<ExplorerWindow.Dmenu>()
 					.singleOrNull()
 
-			val sizes = Dmenu(Dmenu.linesOf("25%\n50%\n75%\n100%"), placeholder = "Window size...")
+			val sizes =
+				Dmenu(
+					Dmenu.linesOf("25%\n50%\n75%\n100%").toPersistentList(),
+					placeholder = "Window size...",
+				)
 
 			coroutineScope {
 				// A line chosen is the answer, and its window is closed.
@@ -440,7 +457,9 @@ class ExplorerTest {
 			// The other window is as it was, and still browses.
 			assertEquals(listOf(sound.id, failed.id), explorer.windows.value.map { it.id })
 			sound.session.state.first { it.listing is Listing.Read }
-			sound.session.send(BrowserEvent.Requested(Request.Properties(listOf(root))))
+			sound.session.send(
+				BrowserEvent.Requested(Request.Properties(listOf(root).toPersistentList())),
+			)
 			explorer.windows.first { windows -> windows.any { it is ExplorerWindow.Properties } }
 		}
 	}
@@ -448,7 +467,7 @@ class ExplorerTest {
 	@Test
 	fun aWindowThatCannotBeDrawnIsClosedAndTheWindowThatSaysSoFailingIsOnlyReported() =
 		explored { explorer, _, _ ->
-			explorer.ask(Request.Properties(listOf(root)))
+			explorer.ask(Request.Properties(listOf(root).toPersistentList()))
 			explorer.ask(Request.Preferences)
 
 			val (properties, settings) = explorer.windows.value
@@ -490,7 +509,7 @@ class ExplorerTest {
 					"Open",
 					Choosing.OneFile(),
 					root.resolve("docs"),
-					listOf(TypeFilter.ALL_FILES),
+					listOf(TypeFilter.ALL_FILES).toPersistentList(),
 					asker = asker,
 				)
 
@@ -508,7 +527,7 @@ class ExplorerTest {
 				picker.session.send(BrowserEvent.Activated(RowId("a.txt")))
 
 				assertEquals(
-					Outcome.Chosen(listOf(root.resolve("docs/a.txt"))),
+					Outcome.Chosen(listOf(root.resolve("docs/a.txt")).toPersistentList()),
 					answer.await().outcome,
 				)
 			}
@@ -540,7 +559,12 @@ class ExplorerTest {
 	fun aPickerWhoseWindowFailsAnswersWhoeverAskedThatItFailed() =
 		explored { explorer, _, _ ->
 			val asking =
-				Asking("Open", Choosing.OneFile(), root, listOf(TypeFilter.ALL_FILES))
+				Asking(
+					"Open",
+					Choosing.OneFile(),
+					root,
+					listOf(TypeFilter.ALL_FILES).toPersistentList(),
+				)
 
 			suspend fun picker(): ExplorerWindow.Picking =
 				explorer.windows

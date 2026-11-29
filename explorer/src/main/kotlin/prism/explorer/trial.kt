@@ -3,6 +3,14 @@ package prism.explorer
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import prism.browser.Actions
 import prism.browser.Commands
 import prism.browser.Deed
@@ -54,10 +62,10 @@ data class Trial(
 	/** The files to try it on, a line each; or, for a search that takes lines, the lines. */
 	val given: String = "",
 	/** The answers to its questions, and the values of the place it is in, by their names. */
-	val answers: Map<String, String> = emptyMap(),
+	val answers: PersistentMap<String, String> = persistentMapOf(),
 	val query: String = "",
 	/** The options of a text search that are on. */
-	val on: Set<String> = emptySet(),
+	val on: PersistentSet<String> = persistentSetOf(),
 	/** Which of a text search's ways is tried, by its place among them; null for the one it is run by here. */
 	val way: Int? = null,
 	/** How the last trial went; null before any. */
@@ -83,7 +91,7 @@ sealed interface Tried {
 
 	/** Its commands were run, each with what it printed; [note] is what is to be known of the trial itself. */
 	data class Ran(
-		val runs: List<RanOnce>,
+		val runs: PersistentList<RanOnce>,
 		val note: String? = null,
 	) : Tried
 
@@ -98,19 +106,19 @@ sealed interface Tried {
 	 * which is as the way of it that ran is read ([readAs]: "ripgrep JSON", "path, NUL, number:text").
 	 */
 	data class Found(
-		val words: List<String>,
+		val words: PersistentList<String>,
 		val ended: TextEnding,
 		val lines: Int,
 		val files: Int,
-		val first: List<FileHit>,
-		val unread: List<String>,
+		val first: PersistentList<FileHit>,
+		val unread: PersistentList<String>,
 		val readAs: String,
 	) : Tried
 }
 
 /** One command run in a trial: its words, how it ended (null where it could not be started), and what it printed. */
 data class RanOnce(
-	val words: List<String>,
+	val words: PersistentList<String>,
 	val status: Int?,
 	val output: String,
 	val errors: String,
@@ -123,7 +131,7 @@ data class RanOnce(
  * nothing says it has to be, so that it would be offered and then fail.
  */
 data class Checked(
-	val wrong: List<String> = emptyList(),
+	val wrong: PersistentList<String> = persistentListOf(),
 	val missing: String? = null,
 	val unfound: String? = null,
 	val unfinished: Boolean = false,
@@ -151,7 +159,7 @@ fun <S : Declared> ScriptKind<S>.checked(
 		)
 
 	if (named.isNotEmpty())
-		return Checked(named, unfinished = true)
+		return Checked(named.toPersistentList(), unfinished = true)
 
 	val taken =
 		when {
@@ -164,7 +172,7 @@ fun <S : Declared> ScriptKind<S>.checked(
 		}
 
 	if (taken != null)
-		return Checked(listOf(taken))
+		return Checked(listOf(taken).toPersistentList())
 
 	// The program a lone command runs, where it is a name to be looked for and not a path or something filled in.
 	val unfound =
@@ -174,7 +182,11 @@ fun <S : Declared> ScriptKind<S>.checked(
 
 	return when (val trouble = catalog(put(acting, spec), installed)[spec.id]?.trouble) {
 		is Trouble.Wrong ->
-			Checked(listOf(trouble.why), unfinished = spec.run?.all { it.isBlank() } == true)
+			Checked(
+				listOf(trouble.why).toPersistentList(),
+				unfinished =
+					spec.run?.all { it.isBlank() } == true,
+			)
 		is Trouble.Missing -> Checked(missing = trouble.needs)
 		null -> Checked(unfound = unfound)
 	}
@@ -203,8 +215,8 @@ sealed interface Example {
 
 	/** Each command it would run, as its words, for [files]; a value only known when it is done is `‹its name›`. */
 	data class Runs(
-		val files: List<String>,
-		val runs: List<List<String>>,
+		val files: PersistentList<String>,
+		val runs: PersistentList<PersistentList<String>>,
 	) : Example
 
 	data class Opens(
@@ -257,16 +269,18 @@ fun exampleOf(acting: Acting, spec: ActionSpec, world: World): Example {
 
 	val where =
 		place?.let { placed ->
-			Where.Place(Placed(placed, placed.takes.associateWith(::unknown)))
+			Where.Place(Placed(placed, placed.takes.associateWith(::unknown).toPersistentMap()))
 		} ?: Where.Folder(world.home)
 
 	val subject =
 		Subject(
 			action.conditions.on ?: On.Files,
-			if (action.conditions.on == On.Files)
-				things
-			else
-				listOf(Thing.folder(world.home)),
+			(
+				if (action.conditions.on == On.Files)
+					things
+				else
+					listOf(Thing.folder(world.home))
+			).toPersistentList(),
 			where,
 		)
 
@@ -276,7 +290,15 @@ fun exampleOf(acting: Acting, spec: ActionSpec, world: World): Example {
 
 	return when (val deed = action.deed) {
 		is Deed.Run ->
-			deed.command.fill(filling)?.let { Example.Runs(names, it) }
+			deed.command.fill(filling)?.let { runs ->
+				Example.Runs(
+					names.toPersistentList(),
+					runs
+						.map {
+							it.toPersistentList()
+						}.toPersistentList(),
+				)
+			}
 				?: Example.None
 		is Deed.Show -> Example.Opens(openedSaid(deed.what, filling))
 	}
@@ -318,7 +340,7 @@ fun exampleOf(acting: Acting, spec: TextSearchSpec, world: World): Example {
 
 	return search
 		.words(unknown("query"), emptySet(), world.home)
-		?.let { Example.Runs(emptyList(), listOf(it)) }
+		?.let { Example.Runs(persistentListOf(), persistentListOf(it.toPersistentList())) }
 		?: Example.None
 }
 
@@ -387,14 +409,15 @@ fun tried(
 	val subject =
 		Subject(
 			on,
-			things,
+			things.toPersistentList(),
 			place?.let {
 				Where.Place(
 					Placed(
 						it,
-						it.takes.associateWith { name ->
-							trial.answers[name].orEmpty()
-						},
+						it.takes
+							.associateWith { name ->
+								trial.answers[name].orEmpty()
+							}.toPersistentMap(),
 					),
 				)
 			}
@@ -469,12 +492,15 @@ fun tried(
 							done
 						else
 							done +
-								commands.run(Invocation(words, within, environment)).let {
-									RanOnce(words, it.status, it.output, it.errors)
-								}
+								commands
+									.run(
+										Invocation(words.toPersistentList(), within, environment.toPersistentMap()),
+									).let {
+										RanOnce(words.toPersistentList(), it.status, it.output, it.errors)
+									}
 					}
 
-				Tried.Ran(ran, note)
+				Tried.Ran(ran.toPersistentList(), note)
 			}
 		}
 	} finally {
@@ -559,12 +585,12 @@ fun tried(
 		}) { hits += it }
 
 	return Tried.Found(
-		words,
+		words.toPersistentList(),
 		ended,
 		hits.count { it.hit != null }.takeIf { it > 0 } ?: hits.size,
 		hits.mapTo(HashSet()) { it.path }.size,
-		hits.take(SHOWN),
-		unread,
+		hits.take(SHOWN).toPersistentList(),
+		unread.toPersistentList(),
 		search.way.printed.described(search.takes),
 	)
 }

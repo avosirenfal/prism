@@ -5,6 +5,8 @@ import java.nio.file.Path
 import java.time.Instant
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import prism.shared.Guarded
 import prism.shared.Published
 
@@ -321,12 +323,12 @@ class ActivityLog(
 			val now = clock()
 			val bursts = visible(now)
 
-			Copied(bursts, records.copied())
+			Copied(bursts.toPersistentList(), records.copied())
 		}
 
 	/** A copy of the log: [bursts], and the records of their changes. */
 	private class Copied(
-		private val bursts: List<Burst>,
+		private val bursts: PersistentList<Burst>,
 		private val records: HeardRecords.Copy,
 	) : Activity {
 		private val ids = bursts.mapTo(HashSet()) { it.id }

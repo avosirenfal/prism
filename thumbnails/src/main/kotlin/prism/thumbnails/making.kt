@@ -1,6 +1,9 @@
 package prism.thumbnails
 
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 
 /*
  * How a file's thumbnail is made. There are several ways, and which are tried for a file, and in what order, is
@@ -106,12 +109,12 @@ sealed interface Outcome {
 
 	/** No picture, and no program run that failed: nothing to remember. [tried] is each way tried, and why not. */
 	data class Unmade(
-		val tried: List<Pair<String, String>> = emptyList(),
+		val tried: PersistentList<Pair<String, String>> = persistentListOf(),
 	) : Outcome
 
 	/** No picture, though a program was run to make one: remembered, until the file changes. */
 	data class Failed(
-		val tried: List<Pair<String, String>>,
+		val tried: PersistentList<Pair<String, String>>,
 	) : Outcome
 }
 
@@ -236,9 +239,9 @@ class Making(
 			}
 
 		return if (ran)
-			Outcome.Failed(tried)
+			Outcome.Failed(tried.toPersistentList())
 		else
-			Outcome.Unmade(tried)
+			Outcome.Unmade(tried.toPersistentList())
 	}
 
 	companion object {

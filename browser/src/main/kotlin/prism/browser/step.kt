@@ -4,6 +4,10 @@ import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import prism.desktop.Launched
 import prism.desktop.Trashed
 import prism.index.query.AliasName
@@ -98,7 +102,7 @@ fun opened(
 			rereading = Rereading(1),
 		)
 
-	return Step(state, listOf(Effect.Read(shown)))
+	return Step(state, listOf(Effect.Read(shown)).toPersistentList())
 }
 
 /** How large [preferences] say a listing is drawn as a window of [role] opens. */
@@ -266,22 +270,27 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 				copy(hidden = hidden.copy(folders = !hidden.folders))
 			}
 		BrowserEvent.ToggledEveryHidden -> state.filtering { copy(hidden = hidden.toggled()) }
-		is BrowserEvent.ShowedOnlyKind -> state.filtering { copy(kinds = setOf(event.kind)) }
+		is BrowserEvent.ShowedOnlyKind ->
+			state.filtering {
+				copy(kinds = setOf(event.kind).toPersistentSet())
+			}
 		is BrowserEvent.ToggledKind ->
 			state.filtering {
 				copy(
 					kinds =
-						if (event.kind in kinds)
-							kinds - event.kind
-						else
-							kinds + event.kind,
+						(
+							if (event.kind in kinds)
+								kinds - event.kind
+							else
+								kinds + event.kind
+						).toPersistentSet(),
 				)
 			}
-		BrowserEvent.ClearedFilters -> state.filtering { copy(kinds = emptySet()) }
+		BrowserEvent.ClearedFilters -> state.filtering { copy(kinds = persistentSetOf()) }
 		// Each layout has its own filters (a gallery may leave out what a list shows), so what is shown is arranged anew.
 		is BrowserEvent.Viewed ->
 			state.rearranged(layout = event.layout).let {
-				Step(it, it.ordering())
+				Step(it, it.ordering().toPersistentList())
 			}
 		is BrowserEvent.Zoomed -> Step(state.zoomed(event.steps))
 		BrowserEvent.Unzoomed ->
@@ -299,14 +308,26 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 			state.changes.undo.lastOrNull()?.let {
 				state
 					.copy(
-						changes = state.changes.copy(undo = state.changes.undo.dropLast(1)),
+						changes =
+							state.changes.copy(
+								undo =
+									state.changes.undo
+										.dropLast(1)
+										.toPersistentList(),
+							),
 					).making(it.by, Doing.Undo(it.done))
 			} ?: Step(state)
 		BrowserEvent.Redone ->
 			state.changes.redo.lastOrNull()?.let {
 				state
 					.copy(
-						changes = state.changes.copy(redo = state.changes.redo.dropLast(1)),
+						changes =
+							state.changes.copy(
+								redo =
+									state.changes.redo
+										.dropLast(1)
+										.toPersistentList(),
+							),
 					).making(it.by, Doing.Redo(it.done))
 			} ?: Step(state)
 		is BrowserEvent.StartedRenaming -> Step(state.renaming(event.row))
@@ -324,28 +345,32 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 				state
 					.pathsOf(event.rows)
 					.takeIf { it.isNotEmpty() }
-					?.let { state.making(Change.Trash(it)) }
+					?.let { state.making(Change.Trash(it.toPersistentList())) }
 					?: Step(state)
 		is BrowserEvent.AskedToErase -> state.askingToErase(event.rows)
 		is BrowserEvent.PutBack ->
 			state
 				.trashedOf(event.rows)
 				.takeIf { it.isNotEmpty() }
-				?.let { state.making(Change.PutBack(it)) }
+				?.let { state.making(Change.PutBack(it.toPersistentList())) }
 				?: Step(state)
 		BrowserEvent.AskedToEmpty -> state.notice(Notice.ConfirmErase(Erasing.Everything))
 		BrowserEvent.OpenedTrash ->
 			if (state.inTrash)
 				state.reread()
 			else
-				state.shown(Location.Trash, History(state.history.back + state.at, emptyList()), null)
+				state.shown(
+					Location.Trash,
+					History((state.history.back + state.at).toPersistentList(), persistentListOf()),
+					null,
+				)
 		BrowserEvent.OpenedRecents ->
 			if (state.at == Location.Recents)
 				state.reread()
 			else
 				state.shown(
 					Location.Recents,
-					History(state.history.back + state.at, emptyList()),
+					History((state.history.back + state.at).toPersistentList(), persistentListOf()),
 					null,
 				)
 		is BrowserEvent.RecentSectionToggled -> state.folding(event.section)
@@ -359,7 +384,7 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 						else
 							state.recentsHidden - event.paths.toSet(),
 				),
-				listOf(Effect.HideRecent(event.paths, event.hidden)),
+				listOf(Effect.HideRecent(event.paths, event.hidden)).toPersistentList(),
 			)
 		is BrowserEvent.RecentHiddenShown -> Step(state.rearranged(showHidden = event.shown))
 		is BrowserEvent.RecentsTabbed ->
@@ -375,7 +400,7 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 			else
 				state.shown(
 					Location.System(),
-					History(state.history.back + state.at, emptyList()),
+					History((state.history.back + state.at).toPersistentList(), persistentListOf()),
 					null,
 				)
 		is BrowserEvent.ShowedStores ->
@@ -387,10 +412,12 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 						at =
 							it.copy(
 								folded =
-									if (event.key in it.folded)
-										it.folded - event.key
-									else
-										it.folded + event.key,
+									(
+										if (event.key in it.folded)
+											it.folded - event.key
+										else
+											it.folded + event.key
+									).toPersistentSet(),
 							),
 					)
 				} ?: state,
@@ -402,10 +429,12 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 		is BrowserEvent.CopiedPaths ->
 			Step(
 				state,
-				if (event.paths.isEmpty())
-					emptyList()
-				else
-					listOf(Effect.Copy(event.paths.joinToString("\n"))),
+				(
+					if (event.paths.isEmpty())
+						emptyList()
+					else
+						listOf(Effect.Copy(event.paths.joinToString("\n")))
+				).toPersistentList(),
 			)
 		is BrowserEvent.Searched -> Step(state.rearranged(query = event.query))
 		// On the Recents page, the newest files are the newest the filter admits: asked for again.
@@ -434,7 +463,11 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 		BrowserEvent.Went -> state.goingTo()
 		BrowserEvent.LeftAddress -> Step(state.copy(address = Address.Crumbs))
 		BrowserEvent.Accepted -> state.accepted()
-		BrowserEvent.Cancelled -> Step(state, listOf(Effect.Finish(Outcome.Cancelled)))
+		BrowserEvent.Cancelled ->
+			Step(
+				state,
+				listOf(Effect.Finish(Outcome.Cancelled)).toPersistentList(),
+			)
 		// Answers to a notice, with none shown.
 		BrowserEvent.Confirmed, BrowserEvent.Dismissed -> Step(state)
 		// Begun from pinned results, a search is made within them; one of anything else is of everything.
@@ -446,7 +479,7 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 		BrowserEvent.ToggledThumbnails ->
 			Step(
 				state.copy(thumbnails = !state.thumbnails),
-				listOf(Effect.Thumbnail(!state.thumbnails)),
+				listOf(Effect.Thumbnail(!state.thumbnails)).toPersistentList(),
 			)
 		is BrowserEvent.EditedSearch ->
 			state.openedSearch(event.text, state.shownResults?.refines ?: Refines.NONE)
@@ -497,7 +530,9 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 		is BrowserEvent.CopiedFiles -> state.clipping(event.rows, cut = false)
 		is BrowserEvent.CutFiles -> state.clipping(event.rows, cut = true)
 		is BrowserEvent.Pasted ->
-			(event.into ?: state.folder)?.let { Step(state, listOf(Effect.ReadClip(it))) }
+			(event.into ?: state.folder)?.let {
+				Step(state, listOf(Effect.ReadClip(it)).toPersistentList())
+			}
 				?: state.pastingIn()
 		is BrowserEvent.Dropped -> state.dropped(event.paths, event.spot, event.transfer)
 		// One of prism's own folders is shown again, rather than pinned beside itself. What is pinned or taken off is
@@ -531,7 +566,7 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 			state.sidebar.open.with(state.role, !state.sidebar.open[state.role]).let { open ->
 				Step(
 					state.copy(sidebar = state.sidebar.copy(open = open)),
-					listOf(Effect.ShowSidebar(state.role, open[state.role])),
+					listOf(Effect.ShowSidebar(state.role, open[state.role])).toPersistentList(),
 				)
 			}
 		is BrowserEvent.Arranged -> state.arranging(event.quick)
@@ -540,9 +575,13 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 		is BrowserEvent.OpenedTerminal ->
 			(event.folder ?: state.folder)
 				?.takeIf { state.terminal.opensInFolder }
-				?.let { Step(state, listOf(Effect.Terminal(it))) }
+				?.let { Step(state, listOf(Effect.Terminal(it)).toPersistentList()) }
 				?: Step(state)
-		is BrowserEvent.Requested -> Step(state, listOf(Effect.Ask(event.request)))
+		is BrowserEvent.Requested ->
+			Step(
+				state,
+				listOf(Effect.Ask(event.request)).toPersistentList(),
+			)
 		is BrowserEvent.Did -> state.doing(Pending(event.action, event.subject, event.answers))
 		is BrowserEvent.Answered -> state.answered(event.folder)
 		is BrowserEvent.WentWithin -> state.wentWithin(event.within)
@@ -551,7 +590,11 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 			state.carrying(event.entries)?.let { state.droppedCarried(it, event.spot) }
 				?: Step(state)
 		is BrowserEvent.Stopped -> state.stopping(event.task)
-		is BrowserEvent.CopiedText -> Step(state, listOf(Effect.Copy(event.text)))
+		is BrowserEvent.CopiedText ->
+			Step(
+				state,
+				listOf(Effect.Copy(event.text)).toPersistentList(),
+			)
 		is BrowserEvent.Banded ->
 			Step(
 				if (state.choosing.many) {
@@ -578,7 +621,7 @@ private fun noticed(state: BrowserState, notice: Notice, event: BrowserEvent): S
 				is Notice.ConfirmErase ->
 					Step(
 						state.copy(notice = null),
-						listOf(Effect.Erase(notice.erasing)),
+						listOf(Effect.Erase(notice.erasing)).toPersistentList(),
 					)
 				is Notice.NotFound, is Notice.NotAFolder, is Notice.Trouble, is Notice.NoFolder ->
 					Step(
@@ -619,10 +662,18 @@ private fun noticed(state: BrowserState, notice: Notice, event: BrowserEvent): S
 					else -> state
 				},
 			)
-		BrowserEvent.Cancelled -> Step(state, listOf(Effect.Finish(Outcome.Cancelled)))
+		BrowserEvent.Cancelled ->
+			Step(
+				state,
+				listOf(Effect.Finish(Outcome.Cancelled)).toPersistentList(),
+			)
 		is BrowserEvent.Stopped -> state.stopping(event.task)
 		// Copying what the notice says leaves it shown.
-		is BrowserEvent.CopiedText -> Step(state, listOf(Effect.Copy(event.text)))
+		is BrowserEvent.CopiedText ->
+			Step(
+				state,
+				listOf(Effect.Copy(event.text)).toPersistentList(),
+			)
 		else -> Step(state)
 	}
 
@@ -638,7 +689,11 @@ internal fun BrowserState.went(to: Path, landing: Landing? = landingFrom(to)): S
 	return if (target == folder)
 		reread(landing).let { Step(it.state.copy(address = Address.Crumbs), it.effects) }
 	else
-		shown(Location.Folder(target), History(history.back + at, emptyList()), landing)
+		shown(
+			Location.Folder(target),
+			History((history.back + at).toPersistentList(), persistentListOf()),
+			landing,
+		)
 }
 
 /**
@@ -654,7 +709,7 @@ internal fun BrowserState.reread(landing: Landing? = null): Step =
 					landing = landing ?: this.landing,
 					rereading = rereading?.let { it.copy(reads = it.reads + 1) } ?: Rereading(1),
 				),
-				listOf(Effect.Read(at.path)),
+				listOf(Effect.Read(at.path)).toPersistentList(),
 			)
 		is Location.Results -> {
 			val text = at.finding.text
@@ -668,7 +723,7 @@ internal fun BrowserState.reread(landing: Landing? = null): Step =
 						Purpose.Refresh,
 						inPlace?.tree,
 					),
-				),
+				).toPersistentList(),
 			)
 		}
 		// A place is listed again, what it shows staying until the new listing arrives; but for the files a text
@@ -681,20 +736,23 @@ internal fun BrowserState.reread(landing: Landing? = null): Step =
 		Location.Trash ->
 			Step(
 				copy(landing = landing ?: this.landing),
-				listOf(Effect.ReadTrash),
+				listOf(Effect.ReadTrash).toPersistentList(),
 			)
 		// What it shows stays until the new read arrives.
-		is Location.System -> Step(this, listOf(Effect.ReadStorage))
+		is Location.System -> Step(this, listOf(Effect.ReadStorage).toPersistentList())
 		// Its steps are run again; what it found stays until the last of them gives something.
 		is Location.Text -> textReran()
-		Location.Recents -> Step(this, listOf(readingRecents()))
+		Location.Recents -> Step(this, listOf(readingRecents()).toPersistentList())
 	}
 
 internal fun BrowserState.back(): Step =
 	history.back.lastOrNull()?.let {
 		shown(
 			it,
-			History(history.back.dropLast(1), listOf(at) + history.forward),
+			History(
+				history.back.dropLast(1).toPersistentList(),
+				(listOf(at) + history.forward).toPersistentList(),
+			),
 			landingFrom(it),
 		)
 	} ?: Step(this)
@@ -703,7 +761,10 @@ private fun BrowserState.forward(): Step =
 	history.forward.firstOrNull()?.let {
 		shown(
 			it,
-			History(history.back + at, history.forward.drop(1)),
+			History(
+				(history.back + at).toPersistentList(),
+				history.forward.drop(1).toPersistentList(),
+			),
 			landingFrom(it),
 		)
 	} ?: Step(this)
@@ -744,28 +805,31 @@ internal fun BrowserState.shown(to: Location, history: History, landing: Landing
 	val gone =
 		when (to) {
 			is Location.Folder ->
-				Step(left.copy(rereading = Rereading(1)), listOf(Effect.Read(to.path)))
+				Step(
+					left.copy(rereading = Rereading(1)),
+					listOf(Effect.Read(to.path)).toPersistentList(),
+				)
 			is Location.Results -> left.showingResults(to.finding)
 			// A place listed already is shown from what its listing gave; one that is not, once it is listed.
 			is Location.Place ->
 				to.tree?.let { Step(left.arrived(Listing.Shown(it.rows(to.within)))) }
 					?: left.listing(to.placed)
-			Location.Trash -> Step(left, listOf(Effect.ReadTrash))
+			Location.Trash -> Step(left, listOf(Effect.ReadTrash).toPersistentList())
 			// Read afresh: what it showed when it was left is not what is so now.
 			// Which kind it showed, and what was folded, are as they were.
 			is Location.System ->
 				Step(
 					left.copy(at = to.copy(storage = null)),
-					listOf(Effect.ReadStorage),
+					listOf(Effect.ReadStorage).toPersistentList(),
 				)
 			// It lists no files, and waits for none to be read.
 			is Location.Text -> left.copy(listing = Listing.Shown(emptyList())).textShown(to)
-			Location.Recents -> Step(left, listOf(left.readingRecents()))
+			Location.Recents -> Step(left, listOf(left.readingRecents()).toPersistentList())
 		}
 
 	// A text search left stops looking: what it found so far is found again when it is come back to.
 	return if ((at as? Location.Text)?.running != null && to !is Location.Text)
-		Step(gone.state, listOf(Effect.FindText(null)) + gone.effects)
+		Step(gone.state, (listOf(Effect.FindText(null)) + gone.effects).toPersistentList())
 	else
 		gone
 }
@@ -818,7 +882,7 @@ private fun BrowserState.showingResults(finding: Finding.Matched): Step {
 	return shown.stating(first).let {
 		Step(
 			it.state,
-			it.effects + it.state.ordering(),
+			(it.effects + it.state.ordering()).toPersistentList(),
 		)
 	}
 }
@@ -835,7 +899,7 @@ private fun BrowserState.stating(ranks: Ranks): Step {
 		copy(
 			listing = listing.knowing(listing.stats.asking(asked), asked),
 		),
-		asked.chunked(STAT_BATCH).map { Effect.Stat(listing.matches, it) },
+		asked.chunked(STAT_BATCH).map { Effect.Stat(listing.matches, it) }.toPersistentList(),
 	)
 }
 
@@ -892,7 +956,9 @@ internal fun BrowserState.landed(landing: Landing): BrowserState =
  * anew, and an order of results asked for behind where it is not worked out yet.
  */
 private fun BrowserState.looking(change: Look.() -> Look): Step =
-	rearranged(looks = looks.looking(kind, look.change())).let { Step(it, it.ordering()) }
+	rearranged(looks = looks.looking(kind, look.change())).let {
+		Step(it, it.ordering().toPersistentList())
+	}
 
 /** What the listing leaves out changed by [change], kept for its kind and its layout in this window. */
 private fun BrowserState.filtering(change: Filters.() -> Filters): Step =
@@ -938,8 +1004,8 @@ private fun BrowserState.rearranged(
 		layout = layout,
 		offered = offered,
 		query = query,
-		recentsCollapsed = collapsed,
-		recentsHidden = hidden,
+		recentsCollapsed = collapsed.toPersistentSet(),
+		recentsHidden = hidden.toPersistentSet(),
 		recentsShowHidden = showHidden,
 		recentsView = view,
 		recentsTab = tab,
@@ -977,7 +1043,7 @@ private fun BrowserState.folding(section: RecentSection): Step {
 
 	return Step(
 		nearest?.let { folded.copy(pointed = Cursor(it, it)) } ?: folded,
-		listOf(Effect.FoldRecents(section, collapsing)),
+		listOf(Effect.FoldRecents(section, collapsing)).toPersistentList(),
 	)
 }
 
@@ -990,7 +1056,7 @@ private fun BrowserState.viewing(view: RecentsView): Step {
 
 	return Step(
 		rearranged(view = view).copy(recentsKeeping = ask),
-		listOf(Effect.KeepRecentsView(view, ask)),
+		listOf(Effect.KeepRecentsView(view, ask)).toPersistentList(),
 	)
 }
 
@@ -1180,7 +1246,11 @@ internal fun BrowserState.activated(id: RowId): Step {
 
 	return when {
 		row.isFolder -> went(path)
-		choosing is Choosing.Exploring -> Step(this, listOf(Effect.Open(listOf(path))))
+		choosing is Choosing.Exploring ->
+			Step(
+				this,
+				listOf(Effect.Open(listOf(path).toPersistentList())).toPersistentList(),
+			)
 		// Saving, a file opened is the file to save over: chosen, and saved over once the user says so. The name
 		// typed is left as it is, for the answer to be no.
 		choosing is Choosing.SaveAs ->
@@ -1206,7 +1276,18 @@ internal fun BrowserState.accepted(): Step {
 				chosen.any { it.path == null } ->
 					chosen.singleOrNull()?.let { activated(it.id) }
 						?: Step(this)
-				files.isNotEmpty() -> Step(this, listOf(Effect.Open(files.mapNotNull { it.path })))
+				files.isNotEmpty() ->
+					Step(
+						this,
+						listOf(
+							Effect.Open(
+								files
+									.mapNotNull {
+										it.path
+									}.toPersistentList(),
+							),
+						).toPersistentList(),
+					)
 				else -> chosen.singleOrNull()?.let { activated(it.id) } ?: Step(this)
 			}
 		is Choosing.OneFile ->
@@ -1262,9 +1343,9 @@ private fun BrowserState.looking(text: String): Step {
 			),
 		)
 
-	val lookup = Lookup.Accepting(text, paths)
+	val lookup = Lookup.Accepting(text, paths.toPersistentList())
 
-	return Step(copy(waiting = lookup), listOf(Effect.Look(lookup)))
+	return Step(copy(waiting = lookup), listOf(Effect.Look(lookup)).toPersistentList())
 }
 
 private fun BrowserState.goingTo(): Step {
@@ -1294,7 +1375,7 @@ private fun BrowserState.goingTo(): Step {
 private fun BrowserState.goingTo(text: String, path: Path): Step {
 	val lookup = Lookup.Going(text, path)
 
-	return Step(copy(waiting = lookup), listOf(Effect.Look(lookup)))
+	return Step(copy(waiting = lookup), listOf(Effect.Look(lookup)).toPersistentList())
 }
 
 /**
@@ -1339,7 +1420,10 @@ internal fun BrowserState.transferring(
 }
 
 private fun BrowserState.finished(paths: List<Path>): Step =
-	Step(this, listOf(Effect.Finish(Outcome.Chosen(paths))))
+	Step(
+		this,
+		listOf(Effect.Finish(Outcome.Chosen(paths.toPersistentList()))).toPersistentList(),
+	)
 
 internal fun BrowserState.notice(notice: Notice): Step = Step(copy(notice = notice))
 
@@ -1362,7 +1446,7 @@ private fun answered(state: BrowserState, answer: Answer): Step =
 						.takeIf {
 							it.isNotEmpty()
 						}?.let { Effect.Ask(Request.OpenWith(it)) },
-				),
+				).toPersistentList(),
 			)
 		is Answer.Started ->
 			when (val launched = answer.launched) {
@@ -1678,7 +1762,7 @@ private fun BrowserState.touched(folder: Path, touch: Touch): Step {
 		rereading != null ->
 			Step(copy(rereading = rereading.copy(touched = rereading.touched + touch)))
 		touch is Touch.Entries && listing is Listing.Shown ->
-			Step(this, listOf(Effect.ReadEntries(folder, touch.names)))
+			Step(this, listOf(Effect.ReadEntries(folder, touch.names)).toPersistentList())
 		else -> reread()
 	}
 }
@@ -1825,7 +1909,9 @@ private fun BrowserState.openedSearch(
 				// How a query is written is still to be asked for; the rest are not among any search's results, and
 				// none of them is a place to go to.
 				offers =
-					offers.filter { aim is Aim.Find && (!refines.any || it == Own.Help) },
+					offers
+						.filter { aim is Aim.Find && (!refines.any || it == Own.Help) }
+						.toPersistentList(),
 				refines = refines,
 				pins = aim is Aim.Find && shownResults?.pinned == true,
 				aliases = aliases,
@@ -1884,7 +1970,7 @@ private fun BrowserState.namingAlias(): Step {
  */
 private fun BrowserState.aliasing(name: String, query: String): Step =
 	aliased(Aliases.of(aliases.written + (name to query)).aliases).let {
-		Step(it.state, it.effects + Effect.Alias(name, query))
+		Step(it.state, (it.effects + Effect.Alias(name, query)).toPersistentList())
 	}
 
 /**
@@ -1927,17 +2013,22 @@ private fun BrowserState.previewing(): Step {
 
 	// Nothing typed, or nothing yet that can be searched for (`ext:` alone), would find everything: nothing is found.
 	if (!search.searchable)
-		return Step(copy(search = search.copy(found = null).aimed()), locating)
+		return Step(
+			copy(search = search.copy(found = null).aimed()),
+			locating.toPersistentList(),
+		)
 
 	return Step(
 		this,
-		locating +
-			Effect.Search(
-				search.text,
-				queryOf(search.read, choosing, search.refines, search.aliases),
-				Purpose.Preview,
-				inPlace?.tree,
-			),
+		(
+			locating +
+				Effect.Search(
+					search.text,
+					queryOf(search.read, choosing, search.refines, search.aliases),
+					Purpose.Preview,
+					inPlace?.tree,
+				)
+		).toPersistentList(),
 	)
 }
 
@@ -2036,7 +2127,11 @@ private fun BrowserState.acted(
 			is Search.Listed.Named -> return searchTyped(of.completed)
 			is Search.Listed.Place ->
 				return when (action) {
-					MatchAction.CopyPath -> Step(closed, listOf(Effect.Copy(of.path.toString())))
+					MatchAction.CopyPath ->
+						Step(
+							closed,
+							listOf(Effect.Copy(of.path.toString())).toPersistentList(),
+						)
 					else -> gone(search, of)
 				}
 			is Search.Listed.Match -> of
@@ -2062,21 +2157,40 @@ private fun BrowserState.acted(
 				gone(search, of)
 			else
 				revealed()
-		MatchAction.OpenFile -> Step(closed, listOf(Effect.Open(listOf(path))))
-		MatchAction.OpenWith -> Step(closed, listOf(Effect.Ask(Request.OpenWith(listOf(path)))))
-		MatchAction.CopyPath -> Step(closed, listOf(Effect.Copy(path.toString())))
-		MatchAction.CopyName -> Step(closed, listOf(Effect.Copy(name)))
+		MatchAction.OpenFile ->
+			Step(
+				closed,
+				listOf(Effect.Open(listOf(path).toPersistentList())).toPersistentList(),
+			)
+		MatchAction.OpenWith ->
+			Step(
+				closed,
+				listOf(
+					Effect.Ask(Request.OpenWith(listOf(path).toPersistentList())),
+				).toPersistentList(),
+			)
+		MatchAction.CopyPath ->
+			Step(
+				closed,
+				listOf(Effect.Copy(path.toString())).toPersistentList(),
+			)
+		MatchAction.CopyName -> Step(closed, listOf(Effect.Copy(name)).toPersistentList())
 		MatchAction.Terminal ->
 			Step(
 				closed,
 				listOfNotNull(
 					(if (matches.isFolder(rank)) path else path.parent)?.let(Effect::Terminal),
-				),
+				).toPersistentList(),
 			)
 		MatchAction.Properties ->
-			Step(closed, listOf(Effect.Ask(Request.Properties(listOf(path)))))
+			Step(
+				closed,
+				listOf(
+					Effect.Ask(Request.Properties(listOf(path).toPersistentList())),
+				).toPersistentList(),
+			)
 		// As the listing's own Delete does it: to the trash, and undone by an undo.
-		MatchAction.Trash -> closed.making(Change.Trash(listOf(path)))
+		MatchAction.Trash -> closed.making(Change.Trash(listOf(path).toPersistentList()))
 	}
 }
 
@@ -2090,8 +2204,8 @@ private fun BrowserState.chosenOwn(search: Search.Ready, own: Own): Step {
 
 	return when (own) {
 		Own.Help -> Step(copy(search = search.copy(help = true)))
-		Own.Settings -> Step(closed, listOf(Effect.Ask(Request.Preferences)))
-		Own.Bindings -> Step(closed, listOf(Effect.Ask(Request.KeyBindings)))
+		Own.Settings -> Step(closed, listOf(Effect.Ask(Request.Preferences)).toPersistentList())
+		Own.Bindings -> Step(closed, listOf(Effect.Ask(Request.KeyBindings)).toPersistentList())
 		Own.System -> step(closed, BrowserEvent.OpenedSystem)
 	}
 }
@@ -2177,7 +2291,7 @@ private fun BrowserState.showingMatches(): Step {
 				Purpose.Show,
 				inPlace?.tree,
 			),
-		),
+		).toPersistentList(),
 	)
 }
 
@@ -2189,7 +2303,7 @@ private fun BrowserState.showingMatches(): Step {
 private fun BrowserState.showing(finding: Finding.Matched, search: Search.Ready): Step =
 	shown(
 		Location.Results(finding, inPlace, search.refines, search.pins),
-		History(history.back + at, emptyList()),
+		History((history.back + at).toPersistentList(), persistentListOf()),
 		null,
 	)
 
@@ -2299,7 +2413,7 @@ private fun BrowserState.renamed(): Step {
 
 /** [change] asked of the disk, for [doing]. */
 private fun BrowserState.making(change: Change, doing: Doing = Doing.New): Step =
-	Step(this, listOf(Effect.Make(change, doing)))
+	Step(this, listOf(Effect.Make(change, doing)).toPersistentList())
 
 /**
  * What came of a change. Whatever it was, the folder is read again, since a change half done is a change. Done, what
@@ -2342,7 +2456,7 @@ private fun BrowserState.changed(
 								result.failed != null -> Notice.Failed(failingOf(change, doing), result.failed)
 								result.nowhere.isNotEmpty() ->
 									Notice.ConfirmErase(
-										Erasing.Files(result.nowhere.map { it.path }),
+										Erasing.Files(result.nowhere.map { it.path }.toPersistentList()),
 										result.nowhere
 											.map { it.why }
 											.distinct()
@@ -2368,9 +2482,19 @@ fun erasedOf(erasing: Erasing): String =
 /** The changes after [change] is done for [doing]: what takes it back, [by], kept to undo, or, for an undo, to redo. */
 private fun Changes.after(change: Change, by: Change, doing: Doing): Changes =
 	when (doing) {
-		Doing.New -> Changes(undo = undo.plusElement(Undoable(change, by)), redo = emptyList())
-		is Doing.Redo -> copy(undo = undo.plusElement(Undoable(doing.done, by)))
-		is Doing.Undo -> copy(redo = redo.plusElement(Undoable(doing.done, by)))
+		Doing.New ->
+			Changes(
+				undo = undo.plusElement(Undoable(change, by)).toPersistentList(),
+				redo = persistentListOf(),
+			)
+		is Doing.Redo ->
+			copy(
+				undo = undo.plusElement(Undoable(doing.done, by)).toPersistentList(),
+			)
+		is Doing.Undo ->
+			copy(
+				redo = redo.plusElement(Undoable(doing.done, by)).toPersistentList(),
+			)
 	}
 
 /**
@@ -2478,12 +2602,18 @@ private fun BrowserState.clipping(ids: List<RowId>, cut: Boolean): Step {
 
 	// Entries of a place are copied as what brings them out of it, where its place says what does: never cut.
 	if (chosen.any { it.path == null })
-		return carrying(chosen)?.let { Step(this, listOf(Effect.Carry(it))) } ?: Step(this)
+		return carrying(chosen)?.let { Step(this, listOf(Effect.Carry(it)).toPersistentList()) }
+			?: Step(this)
 
 	return chosen
 		.mapNotNull { it.path }
 		.takeIf { it.isNotEmpty() }
-		?.let { Step(this, listOf(Effect.Clip(FileClip(it, cut)))) }
+		?.let {
+			Step(
+				this,
+				listOf(Effect.Clip(FileClip(it.toPersistentList(), cut))).toPersistentList(),
+			)
+		}
 		?: Step(this)
 }
 
@@ -2517,10 +2647,10 @@ internal fun Choosing.chose(ids: Set<RowId>, rows: Rows): Choosing {
 
 	return when (this) {
 		is Choosing.OneFile -> Choosing.OneFile(one)
-		is Choosing.Files -> Choosing.Files(ids)
+		is Choosing.Files -> Choosing.Files(ids.toPersistentSet())
 		is Choosing.SaveAs -> copy(chosen = one)
 		is Choosing.Folder -> Choosing.Folder(one)
-		is Choosing.Exploring -> Choosing.Exploring(ids)
+		is Choosing.Exploring -> Choosing.Exploring(ids.toPersistentSet())
 	}
 }
 
@@ -2529,17 +2659,21 @@ private fun Choosing.toggled(id: RowId, rows: Rows): Choosing =
 	when (this) {
 		is Choosing.Files ->
 			Choosing.Files(
-				if (id in chosen)
-					chosen - id
-				else
-					chosen + id,
+				(
+					if (id in chosen)
+						chosen - id
+					else
+						chosen + id
+				).toPersistentSet(),
 			)
 		is Choosing.Exploring ->
 			Choosing.Exploring(
-				if (id in chosen)
-					chosen - id
-				else
-					chosen + id,
+				(
+					if (id in chosen)
+						chosen - id
+					else
+						chosen + id
+				).toPersistentSet(),
 			)
 		else -> chose(setOf(id), rows)
 	}
@@ -2548,10 +2682,10 @@ private fun Choosing.toggled(id: RowId, rows: Rows): Choosing =
 internal fun Choosing.unchosen(): Choosing =
 	when (this) {
 		is Choosing.OneFile -> copy(chosen = null)
-		is Choosing.Files -> copy(chosen = emptySet())
+		is Choosing.Files -> copy(chosen = persistentSetOf())
 		is Choosing.SaveAs -> copy(chosen = null)
 		is Choosing.Folder -> copy(chosen = null)
-		is Choosing.Exploring -> copy(chosen = emptySet())
+		is Choosing.Exploring -> copy(chosen = persistentSetOf())
 	}
 
 /** [text] typed into the name field. */
@@ -2602,15 +2736,21 @@ private fun BrowserState.arranging(quick: QuickAccess): Step =
 	if (quick == sidebar.quick)
 		Step(this)
 	else
-		Step(copy(sidebar = sidebar.copy(quick = quick)), listOf(Effect.Arrange(quick)))
+		Step(
+			copy(sidebar = sidebar.copy(quick = quick)),
+			listOf(Effect.Arrange(quick)).toPersistentList(),
+		)
 
 /** The user asked whether to delete [rows] for good: entries of the trash, in the trash; files where they are elsewhere. */
 private fun BrowserState.askingToErase(rows: List<RowId>): Step {
 	val erasing =
 		if (inTrash)
-			trashedOf(rows).takeIf { it.isNotEmpty() }?.let(Erasing::FromTrash)
+			trashedOf(rows)
+				.takeIf {
+					it.isNotEmpty()
+				}?.let { Erasing.FromTrash(it.toPersistentList()) }
 		else
-			pathsOf(rows).takeIf { it.isNotEmpty() }?.let(Erasing::Files)
+			pathsOf(rows).takeIf { it.isNotEmpty() }?.let { Erasing.Files(it.toPersistentList()) }
 
 	return erasing?.let { notice(Notice.ConfirmErase(it)) } ?: Step(this)
 }
@@ -2624,6 +2764,6 @@ private fun Step.then(next: (BrowserState) -> Step): Step =
 	next(state).let {
 		Step(
 			it.state,
-			effects + it.effects,
+			(effects + it.effects).toPersistentList(),
 		)
 	}

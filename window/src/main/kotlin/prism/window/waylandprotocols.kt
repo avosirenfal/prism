@@ -5,6 +5,9 @@ import java.lang.foreign.MemoryLayout
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_INT
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 
 /*
  * The interfaces of Wayland's protocols that libwayland-client does not have built in: it has the core protocol's
@@ -30,7 +33,7 @@ import java.lang.foreign.ValueLayout.JAVA_INT
 private class Message(
 	val name: String,
 	val signature: String,
-	val types: List<MemorySegment?> = emptyList(),
+	val types: PersistentList<MemorySegment?> = persistentListOf(),
 )
 
 /** The interfaces prism speaks that libwayland-client does not have, each made once, for as long as the process runs. */
@@ -112,13 +115,13 @@ internal object Protocols {
 			1,
 			requests =
 				listOf(
-					Message("set_serial", "uo", listOf(null, seat)),
-					Message("set_app_id", "s", listOf(null)),
-					Message("set_surface", "o", listOf(surface)),
+					Message("set_serial", "uo", listOf(null, seat).toPersistentList()),
+					Message("set_app_id", "s", listOf(null).toPersistentList()),
+					Message("set_surface", "o", listOf(surface).toPersistentList()),
 					Message("commit", ""),
 					Message("destroy", ""),
 				),
-			events = listOf(Message("done", "s", listOf(null))),
+			events = listOf(Message("done", "s", listOf(null).toPersistentList())),
 		)
 
 	/** `xdg_activation_v1`: what tokens are asked of, and what a window of this process's is activated by. */
@@ -129,8 +132,8 @@ internal object Protocols {
 			requests =
 				listOf(
 					Message("destroy", ""),
-					Message("get_activation_token", "n", listOf(activationToken)),
-					Message("activate", "so", listOf(null, surface)),
+					Message("get_activation_token", "n", listOf(activationToken).toPersistentList()),
+					Message("activate", "so", listOf(null, surface).toPersistentList()),
 				),
 		)
 
@@ -142,7 +145,7 @@ internal object Protocols {
 			requests =
 				listOf(
 					Message("destroy", ""),
-					Message("set_shape", "uu", listOf(null, null)),
+					Message("set_shape", "uu", listOf(null, null).toPersistentList()),
 				),
 		)
 
@@ -154,9 +157,13 @@ internal object Protocols {
 			requests =
 				listOf(
 					Message("destroy", ""),
-					Message("get_pointer", "no", listOf(cursorShapeDevice, pointer)),
+					Message("get_pointer", "no", listOf(cursorShapeDevice, pointer).toPersistentList()),
 					// A tablet's tool, which prism does not ask for: any object, as far as this table says.
-					Message("get_tablet_tool_v2", "no", listOf(cursorShapeDevice, null)),
+					Message(
+						"get_tablet_tool_v2",
+						"no",
+						listOf(cursorShapeDevice, null).toPersistentList(),
+					),
 				),
 		)
 
@@ -174,20 +181,20 @@ internal object Protocols {
 			4,
 			requests =
 				listOf(
-					Message("set_size", "uu", listOf(null, null)),
-					Message("set_anchor", "u", listOf(null)),
-					Message("set_exclusive_zone", "i", listOf(null)),
-					Message("set_margin", "iiii", listOf(null, null, null, null)),
-					Message("set_keyboard_interactivity", "u", listOf(null)),
+					Message("set_size", "uu", listOf(null, null).toPersistentList()),
+					Message("set_anchor", "u", listOf(null).toPersistentList()),
+					Message("set_exclusive_zone", "i", listOf(null).toPersistentList()),
+					Message("set_margin", "iiii", listOf(null, null, null, null).toPersistentList()),
+					Message("set_keyboard_interactivity", "u", listOf(null).toPersistentList()),
 					// A popup of xdg-shell's, which prism does not ask for: any object, as far as this table says.
-					Message("get_popup", "o", listOf(null)),
-					Message("ack_configure", "u", listOf(null)),
+					Message("get_popup", "o", listOf(null).toPersistentList()),
+					Message("ack_configure", "u", listOf(null).toPersistentList()),
 					Message("destroy", ""),
-					Message("set_layer", "2u", listOf(null)),
+					Message("set_layer", "2u", listOf(null).toPersistentList()),
 				),
 			events =
 				listOf(
-					Message("configure", "uuu", listOf(null, null, null)),
+					Message("configure", "uuu", listOf(null, null, null).toPersistentList()),
 					Message("closed", ""),
 				),
 		)
@@ -202,7 +209,7 @@ internal object Protocols {
 					Message(
 						"get_layer_surface",
 						"no?ous",
-						listOf(layerSurface, surface, output, null, null),
+						listOf(layerSurface, surface, output, null, null).toPersistentList(),
 					),
 					Message("destroy", "3"),
 				),
@@ -223,23 +230,27 @@ internal object Protocols {
 					Message("unset_maximized", ""),
 					Message("set_minimized", ""),
 					Message("unset_minimized", ""),
-					Message("activate", "o", listOf(seat)),
+					Message("activate", "o", listOf(seat).toPersistentList()),
 					Message("close", ""),
-					Message("set_rectangle", "oiiii", listOf(surface, null, null, null, null)),
+					Message(
+						"set_rectangle",
+						"oiiii",
+						listOf(surface, null, null, null, null).toPersistentList(),
+					),
 					Message("destroy", ""),
-					Message("set_fullscreen", "2?o", listOf(output)),
+					Message("set_fullscreen", "2?o", listOf(output).toPersistentList()),
 					Message("unset_fullscreen", "2"),
 				),
 			events =
 				listOf(
-					Message("title", "s", listOf(null)),
-					Message("app_id", "s", listOf(null)),
-					Message("output_enter", "o", listOf(output)),
-					Message("output_leave", "o", listOf(output)),
-					Message("state", "a", listOf(null)),
+					Message("title", "s", listOf(null).toPersistentList()),
+					Message("app_id", "s", listOf(null).toPersistentList()),
+					Message("output_enter", "o", listOf(output).toPersistentList()),
+					Message("output_leave", "o", listOf(output).toPersistentList()),
+					Message("state", "a", listOf(null).toPersistentList()),
 					Message("done", ""),
 					Message("closed", ""),
-					Message("parent", "3?o", listOf(null)),
+					Message("parent", "3?o", listOf(null).toPersistentList()),
 				),
 		)
 
@@ -251,7 +262,7 @@ internal object Protocols {
 			requests = listOf(Message("stop", "")),
 			events =
 				listOf(
-					Message("toplevel", "n", listOf(foreignToplevelHandle)),
+					Message("toplevel", "n", listOf(foreignToplevelHandle).toPersistentList()),
 					Message("finished", ""),
 				),
 		)

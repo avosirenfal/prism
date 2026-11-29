@@ -1,12 +1,25 @@
+@file:UseSerializers(PersistentListSerializer::class, PersistentMapSerializer::class)
+
 package prism.preferences
 
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.minus
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.plus
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import prism.shared.PersistentListSerializer
+import prism.shared.PersistentMapSerializer
 
 /*
  * The user's own actions, places and text searches, as the preferences file writes them: the shapes of the JSON, and
@@ -59,16 +72,16 @@ data class ActionSpec(
 	@SerialName("when")
 	override val conditions: WhenSpec = WhenSpec(),
 	/** What is asked for before anything is done: each question by the name its answer is used under. */
-	val ask: Map<String, AskSpec> = emptyMap(),
+	val ask: PersistentMap<String, AskSpec> = persistentMapOf(),
 	/** Answers given beforehand to the questions of the action this one is [like]. */
-	val given: Map<String, String> = emptyMap(),
+	val given: PersistentMap<String, String> = persistentMapOf(),
 	/** A command, as its words: what the action runs. One of this, [show] and [like]. */
 	override val run: List<String>? = null,
 	/**
 	 * Several commands that do the same with different programs, the most to be preferred first: the first whose
 	 * programs are all installed is what the action runs. In place of [run].
 	 */
-	override val ways: List<WaySpec> = emptyList(),
+	override val ways: PersistentList<WaySpec> = persistentListOf(),
 	/** Somewhere gone to: what the action shows. */
 	val show: ShowSpec? = null,
 	/** Another action's id: this one does what that one does, with the answers [given]. */
@@ -133,7 +146,7 @@ data class ShowSpec(
 	/** The name in [folder] the cursor lands on. */
 	val choose: String? = null,
 	val place: String? = null,
-	val with: Map<String, String> = emptyMap(),
+	val with: PersistentMap<String, String> = persistentMapOf(),
 	/** `here` or `window`; unless said, a folder is shown here and a place where it says it opens. */
 	@SerialName("in")
 	val within: String? = null,
@@ -176,7 +189,7 @@ data class BringSpec(
 @Serializable
 data class WaySpec(
 	/** Programs that must be on the `PATH` for this way; `a|b` is either. */
-	val programs: List<String> = emptyList(),
+	val programs: PersistentList<String> = persistentListOf(),
 	/** The command, for an action. */
 	val run: List<String>? = null,
 	/** The command, for a place's listing. */
@@ -194,7 +207,7 @@ data class PlaceSpec(
 	/** What it is called, in the window's title and above the listing. */
 	val title: String? = null,
 	/** The values it is opened with, by name: what its commands, and the actions offered in it, can name. */
-	val takes: List<String> = emptyList(),
+	val takes: PersistentList<String> = persistentListOf(),
 	/** `here` (unless said) or `window`: where an action that shows it opens it. */
 	val opens: String? = null,
 	/** Whether a window in it shows the sidebar of places on disk: not, for a place that is a tool of its own. */
@@ -202,7 +215,7 @@ data class PlaceSpec(
 	/** The command that lists it, as its words. */
 	val list: List<String>? = null,
 	/** Several commands that list it with different programs, the most to be preferred first. In place of [list]. */
-	val ways: List<WaySpec> = emptyList(),
+	val ways: PersistentList<WaySpec> = persistentListOf(),
 	/** The folder [list] is run in, and relative paths it prints are in; the home folder unless said. */
 	val folder: String? = null,
 	/** How what [list] prints is read: `paths` (unless said), `names`, or `entries`. */
@@ -239,11 +252,11 @@ data class TextSearchSpec(
 	 */
 	val query: String? = null,
 	/** What can be turned on beside the query, each by its name: the words `{options}` becomes say which are. */
-	val options: Map<String, OptionSpec> = emptyMap(),
+	val options: PersistentMap<String, OptionSpec> = persistentMapOf(),
 	/** The command, as its words. One of this and [ways]. */
 	override val run: List<String>? = null,
 	/** Several commands that find the same with different programs, the most to be preferred first. */
-	override val ways: List<WaySpec> = emptyList(),
+	override val ways: PersistentList<WaySpec> = persistentListOf(),
 	/**
 	 * What it is given on its standard input: `files` (unless said), each ended by a NUL character, to find lines in;
 	 * or `lines`, the lines found already, to keep some of, saying which by the number each has among them.
@@ -258,7 +271,7 @@ data class TextSearchSpec(
 	/** The command whose output is shown beside a line found: the file, coloured. Prism reads the file, where none is said. */
 	val preview: List<String>? = null,
 	/** Several commands that show the same with different programs: the first whose programs are installed. */
-	val previews: List<WaySpec> = emptyList(),
+	val previews: PersistentList<WaySpec> = persistentListOf(),
 	/** What opening a line found does, in place of the user's editor. */
 	val open: OpenSpec? = null,
 ) : Declared
@@ -267,14 +280,14 @@ data class TextSearchSpec(
 @Serializable
 data class OptionSpec(
 	val label: String,
-	val on: List<String> = emptyList(),
-	val off: List<String> = emptyList(),
+	val on: PersistentList<String> = persistentListOf(),
+	val off: PersistentList<String> = persistentListOf(),
 )
 
 /** A command that opens a file at a line: its words, and whether it runs in the user's terminal. */
 @Serializable
 data class OpenSpec(
-	val run: List<String>,
+	val run: PersistentList<String>,
 	val terminal: Boolean = false,
 )
 
@@ -282,9 +295,9 @@ data class OpenSpec(
 @Serializable
 data class MenuSpec(
 	/** The ids of entries not shown in any menu: an action's, or one of prism's own (`builtin.copy-path`). */
-	val hidden: List<String> = emptyList(),
+	val hidden: PersistentList<String> = persistentListOf(),
 	/** Each menu the user has arranged: its entries in order, and when each is shown. */
-	val arranged: Map<MenuKey, List<Placed>> = emptyMap(),
+	val arranged: PersistentMap<MenuKey, PersistentList<Placed>> = persistentMapOf(),
 ) {
 	/**
 	 * How the menu [key] is arranged: as it was arranged itself; or, a listing's other than a folder's, as the same
@@ -306,7 +319,7 @@ data class MenuSpec(
 				if (placed == null)
 					arranged - key
 				else
-					arranged + (key to placed),
+					arranged + (key to placed.toPersistentList()),
 		)
 }
 
@@ -326,9 +339,9 @@ sealed interface Spec<out T> {
 /** Actions, places and text searches together: what a file of them holds, and what the preferences hold of them. */
 @Serializable
 data class ActionsFile(
-	val actions: List<JsonElement> = emptyList(),
-	val places: List<JsonElement> = emptyList(),
-	val textSearches: List<JsonElement> = emptyList(),
+	val actions: PersistentList<JsonElement> = persistentListOf(),
+	val places: PersistentList<JsonElement> = persistentListOf(),
+	val textSearches: PersistentList<JsonElement> = persistentListOf(),
 	/** What opens a file at a line, as the user says it: their editor. */
 	val editor: OpenSpec? = null,
 ) {

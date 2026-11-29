@@ -4,6 +4,14 @@ import androidx.compose.runtime.Immutable
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import java.util.Base64
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -141,7 +149,7 @@ sealed interface Printed {
  */
 @Immutable
 data class SearchWay(
-	val programs: List<String>,
+	val programs: PersistentList<String>,
 	val run: Command,
 	val printed: Printed,
 ) {
@@ -157,7 +165,7 @@ data class SearchWay(
 @Immutable
 @ConsistentCopyVisibility
 data class SearchWays private constructor(
-	val all: List<SearchWay>,
+	val all: PersistentList<SearchWay>,
 	/** Which of [all] is run. */
 	val at: Int,
 ) {
@@ -172,7 +180,7 @@ data class SearchWays private constructor(
 			if (at in
 				all.indices
 			)
-				SearchWays(all, at)
+				SearchWays(all.toPersistentList(), at)
 			else
 				null
 	}
@@ -212,8 +220,8 @@ enum class Positions(
 data class TextOption(
 	val name: String,
 	val label: String,
-	val on: List<String>,
-	val off: List<String>,
+	val on: PersistentList<String>,
+	val off: PersistentList<String>,
 )
 
 /** A command that opens a file at a line, and whether it runs in the user's terminal. */
@@ -229,11 +237,11 @@ data class TextSearch(
 	override val id: String,
 	override val label: String,
 	override val conditions: Conditions,
-	override val submenu: List<String>,
+	override val submenu: PersistentList<String>,
 	/** The chord that opens it until the user binds another. */
 	val key: Chord?,
 	val query: QueryUse,
-	val options: List<TextOption>,
+	val options: PersistentList<TextOption>,
 	/** The ways it can be run, and the one it is: each with how what it prints is read. */
 	val ways: SearchWays,
 	/** What it is given to look in: files, or lines found already. */
@@ -262,7 +270,8 @@ data class TextSearch(
 	 * `{options}`, a word alone, becomes the words of every option, each as it is on or off.
 	 */
 	fun words(query: String, on: Set<String>, folder: Path): List<String>? {
-		val filling = Filling(emptyList(), folder, mapOf(QUERY to query))
+		val filling =
+			Filling(persistentListOf(), folder, mapOf(QUERY to query).toPersistentMap())
 		val chosen = options.flatMap { if (it.name in on) it.on else it.off }
 
 		return way.run.words
@@ -314,7 +323,7 @@ sealed interface Editor {
 
 		/** How an editor is told the line, and whether it has a window of its own, for those that are not told `+12 file`. */
 		private class Known(
-			val words: List<String>,
+			val words: PersistentList<String>,
 			val windowed: Boolean,
 		)
 
@@ -324,14 +333,18 @@ sealed interface Editor {
 
 		private val KNOWN: Map<String, Known> =
 			listOf("code", "codium", "code-insiders", "cursor").associateWith {
-				Known(listOf("--goto") + COLON, windowed = true)
+				Known((listOf("--goto") + COLON).toPersistentList(), windowed = true)
 			} +
-				listOf("subl", "zed", "zeditor").associateWith { Known(COLON, windowed = true) } +
-				listOf("hx", "helix").associateWith { Known(COLON, windowed = false) } +
+				listOf("subl", "zed", "zeditor").associateWith {
+					Known(COLON.toPersistentList(), windowed = true)
+				} +
+				listOf("hx", "helix").associateWith {
+					Known(COLON.toPersistentList(), windowed = false)
+				} +
 				listOf("kate", "idea", "pycharm", "clion", "webstorm", "goland", "rider", "rustrover")
-					.associateWith { Known(FLAG, windowed = true) } +
+					.associateWith { Known(FLAG.toPersistentList(), windowed = true) } +
 				listOf("gvim", "gedit", "gnome-text-editor", "mousepad", "pluma", "xed")
-					.associateWith { Known(PLUS, windowed = true) }
+					.associateWith { Known(PLUS.toPersistentList(), windowed = true) }
 
 		/**
 		 * The editor [written] names; or the one [environment] does, in a terminal unless it is known to have a window
@@ -349,7 +362,7 @@ sealed interface Editor {
 						val known = KNOWN[command.first().substringAfterLast('/')]
 
 						prism.preferences.OpenSpec(
-							command + (known?.words ?: PLUS),
+							(command + (known?.words ?: PLUS)).toPersistentList(),
 							terminal = known?.windowed != true,
 						)
 					}
@@ -367,7 +380,7 @@ data class Hit(
 	val position: Long?,
 	val text: String,
 	/** The runs of [text] that matched, in order. */
-	val marks: List<IntRange> = emptyList(),
+	val marks: PersistentList<IntRange> = persistentListOf(),
 )
 
 /**
@@ -384,7 +397,7 @@ data class FileHit(
 @Immutable
 data class HitGroup(
 	val path: Path,
-	val hits: List<Hit>,
+	val hits: PersistentList<Hit>,
 )
 
 /**
@@ -394,8 +407,8 @@ data class HitGroup(
  * Equal only to itself: there can be a hundred thousand.
  */
 class Hits private constructor(
-	val groups: List<HitGroup>,
-	private val places: Map<Path, Int>,
+	val groups: PersistentList<HitGroup>,
+	private val places: PersistentMap<Path, Int>,
 	/** How many lines, in every file. */
 	val count: Int,
 ) {
@@ -432,19 +445,29 @@ class Hits private constructor(
 
 		val fresh =
 			added.filterKeys { it !in places }.map { (path, hits) ->
-				HitGroup(path, hits)
+				HitGroup(path, hits.toPersistentList())
 			}
 
 		return Hits(
 			(
-				if (grown.isEmpty())
-					groups
-				else
-					groups.mapIndexed { at, group ->
-						grown[at]?.let { group.copy(hits = group.hits + it) } ?: group
+				(
+					if (grown.isEmpty())
+						groups
+					else
+						groups.mapIndexed { at, group ->
+							grown[at]?.let { group.copy(hits = (group.hits + it).toPersistentList()) } ?: group
+						}
+				) + fresh
+			).toPersistentList(),
+			(
+				places +
+					fresh.mapIndexed {
+						at,
+						group,
+						->
+						group.path to groups.size + at
 					}
-			) + fresh,
-			places + fresh.mapIndexed { at, group -> group.path to groups.size + at },
+			).toPersistentMap(),
 			count + added.values.sumOf { it.size },
 		)
 	}
@@ -477,21 +500,23 @@ class Hits private constructor(
 						group.hits
 							.filter { it.has(words) }
 							.takeIf { it.isNotEmpty() }
-							?.let { kept -> HitGroup(group.path, kept.map { it.marked(words) }) }
+							?.let { kept ->
+								HitGroup(group.path, kept.map { it.marked(words) }.toPersistentList())
+							}
 				},
 			)
 
 	override fun toString(): String = "Hits($count in ${groups.size} files)"
 
 	companion object {
-		val NONE = Hits(emptyList(), emptyMap(), 0)
+		val NONE = Hits(persistentListOf(), persistentMapOf(), 0)
 
 		/** [groups], each file's lines under it; a file given twice is listed once, with the lines of both. */
 		fun of(groups: List<HitGroup>): Hits =
 			if (groups.map { it.path }.toSet().size == groups.size)
 				Hits(
-					groups,
-					groups.withIndex().associate { (at, group) -> group.path to at },
+					groups.toPersistentList(),
+					groups.withIndex().associate { (at, group) -> group.path to at }.toPersistentMap(),
 					groups.sumOf { it.hits.size },
 				)
 			else
@@ -629,7 +654,8 @@ class HitReader(
 							read.runs
 								.filter { run -> run.range.last >= from }
 								.map { run -> maxOf(run.range.first, from) - from..run.range.last - from }
-								.merged(),
+								.merged()
+								.toPersistentList(),
 						)
 				}
 			}
@@ -666,7 +692,8 @@ class HitReader(
 					read.runs
 						.filter { it.range.last >= from }
 						.map { maxOf(it.range.first, from) - from..it.range.last - from }
-						.merged(),
+						.merged()
+						.toPersistentList(),
 				),
 			)
 		}
@@ -703,7 +730,7 @@ class HitReader(
 			}
 
 		return resolved(path)?.let {
-			FileHit(it, Hit(data.number("line_number"), line, marks.merged()))
+			FileHit(it, Hit(data.number("line_number"), line, marks.merged().toPersistentList()))
 		}
 	}
 
@@ -722,7 +749,9 @@ class HitReader(
 					?.let { it[0]..minOf(it[1], text.length) - 1 }
 			}
 
-		return resolved(path)?.let { FileHit(it, Hit(said.number("at"), text, marks.merged())) }
+		return resolved(path)?.let {
+			FileHit(it, Hit(said.number("at"), text, marks.merged().toPersistentList()))
+		}
 	}
 
 	private fun resolved(path: String): Path? =
@@ -836,7 +865,7 @@ class TextRows(
 	/** A file listed: its lines, and where its own row is. */
 	private class Listed(
 		val path: Path,
-		val hits: List<Hit>,
+		val hits: PersistentList<Hit>,
 		val folded: Boolean,
 		val start: Int,
 	) {
@@ -972,7 +1001,7 @@ private fun Hit.marked(words: List<String>): Hit =
 								.takeIf { it >= 0 }
 								?.let { it until it + word.length }
 						}
-				).merged(),
+				).merged().toPersistentList(),
 		)
 
 // ---- a search shown ----------------------------------------------------------------------------------------------
@@ -1016,7 +1045,7 @@ class TextRun(
 	val search: TextSearch,
 	val scope: TextScope,
 	val query: String,
-	val on: Set<String>,
+	val on: PersistentSet<String>,
 	val lines: List<FileHit>? = null,
 	val without: Boolean = false,
 ) {
@@ -1054,7 +1083,7 @@ sealed interface TextEnding {
 @Immutable
 data class PreviewAsk(
 	val path: Path,
-	val words: List<String>?,
+	val words: PersistentList<String>?,
 	val folder: Path,
 	val around: Long?,
 ) {
@@ -1070,7 +1099,7 @@ sealed interface Preview {
 	 */
 	data class Shown(
 		val first: Long,
-		val lines: List<InkedLine>,
+		val lines: PersistentList<InkedLine>,
 		val whole: Boolean,
 	) : Preview {
 		/** Whether line [line] of the file is among these. */
@@ -1107,7 +1136,7 @@ data class Previewed(
 class TextListed {
 	private class Kept(
 		val hits: Hits,
-		val folded: Set<Path>,
+		val folded: PersistentSet<Path>,
 		val rows: TextRows,
 	)
 
@@ -1117,7 +1146,7 @@ class TextListed {
 		last.now
 			?.takeIf { it.hits === hits && it.folded == folded }
 			?.rows
-			?: TextRows(hits, folded).also { last.set(Kept(hits, folded, it)) }
+			?: TextRows(hits, folded).also { last.set(Kept(hits, folded.toPersistentSet(), it)) }
 
 	override fun equals(other: Any?): Boolean = other is TextListed
 
@@ -1174,7 +1203,7 @@ fun filtered(ask: FilterAsk): Reading<Set<Path>> {
  */
 class FoundAsk(
 	val title: String,
-	val paths: List<Path>,
+	val paths: PersistentList<Path>,
 ) {
 	override fun toString(): String = "FoundAsk($title, ${paths.size} files)"
 
@@ -1194,10 +1223,18 @@ class FoundAsk(
 val FOUND_FILES: PlaceType =
 	PlaceType(
 		id = "text.found",
-		title = Phrase(listOf(Piece.Filled(Hole.Value(FoundAsk.TITLE, Part.Whole)))),
-		takes = listOf(FoundAsk.TITLE),
+		title =
+			Phrase(
+				listOf(Piece.Filled(Hole.Value(FoundAsk.TITLE, Part.Whole))).toPersistentList(),
+			),
+		takes = listOf(FoundAsk.TITLE).toPersistentList(),
 		window = false,
-		list = Command(listOf(Word.One(Phrase(listOf(Piece.Text("true")))))),
+		list =
+			Command(
+				listOf(
+					Word.One(Phrase(listOf(Piece.Text("true")).toPersistentList())),
+				).toPersistentList(),
+			),
 		folder = null,
 		read = PlaceRead.Paths,
 		tree = true,
@@ -1214,26 +1251,27 @@ val FOUND_FILES: PlaceType =
 fun found(ask: FoundAsk): Pair<PlaceTree, Finding> {
 	val tree =
 		PlaceTree(
-			ask.paths.map { path ->
-				val read =
-					try {
-						java.nio.file.Files.readAttributes(
-							path,
-							java.nio.file.attribute.BasicFileAttributes::class.java,
-						)
-					} catch (gone: java.io.IOException) {
-						null
-					}
+			ask.paths
+				.map { path ->
+					val read =
+						try {
+							java.nio.file.Files.readAttributes(
+								path,
+								java.nio.file.attribute.BasicFileAttributes::class.java,
+							)
+						} catch (gone: java.io.IOException) {
+							null
+						}
 
-				PlaceEntry(
-					key = path.toString(),
-					at = path.map { it.toString() },
-					path = path,
-					folder = false,
-					size = read?.size(),
-					modified = read?.lastModifiedTime()?.toInstant(),
-				)
-			},
+					PlaceEntry(
+						key = path.toString(),
+						at = path.map { it.toString() }.toPersistentList(),
+						path = path,
+						folder = false,
+						size = read?.size(),
+						modified = read?.lastModifiedTime()?.toInstant(),
+					)
+				}.toPersistentList(),
 		)
 
 	val text = FoundAsk.EVERY_FILE
@@ -1334,7 +1372,7 @@ fun Hit.excerpt(width: Int = EXCERPT): Hit {
 					it.first,
 					from,
 				) - from + before.length..minOf(it.last, to - 1) - from + before.length
-			},
+			}.toPersistentList(),
 	)
 }
 
@@ -1388,7 +1426,10 @@ fun InkedLine.sight(about: Int?, most: Int = LINE_SHOWN): LineSight {
 		line =
 			InkedLine(
 				before + text.substring(from, to) + "…".takeIf { to < text.length }.orEmpty(),
-				runs.mapNotNull { run -> sight.at(run.range)?.let { run.copy(range = it) } },
+				runs
+					.mapNotNull { run ->
+						sight.at(run.range)?.let { run.copy(range = it) }
+					}.toPersistentList(),
 			),
 	)
 }

@@ -3,6 +3,9 @@ package prism.launcher
 import androidx.compose.runtime.Immutable
 import java.nio.file.Path
 import java.time.Instant
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import prism.browser.Category
 import prism.desktop.Application
 import prism.desktop.ApplicationAction
@@ -39,7 +42,7 @@ sealed interface Entry {
 	/** An application, started; with the [windows] it has open now, where the desktop tells of them and it has any. */
 	data class App(
 		val application: Application,
-		val windows: List<OpenWindow> = emptyList(),
+		val windows: PersistentList<OpenWindow> = persistentListOf(),
 	) : Entry {
 		override val key: String get() = "app:${application.id}"
 		override val title: String get() = application.name
@@ -159,12 +162,19 @@ enum class LauncherCommand(
 	val label: String,
 	val detail: String,
 	/** Other words it is found by. */
-	val keywords: List<String>,
+	val keywords: PersistentList<String>,
 ) {
 	Files(
 		"Files",
 		"Open your home folder",
-		listOf("explorer", "file manager", "browse", "folders", "home", "prism"),
+		listOf(
+			"explorer",
+			"file manager",
+			"browse",
+			"folders",
+			"home",
+			"prism",
+		).toPersistentList(),
 	),
 }
 
@@ -172,7 +182,7 @@ enum class LauncherCommand(
 @Immutable
 data class Section(
 	val title: String,
-	val entries: List<Entry>,
+	val entries: PersistentList<Entry>,
 )
 
 /** What a search of the index found for the launcher. */
@@ -189,7 +199,7 @@ sealed interface FilesFound {
 	/** The first [files] of [total], found for [query]. */
 	data class Found(
 		override val query: String,
-		val files: List<Entry.File>,
+		val files: PersistentList<Entry.File>,
 		val total: Int,
 	) : FilesFound
 
@@ -219,8 +229,8 @@ sealed interface LauncherNotice {
  */
 @ConsistentCopyVisibility
 data class Installed private constructor(
-	internal val listed: List<Listed>,
-	private val windows: List<OpenWindow>,
+	internal val listed: PersistentList<Listed>,
+	private val windows: PersistentList<OpenWindow>,
 ) {
 	val applications: List<Application> get() = listed.map { it.application }
 
@@ -228,13 +238,19 @@ data class Installed private constructor(
 	fun read(applications: List<Application>): Installed = of(applications, windows)
 
 	companion object {
-		val NONE = Installed(emptyList(), emptyList())
+		val NONE = Installed(persistentListOf(), persistentListOf())
 
 		fun of(
 			applications: List<Application>,
 			windows: List<OpenWindow> = emptyList(),
 		): Installed =
-			Installed(applications.map { Listed(it, windowsOf(it, windows)) }, windows)
+			Installed(
+				applications
+					.map {
+						Listed(it, windowsOf(it, windows))
+					}.toPersistentList(),
+				windows.toPersistentList(),
+			)
 	}
 }
 
@@ -289,9 +305,10 @@ data class LauncherState(
 			return@lazy listOf(
 				Section(
 					module.title,
-					view.rows.map {
-						Entry.Answer(module.id, module.title, it)
-					},
+					view.rows
+						.map {
+							Entry.Answer(module.id, module.title, it)
+						}.toPersistentList(),
 				),
 			).filter { it.entries.isNotEmpty() }
 		}
@@ -335,23 +352,29 @@ data class LauncherState(
 
 		val found = (files as? FilesFound.Found)?.takeIf { words.isNotEmpty() }?.files.orEmpty()
 
-		val applications = Section("Applications", programs)
+		val applications = Section("Applications", programs.toPersistentList())
 
 		/** The rows of the modules as sure as [strength] that what is typed is for them, each module's under its name. */
 		fun answered(strength: Strength): List<Section> =
 			answers
 				.filter { (_, answer) -> answer.strength == strength }
 				.map { (module, answer) ->
-					Section(module.title, answer.rows.map { Entry.Answer(module.id, module.title, it) })
+					Section(
+						module.title,
+						answer.rows
+							.map {
+								Entry.Answer(module.id, module.title, it)
+							}.toPersistentList(),
+					)
 				}
 
 		// What is typed is an application's very name: it is that application that is asked for, whatever of
 		// prism's own the same word asks for (`prism` is prism's word, and the explorer's name).
 		val started =
 			if (own.isEmpty() || programs.firstOrNull()?.let(::named) == true)
-				listOf(applications, Section(Entry.PRISM, own + does + reached))
+				listOf(applications, Section(Entry.PRISM, (own + does + reached).toPersistentList()))
 			else
-				listOf(Section(Entry.PRISM, own + does + reached), applications)
+				listOf(Section(Entry.PRISM, (own + does + reached).toPersistentList()), applications)
 
 		val aliases =
 			Section(
@@ -361,14 +384,15 @@ data class LauncherState(
 						it.aliases.map { alias ->
 							Entry.Named(alias, it.completed(alias))
 						}
-					}.orEmpty(),
+					}.orEmpty()
+					.toPersistentList(),
 			)
 
 		// What a module is sure of first, what it thinks likely after what is started, and what it thinks only
 		// possible after everything else.
 		(
 			answered(Strength.Certain) + started + answered(Strength.Likely) + aliases +
-				Section("Files", found) + answered(Strength.Possible)
+				Section("Files", found.toPersistentList()) + answered(Strength.Possible)
 		).filter { it.entries.isNotEmpty() }
 	}
 

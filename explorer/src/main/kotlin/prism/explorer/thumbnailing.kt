@@ -2,6 +2,7 @@ package prism.explorer
 
 import androidx.compose.runtime.Immutable
 import java.nio.file.Path
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -161,10 +162,12 @@ data class ThumbnailEdits(
 			kept =
 				kept.copy(
 					off =
-						if (on)
-							kept.off - id
-						else
-							kept.off + id,
+						(
+							if (on)
+								kept.off - id
+							else
+								kept.off + id
+						).toPersistentSet(),
 				),
 		)
 

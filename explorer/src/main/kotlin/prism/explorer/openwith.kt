@@ -38,6 +38,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.IOException
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,7 +73,7 @@ import prism.preferences.preferences
 /** A heading over the applications under it. */
 data class Section(
 	val heading: String,
-	val applications: List<Application>,
+	val applications: PersistentList<Application>,
 )
 
 /**
@@ -82,8 +84,8 @@ data class Section(
  */
 data class Chooser(
 	val choice: Choice,
-	val recommended: List<Application>,
-	val others: List<Application>,
+	val recommended: PersistentList<Application>,
+	val others: PersistentList<Application>,
 	val filter: String = "",
 	val chosen: Application? = recommended.firstOrNull() ?: others.firstOrNull(),
 	val always: Boolean = false,
@@ -93,7 +95,13 @@ data class Chooser(
 	val sections: List<Section> =
 		listOf(Section("Recommended", recommended), Section("Other applications", others))
 			.map { section ->
-				section.copy(applications = section.applications.filter { it.matches(filter) })
+				section.copy(
+					applications =
+						section.applications
+							.filter {
+								it.matches(filter)
+							}.toPersistentList(),
+				)
 			}.filter { it.applications.isNotEmpty() }
 
 	/** Every application shown, in order. */
@@ -157,8 +165,8 @@ fun chooserOf(
 
 	return Chooser(
 		choice,
-		recommended,
-		applications.all().filterNot { it in recommended },
+		recommended.toPersistentList(),
+		applications.all().filterNot { it in recommended }.toPersistentList(),
 		newWindow = newWindow,
 	)
 }

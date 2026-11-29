@@ -5,6 +5,9 @@ import java.nio.file.Path
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.io.path.Path
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -37,7 +40,8 @@ class StepTest {
 
 	private fun names(state: BrowserState) = state.chosenRows.map { it.name }
 
-	private fun chosen(paths: List<Path>) = listOf(Effect.Finish(Outcome.Chosen(paths)))
+	private fun chosen(paths: List<Path>) =
+		listOf(Effect.Finish(Outcome.Chosen(paths.toPersistentList())))
 
 	/** Folders, as places in the history. */
 	private fun folders(vararg paths: Path): List<Location> = paths.map(Location::Folder)
@@ -59,7 +63,7 @@ class StepTest {
 		val opening = step(picker(), BrowserEvent.Opened(documents))
 
 		assertEquals(listOf(Effect.Read(documents)), opening.effects)
-		assertEquals(History(back = folders(home)), opening.state.history)
+		assertEquals(History(back = folders(home).toPersistentList()), opening.state.history)
 
 		val there =
 			opening.state.let {
@@ -86,15 +90,24 @@ class StepTest {
 		val back = after(deep, BrowserEvent.Back)
 
 		assertEquals(documents, back.folder)
-		assertEquals(History(back = folders(home), forward = folders(taxes)), back.history)
+		assertEquals(
+			History(
+				back = folders(home).toPersistentList(),
+				forward = folders(taxes).toPersistentList(),
+			),
+			back.history,
+		)
 
 		val forward = after(back, BrowserEvent.Forward)
 
 		assertEquals(taxes, forward.folder)
-		assertEquals(History(back = folders(home, documents)), forward.history)
+		assertEquals(
+			History(back = folders(home, documents).toPersistentList()),
+			forward.history,
+		)
 		// Going somewhere new forgets what was ahead.
 		assertEquals(
-			History(back = folders(home, documents)),
+			History(back = folders(home, documents).toPersistentList()),
 			after(back, BrowserEvent.Opened(Path("/etc"))).history,
 		)
 	}
@@ -921,7 +934,10 @@ class StepTest {
 
 		assertEquals(
 			Step(all),
-			step(all, BrowserEvent.Filtered(TypeFilter("Other", listOf("*.x")))),
+			step(
+				all,
+				BrowserEvent.Filtered(TypeFilter("Other", listOf("*.x").toPersistentList())),
+			),
 		)
 	}
 
@@ -1011,7 +1027,12 @@ class StepTest {
 	fun aNameTypedIsLookedUpBeforeItIsOpened() {
 		val typed = after(picker(), BrowserEvent.Named("notes.md"))
 		val looking = step(typed, BrowserEvent.Accepted)
-		val lookup = Lookup.Accepting("notes.md", listOf(home.resolve("notes.md")))
+
+		val lookup =
+			Lookup.Accepting(
+				"notes.md",
+				listOf(home.resolve("notes.md")).toPersistentList(),
+			)
 
 		assertEquals(listOf(Effect.Look(lookup)), looking.effects)
 		assertEquals(lookup, looking.state.waiting)
@@ -1021,7 +1042,7 @@ class StepTest {
 				looking.state,
 				Answer.Looked(
 					lookup,
-					mapOf(home.resolve("notes.md") to Found.File),
+					mapOf(home.resolve("notes.md") to Found.File).toPersistentMap(),
 				),
 			)
 
@@ -1083,7 +1104,7 @@ class StepTest {
 				moved,
 				Answer.Looked(
 					lookup,
-					mapOf(home.resolve("notes.md") to Found.File),
+					mapOf(home.resolve("notes.md") to Found.File).toPersistentMap(),
 				),
 			),
 		)
@@ -1365,12 +1386,24 @@ class StepTest {
 	fun theDeleteKeyTrashesWithoutAsking() {
 		assertEquals(
 			listOf(
-				Effect.Make(Change.Trash(listOf(home.resolve("main.kt"), home.resolve("todo.txt")))),
+				Effect.Make(
+					Change.Trash(
+						listOf(home.resolve("main.kt"), home.resolve("todo.txt")).toPersistentList(),
+					),
+				),
 			),
-			effectsOf(picker(), BrowserEvent.Trashed(listOf(id("todo.txt"), id("main.kt")))),
+			effectsOf(
+				picker(),
+				BrowserEvent.Trashed(listOf(id("todo.txt"), id("main.kt")).toPersistentList()),
+			),
 		)
 		// A row the listing does not show is not trashed.
-		assertTrue(effectsOf(picker(), BrowserEvent.Trashed(listOf(id("not there")))).isEmpty())
+		assertTrue(
+			effectsOf(
+				picker(),
+				BrowserEvent.Trashed(listOf(id("not there")).toPersistentList()),
+			).isEmpty(),
+		)
 	}
 
 	@Test
@@ -1382,10 +1415,14 @@ class StepTest {
 			step(
 				picker(),
 				Answer.Changed(
-					Change.Trash(listOf(scratch, notes)),
+					Change.Trash(listOf(scratch, notes).toPersistentList()),
 					ChangeResult.Trashed(
-						Change.PutBack(listOf(Trashed(notes, "notes.md", Fixtures.Memory.TRASH))),
-						listOf(Untrashable(scratch, "/tmp is kept in memory (tmpfs), which has no trash")),
+						Change.PutBack(
+							listOf(Trashed(notes, "notes.md", Fixtures.Memory.TRASH)).toPersistentList(),
+						),
+						listOf(
+							Untrashable(scratch, "/tmp is kept in memory (tmpfs), which has no trash"),
+						).toPersistentList(),
 					),
 				),
 			).state
@@ -1394,13 +1431,13 @@ class StepTest {
 		assertEquals(1, trashed.changes.undo.size)
 		assertEquals(
 			Notice.ConfirmErase(
-				Erasing.Files(listOf(scratch)),
+				Erasing.Files(listOf(scratch).toPersistentList()),
 				"/tmp is kept in memory (tmpfs), which has no trash",
 			),
 			trashed.notice,
 		)
 		assertEquals(
-			listOf(Effect.Erase(Erasing.Files(listOf(scratch)))),
+			listOf(Effect.Erase(Erasing.Files(listOf(scratch).toPersistentList()))),
 			effectsOf(trashed, BrowserEvent.Confirmed),
 		)
 		assertTrue(effectsOf(trashed, BrowserEvent.Dismissed).isEmpty())
@@ -1410,17 +1447,20 @@ class StepTest {
 
 	@Test
 	fun shiftDeleteDeletesForGoodOnceAsked() {
-		val asked = after(picker(), BrowserEvent.AskedToErase(listOf(id("main.kt"))))
+		val asked =
+			after(picker(), BrowserEvent.AskedToErase(listOf(id("main.kt")).toPersistentList()))
 
 		assertEquals(
-			Notice.ConfirmErase(Erasing.Files(listOf(home.resolve("main.kt")))),
+			Notice.ConfirmErase(Erasing.Files(listOf(home.resolve("main.kt")).toPersistentList())),
 			asked.notice,
 		)
 		// It was asked for, so the keyboard starts on Yes; the whole trash at once starts on the way out.
 		assertFalse((asked.notice as Notice.ConfirmErase).wary)
 		assertTrue(Notice.ConfirmErase(Erasing.Everything).wary)
 		assertEquals(
-			listOf(Effect.Erase(Erasing.Files(listOf(home.resolve("main.kt"))))),
+			listOf(
+				Effect.Erase(Erasing.Files(listOf(home.resolve("main.kt")).toPersistentList())),
+			),
 			effectsOf(asked, BrowserEvent.Confirmed),
 		)
 		assertTrue(effectsOf(asked, BrowserEvent.Dismissed).isEmpty())
@@ -1429,7 +1469,10 @@ class StepTest {
 		val erased =
 			step(
 				asked.copy(notice = null),
-				Answer.Erased(Erasing.Files(listOf(home.resolve("main.kt"))), null),
+				Answer.Erased(
+					Erasing.Files(listOf(home.resolve("main.kt")).toPersistentList()),
+					null,
+				),
 			)
 
 		assertEquals(listOf(Effect.Read(home)), erased.effects)
@@ -1452,13 +1495,13 @@ class StepTest {
 		assertEquals(Location.Trash, shown.at)
 		assertEquals(listOf("draft", "old notes.md"), shown.rows.list.map { it.name })
 		assertEquals(
-			listOf(Effect.Make(Change.PutBack(listOf(trashed)))),
-			effectsOf(shown, BrowserEvent.PutBack(listOf(draft.id))),
+			listOf(Effect.Make(Change.PutBack(listOf(trashed).toPersistentList()))),
+			effectsOf(shown, BrowserEvent.PutBack(listOf(draft.id).toPersistentList())),
 		)
 		// Delete, in the trash, deletes for good, once asked, as Shift+Delete does.
 		assertEquals(
-			Notice.ConfirmErase(Erasing.FromTrash(listOf(trashed))),
-			after(shown, BrowserEvent.Trashed(listOf(draft.id))).notice,
+			Notice.ConfirmErase(Erasing.FromTrash(listOf(trashed).toPersistentList())),
+			after(shown, BrowserEvent.Trashed(listOf(draft.id).toPersistentList())).notice,
 		)
 		assertEquals(
 			Notice.ConfirmErase(Erasing.Everything),
@@ -1475,7 +1518,10 @@ class StepTest {
 		val done = step(picker(), Answer.Changed(rename, ChangeResult.Done(back))).state
 
 		// Done, what undoes it is kept, with what it was.
-		assertEquals(Changes(undo = listOf(Undoable(rename, back))), done.changes)
+		assertEquals(
+			Changes(undo = listOf(Undoable(rename, back)).toPersistentList()),
+			done.changes,
+		)
 
 		val undoing = step(done, BrowserEvent.Undone)
 
@@ -1489,13 +1535,16 @@ class StepTest {
 				Answer.Changed(back, ChangeResult.Done(rename), Doing.Undo(rename)),
 			).state
 
-		assertEquals(Changes(redo = listOf(Undoable(rename, rename))), undone.changes)
+		assertEquals(
+			Changes(redo = listOf(Undoable(rename, rename)).toPersistentList()),
+			undone.changes,
+		)
 
 		val redoing = step(undone, BrowserEvent.Redone)
 
 		assertEquals(listOf(Effect.Make(rename, Doing.Redo(rename))), redoing.effects)
 		assertEquals(
-			Changes(undo = listOf(Undoable(rename, back))),
+			Changes(undo = listOf(Undoable(rename, back)).toPersistentList()),
 			step(
 				redoing.state,
 				Answer.Changed(rename, ChangeResult.Done(back), Doing.Redo(rename)),
@@ -1518,7 +1567,7 @@ class StepTest {
 									Change.MakeFolder(home.resolve("x")),
 									Change.MakeFolder(home.resolve("x")),
 								),
-							),
+							).toPersistentList(),
 					),
 			)
 
@@ -1535,7 +1584,10 @@ class StepTest {
 
 		assertEquals(
 			Changes(
-				undo = listOf(Undoable(Change.MakeFolder(folder), Change.RemoveFolder(folder))),
+				undo =
+					listOf(
+						Undoable(Change.MakeFolder(folder), Change.RemoveFolder(folder)),
+					).toPersistentList(),
 			),
 			made.changes,
 		)
@@ -1545,7 +1597,9 @@ class StepTest {
 	fun whatIsPutBackIsChosenAndAnUndoThatFailsIsSaidSo() {
 		val back =
 			Change.PutBack(
-				listOf(Trashed(home.resolve("main.kt"), "main.kt", Fixtures.Memory.TRASH)),
+				listOf(
+					Trashed(home.resolve("main.kt"), "main.kt", Fixtures.Memory.TRASH),
+				).toPersistentList(),
 			)
 
 		val put =
@@ -1553,8 +1607,8 @@ class StepTest {
 				picker(),
 				Answer.Changed(
 					back,
-					ChangeResult.Done(Change.Trash(listOf(home.resolve("main.kt")))),
-					Doing.Undo(Change.Trash(listOf(home.resolve("main.kt")))),
+					ChangeResult.Done(Change.Trash(listOf(home.resolve("main.kt")).toPersistentList())),
+					Doing.Undo(Change.Trash(listOf(home.resolve("main.kt")).toPersistentList())),
 				),
 			)
 
@@ -1566,7 +1620,7 @@ class StepTest {
 				Answer.Changed(
 					back,
 					ChangeResult.Failed("“main.kt” is no longer in the trash."),
-					Doing.Undo(Change.Trash(listOf(home.resolve("main.kt")))),
+					Doing.Undo(Change.Trash(listOf(home.resolve("main.kt")).toPersistentList())),
 				),
 			)
 
@@ -1617,7 +1671,9 @@ class StepTest {
 			listOf(Effect.Copy("/home/avery/a\n/home/avery/b")),
 			effectsOf(
 				picker(),
-				BrowserEvent.CopiedPaths(listOf(home.resolve("a"), home.resolve("b"))),
+				BrowserEvent.CopiedPaths(
+					listOf(home.resolve("a"), home.resolve("b")).toPersistentList(),
+				),
 			),
 		)
 	}
@@ -1744,7 +1800,10 @@ class StepTest {
 	@Test
 	fun patternsAreMatchedAsAShellMatchesThem() {
 		val filter =
-			TypeFilter("Some", listOf("*.png", "report-??.txt", "[ab]*.md", "[!x]*.kt"))
+			TypeFilter(
+				"Some",
+				listOf("*.png", "report-??.txt", "[ab]*.md", "[!x]*.kt").toPersistentList(),
+			)
 
 		assertTrue(filter.admits("cat.PNG"))
 		assertTrue(filter.admits("report-07.txt"))
@@ -1768,7 +1827,7 @@ class StepTest {
 					step(at.state, Fixtures.Memory.answer(effect)).let {
 						Step(
 							it.state,
-							at.effects + it.effects,
+							(at.effects + it.effects).toPersistentList(),
 						)
 					}
 				}.settledEffects()
@@ -1796,12 +1855,12 @@ class StepTest {
 		// Of several, those it shows; a cursor whose anchor is not shown reaches from its own row.
 		val some =
 			state.copy(
-				chose = Choosing.Files(linkedSetOf(shown, stray)),
+				chose = Choosing.Files(linkedSetOf(shown, stray).toPersistentSet()),
 				pointed = Cursor(shown, stray),
 				naming = Renaming(shown, "new name"),
 			)
 
-		assertEquals(Choosing.Files(setOf(shown)), some.choosing)
+		assertEquals(Choosing.Files(setOf(shown).toPersistentSet()), some.choosing)
 		assertEquals(Cursor(shown, shown), some.cursor)
 		assertEquals(Renaming(shown, "new name"), some.renaming)
 
@@ -1828,7 +1887,7 @@ class StepTest {
 	@Test
 	fun theFilterInUseIsOneOfThoseOfferedAndThereIsAlwaysOne() {
 		val images = Fixtures.filters[1]
-		val other = TypeFilter("Spreadsheets", listOf("*.ods"))
+		val other = TypeFilter("Spreadsheets", listOf("*.ods").toPersistentList())
 		val offered = Offered.of(Fixtures.filters)
 
 		assertEquals(Fixtures.filters.first(), offered.using)

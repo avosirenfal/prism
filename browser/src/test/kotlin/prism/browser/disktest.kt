@@ -7,6 +7,8 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -81,10 +83,10 @@ class DiskTest {
 
 		assertEquals(
 			ChangeResult.Trashed(
-				Change.PutBack(listOf(Trashed(notes, "notes.md", bin))),
-				emptyList(),
+				Change.PutBack(listOf(Trashed(notes, "notes.md", bin)).toPersistentList()),
+				persistentListOf(),
 			),
-			disk.make(Change.Trash(listOf(notes))),
+			disk.make(Change.Trash(listOf(notes).toPersistentList())),
 		)
 		assertFalse(notes.exists())
 		assertEquals("first", bin.resolve("files/notes.md").readText())
@@ -102,10 +104,10 @@ class DiskTest {
 		work.resolve("notes.md").writeText("second")
 		assertEquals(
 			ChangeResult.Trashed(
-				Change.PutBack(listOf(Trashed(notes, "notes.md.2", bin))),
-				emptyList(),
+				Change.PutBack(listOf(Trashed(notes, "notes.md.2", bin)).toPersistentList()),
+				persistentListOf(),
 			),
-			disk.make(Change.Trash(listOf(work.resolve("notes.md")))),
+			disk.make(Change.Trash(listOf(work.resolve("notes.md")).toPersistentList())),
 		)
 		assertEquals("second", bin.resolve("files/notes.md.2").readText())
 		assertTrue(bin.resolve("info/notes.md.2.trashinfo").exists())
@@ -114,7 +116,13 @@ class DiskTest {
 	@Test
 	fun whatIsTrashedIsPutBackWhereItWasButNeverOverWhatIsThereNow() {
 		val notes = work.resolve("notes.md").also { it.writeText("mine") }
-		val back = (disk.make(Change.Trash(listOf(notes))) as ChangeResult.Trashed).undo
+
+		val back =
+			(
+				disk.make(
+					Change.Trash(listOf(notes).toPersistentList()),
+				) as ChangeResult.Trashed
+			).undo
 
 		// Something of the same name made meanwhile: putting back would replace it, so it is refused.
 		notes.writeText("newer")
@@ -125,7 +133,10 @@ class DiskTest {
 		assertEquals("newer", notes.readText())
 
 		Files.delete(notes)
-		assertEquals(ChangeResult.Done(Change.Trash(listOf(notes))), disk.make(back))
+		assertEquals(
+			ChangeResult.Done(Change.Trash(listOf(notes).toPersistentList())),
+			disk.make(back),
+		)
 		assertEquals("mine", notes.readText())
 		assertFalse(bin.resolve("files/notes.md").exists())
 		assertFalse(bin.resolve("info/notes.md.trashinfo").exists())
@@ -148,10 +159,10 @@ class DiskTest {
 
 		assertEquals(
 			ChangeResult.Trashed(
-				Change.PutBack(listOf(Trashed(notes, "notes.md.2", bin))),
-				emptyList(),
+				Change.PutBack(listOf(Trashed(notes, "notes.md.2", bin)).toPersistentList()),
+				persistentListOf(),
 			),
-			disk.make(Change.Trash(listOf(notes))),
+			disk.make(Change.Trash(listOf(notes).toPersistentList())),
 		)
 		assertEquals("left behind", bin.resolve("files/notes.md").readText())
 	}

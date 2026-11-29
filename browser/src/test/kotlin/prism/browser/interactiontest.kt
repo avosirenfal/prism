@@ -62,6 +62,8 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -386,7 +388,10 @@ class InteractionTest {
 			field("name").assertTextEquals("todo.txt")
 
 			onNodeWithTag("accept").performClick()
-			assertEquals(Outcome.Chosen(listOf(work.resolve("todo.txt"))), ended(session))
+			assertEquals(
+				Outcome.Chosen(listOf(work.resolve("todo.txt")).toPersistentList()),
+				ended(session),
+			)
 		}
 
 	@Test
@@ -435,7 +440,10 @@ class InteractionTest {
 			row("todo.txt").assertIsSelected()
 
 			press(Key.Enter)
-			assertEquals(Outcome.Chosen(listOf(work.resolve("todo.txt"))), ended(session))
+			assertEquals(
+				Outcome.Chosen(listOf(work.resolve("todo.txt")).toPersistentList()),
+				ended(session),
+			)
 		}
 
 	@Test
@@ -462,7 +470,9 @@ class InteractionTest {
 
 			onNodeWithTag("accept").performClick()
 			assertEquals(
-				Outcome.Chosen(listOf("main.kt", "notes.md", "todo.txt").map(work::resolve)),
+				Outcome.Chosen(
+					listOf("main.kt", "notes.md", "todo.txt").map(work::resolve).toPersistentList(),
+				),
 				ended(session),
 			)
 		}
@@ -498,7 +508,10 @@ class InteractionTest {
 			field("name").performTextReplacement("report.txt")
 			press(Key.Enter)
 
-			assertEquals(Outcome.Chosen(listOf(work.resolve("report.txt"))), ended(session))
+			assertEquals(
+				Outcome.Chosen(listOf(work.resolve("report.txt")).toPersistentList()),
+				ended(session),
+			)
 		}
 
 	@Test
@@ -526,7 +539,10 @@ class InteractionTest {
 			onNodeWithTag("yes").assertIsFocused()
 			onNodeWithTag("yes").performClick()
 
-			assertEquals(Outcome.Chosen(listOf(work.resolve("notes.md"))), ended(session))
+			assertEquals(
+				Outcome.Chosen(listOf(work.resolve("notes.md")).toPersistentList()),
+				ended(session),
+			)
 		}
 
 	@Test
@@ -562,7 +578,10 @@ class InteractionTest {
 			}
 			onNodeWithTag("yes").performClick()
 
-			assertEquals(Outcome.Chosen(listOf(work.resolve("notes.md"))), ended(session))
+			assertEquals(
+				Outcome.Chosen(listOf(work.resolve("notes.md")).toPersistentList()),
+				ended(session),
+			)
 		}
 
 	@Test
@@ -623,7 +642,10 @@ class InteractionTest {
 
 			// Two plain presses of one row: opened.
 			row("notes.md").performMouseInput { doubleClick() }
-			assertEquals(Outcome.Chosen(listOf(work.resolve("notes.md"))), ended(session))
+			assertEquals(
+				Outcome.Chosen(listOf(work.resolve("notes.md")).toPersistentList()),
+				ended(session),
+			)
 		}
 
 	@Test
@@ -1428,7 +1450,9 @@ class InteractionTest {
 				BrowserEvent.Did(
 					view.copy(deed = (view.deed as Deed.Show).copy(window = false)),
 					state.subjectOf(
-						Target.Rows(listOf(state.rows.list.single { it.name == "old.zip" })),
+						Target.Rows(
+							listOf(state.rows.list.single { it.name == "old.zip" }).toPersistentList(),
+						),
 					),
 				),
 			)
@@ -2349,7 +2373,8 @@ class InteractionTest {
 	@Test
 	fun theResultsBarKeepsTheSearchAsAnAliasUnderTheNameTypedForIt() {
 		val home = home()
-		val preferences = MemoryPreferences(Preferences(aliases = mapOf("md" to ".md")))
+		val preferences =
+			MemoryPreferences(Preferences(aliases = mapOf("md" to ".md").toPersistentMap()))
 
 		picking(folder = home, finder = finderOf(home), preferences = preferences) { session ->
 			fun shown(tag: String) = onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()

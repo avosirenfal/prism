@@ -18,6 +18,8 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeBytes
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -55,13 +57,16 @@ class ExcludingPageTest {
 
 		val off = first.switched(".git/", false)
 
-		assertEquals(Excluding(off = setOf(".git/")), off.kept)
+		assertEquals(Excluding(off = setOf(".git/").toPersistentSet()), off.kept)
 		assertFalse(off.builtIn.single { it.written == ".git/" }.on)
 		assertEquals(Excluding(), off.switched(".git/", true).kept)
 
 		val hidden = first.doing("/nix", Excluded.Hidden)
 
-		assertEquals(Excluding(changed = mapOf("/nix" to Excluded.Hidden)), hidden.kept)
+		assertEquals(
+			Excluding(changed = mapOf("/nix" to Excluded.Hidden).toPersistentMap()),
+			hidden.kept,
+		)
 		assertEquals(Exclusion.Hidden, hidden.builtIn.single { it.written == "/nix" }.exclusion)
 		// Back to what it does as it comes is no difference kept.
 		assertEquals(Excluding(), hidden.doing("/nix", Excluded.Ignored).kept)
@@ -70,7 +75,10 @@ class ExcludingPageTest {
 		val own = hidden.switched(".git/", false).typing { copy(text = "build/") }.added()
 
 		assertTrue(own.changed)
-		assertEquals(Excluding(own = mapOf("build/" to Excluded.Ignored)), own.reset().kept)
+		assertEquals(
+			Excluding(own = mapOf("build/" to Excluded.Ignored).toPersistentMap()),
+			own.reset().kept,
+		)
 	}
 
 	@Test
@@ -92,7 +100,10 @@ class ExcludingPageTest {
 
 		val added = folder.added()
 
-		assertEquals(Excluding(own = mapOf("~/Games" to Excluded.Hidden)), added.kept)
+		assertEquals(
+			Excluding(own = mapOf("~/Games" to Excluded.Hidden).toPersistentMap()),
+			added.kept,
+		)
 		// The field is empty for the next, which is the same kind unless said otherwise.
 		assertEquals(RuleDraft(excluded = Excluded.Hidden), added.adding)
 
@@ -125,20 +136,26 @@ class ExcludingPageTest {
 		val hidden = both.doing("build/", Excluded.Hidden)
 
 		assertEquals(
-			Excluding(own = mapOf("~/Games" to Excluded.Hidden, "build/" to Excluded.Hidden)),
+			Excluding(
+				own =
+					mapOf(
+						"~/Games" to Excluded.Hidden,
+						"build/" to Excluded.Hidden,
+					).toPersistentMap(),
+			),
 			hidden.kept,
 		)
 		assertEquals(
-			Excluding(own = mapOf("build/" to Excluded.Hidden)),
+			Excluding(own = mapOf("build/" to Excluded.Hidden).toPersistentMap()),
 			hidden.removed("~/Games").kept,
 		)
 	}
 
 	@Test
 	fun eachWindowWritesTheRulesOnlyWhereItChangedThem() {
-		val base = Preferences(excluding = Excluding(off = setOf(".git/")))
+		val base = Preferences(excluding = Excluding(off = setOf(".git/").toPersistentSet()))
 		// Changed meanwhile by another window.
-		val now = base.copy(excluding = Excluding(off = setOf(".hg/")))
+		val now = base.copy(excluding = Excluding(off = setOf(".hg/").toPersistentSet()))
 
 		// Not changed here: what is there now is kept.
 		assertEquals(now.excluding, Settings(base).over(now).excluding)
@@ -205,9 +222,9 @@ class ExcludingPageTest {
 			waitForIdle()
 			assertEquals(
 				Excluding(
-					off = setOf(".git/"),
-					changed = mapOf(".hg/" to Excluded.Hidden),
-					own = mapOf("build/" to Excluded.Hidden),
+					off = setOf(".git/").toPersistentSet(),
+					changed = mapOf(".hg/" to Excluded.Hidden).toPersistentMap(),
+					own = mapOf("build/" to Excluded.Hidden).toPersistentMap(),
 				),
 				applied.excluding,
 			)
@@ -231,7 +248,7 @@ class ExcludingPageTest {
 					excluding =
 						Excluding(
 							own =
-								mapOf("~/Games" to Excluded.Hidden),
+								mapOf("~/Games" to Excluded.Hidden).toPersistentMap(),
 						),
 				)
 
@@ -259,7 +276,10 @@ class ExcludingPageTest {
 			waitForIdle()
 			onNodeWithText("Apply").assertIsEnabled().performClick()
 			waitForIdle()
-			assertEquals(Excluding(own = mapOf("~/Games" to Excluded.Ignored)), applied.excluding)
+			assertEquals(
+				Excluding(own = mapOf("~/Games" to Excluded.Ignored).toPersistentMap()),
+				applied.excluding,
+			)
 			assertEquals(Preferences.DEFAULT.launcher, applied.launcher)
 		}
 
@@ -269,8 +289,8 @@ class ExcludingPageTest {
 		val some =
 			ExcludingEdits.of(
 				Excluding(
-					off = setOf(".hg/", ".svn/"),
-					changed = mapOf(".cache/" to Excluded.Hidden),
+					off = setOf(".hg/", ".svn/").toPersistentSet(),
+					changed = mapOf(".cache/" to Excluded.Hidden).toPersistentMap(),
 					own =
 						linkedMapOf(
 							"~/Games" to Excluded.Hidden,
@@ -278,7 +298,7 @@ class ExcludingPageTest {
 							"/mnt/archive/old" to Excluded.Hidden,
 							"ext:{o,obj,pyc} -~/src/" to Excluded.Ignored,
 							"is:dir ^tmp_" to Excluded.Ignored,
-						),
+						).toPersistentMap(),
 				),
 			)
 

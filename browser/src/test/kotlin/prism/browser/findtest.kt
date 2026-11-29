@@ -6,6 +6,9 @@ import java.time.ZoneOffset
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -194,7 +197,11 @@ class FindTest {
 		assertEquals(root.resolve("deep/down"), chosen.folder)
 		assertEquals(listOf("letter.odt"), chosen.chosenRows.map { it.name })
 		assertEquals(
-			listOf(Effect.Finish(Outcome.Chosen(listOf(root.resolve("deep/down/letter.odt"))))),
+			listOf(
+				Effect.Finish(
+					Outcome.Chosen(listOf(root.resolve("deep/down/letter.odt")).toPersistentList()),
+				),
+			),
 			step(chosen, BrowserEvent.Accepted).effects,
 		)
 		// Back is where it was chosen from.
@@ -322,7 +329,11 @@ class FindTest {
 		val plan = shown.rows.list.single()
 
 		assertEquals(
-			listOf(Effect.Finish(Outcome.Chosen(listOf(root.resolve("far/away/plan.txt"))))),
+			listOf(
+				Effect.Finish(
+					Outcome.Chosen(listOf(root.resolve("far/away/plan.txt")).toPersistentList()),
+				),
+			),
 			step(shown, BrowserEvent.Activated(plan.id)).effects,
 		)
 	}
@@ -352,8 +363,13 @@ class FindTest {
 		val lookup = (accepting.effects.single() as Effect.Look).lookup
 
 		assertEquals(
-			listOf(Effect.Finish(Outcome.Chosen(listOf(root.resolve("far/new.txt"))))),
-			step(accepting.state, Answer.Looked(lookup, disk.look(lookup.paths))).effects,
+			listOf(
+				Effect.Finish(Outcome.Chosen(listOf(root.resolve("far/new.txt")).toPersistentList())),
+			),
+			step(
+				accepting.state,
+				Answer.Looked(lookup, disk.look(lookup.paths).toPersistentMap()),
+			).effects,
 		)
 	}
 
@@ -821,9 +837,12 @@ class FindTest {
 		assertEquals(root.resolve("Documents"), revealed.folder)
 		assertEquals(listOf("Notes"), revealed.chosenRows.map { it.name })
 
-		assertEquals(listOf<Effect>(Effect.Open(listOf(path))), effects(file, "Open"))
 		assertEquals(
-			listOf<Effect>(Effect.Ask(Request.OpenWith(listOf(path)))),
+			listOf<Effect>(Effect.Open(listOf(path).toPersistentList())),
+			effects(file, "Open"),
+		)
+		assertEquals(
+			listOf<Effect>(Effect.Ask(Request.OpenWith(listOf(path).toPersistentList()))),
 			effects(file, "Open with…"),
 		)
 		assertEquals(listOf<Effect>(Effect.Copy("$path")), effects(file, "Copy path"))
@@ -838,12 +857,12 @@ class FindTest {
 			effects(folder, "Open terminal here"),
 		)
 		assertEquals(
-			listOf<Effect>(Effect.Ask(Request.Properties(listOf(path)))),
+			listOf<Effect>(Effect.Ask(Request.Properties(listOf(path).toPersistentList()))),
 			effects(file, "Properties"),
 		)
 		// To the trash as the listing's own Delete moves it there, to be undone as that is.
 		assertEquals(
-			listOf<Effect>(Effect.Make(Change.Trash(listOf(path)))),
+			listOf<Effect>(Effect.Make(Change.Trash(listOf(path).toPersistentList()))),
 			effects(file, "Move to trash"),
 		)
 
@@ -1269,7 +1288,12 @@ class FindTest {
 		)
 
 		// What changed in it, asked for and not answered: the folder is shown as it was, and it is said.
-		val touched = step(reading.state, Answer.Touched(root, Touch.Entries(setOf("a.txt"))))
+		val touched =
+			step(
+				reading.state,
+				Answer.Touched(root, Touch.Entries(setOf("a.txt").toPersistentSet())),
+			)
+
 		val asked = touched.effects.filterIsInstance<Effect.ReadEntries>().single()
 		val broke = step(touched.state, Answer.Broke(asked, fault))
 

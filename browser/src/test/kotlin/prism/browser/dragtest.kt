@@ -9,6 +9,7 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,7 +73,7 @@ class DragTest {
 				openedIn(
 					Placed(
 						actions.places.getValue("archive.tar"),
-						mapOf("archive" to root.resolve("code.tar").toString()),
+						mapOf("archive" to root.resolve("code.tar").toString()).toPersistentMap(),
 					),
 					root,
 					sidebar,

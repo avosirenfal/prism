@@ -1,5 +1,6 @@
 package prism.launcher
 
+import kotlinx.collections.immutable.toPersistentList
 import prism.calc.Calculation
 import prism.calc.Completion
 import prism.calc.Outcome
@@ -16,7 +17,10 @@ import prism.calc.Shape
 object CalculatorModule : LauncherModule {
 	override val id: ModuleId = ModuleId("calculator")
 	override val title: String get() = "Calculator"
-	override val reach: Reach = Reach.AlsoBare(listOf(Prefix.Sign("="), Prefix.Word("calc")))
+	override val reach: Reach =
+		Reach.AlsoBare(
+			listOf(Prefix.Sign("="), Prefix.Word("calc")).toPersistentList(),
+		)
 
 	private const val COPY = "Copy"
 
@@ -51,7 +55,7 @@ object CalculatorModule : LauncherModule {
 					text.isNotBlank() &&
 						(calculation.outcome is Outcome.Answer || calculation.completions.isEmpty())
 				},
-			rows = calculation.completions.map { rowOf(it, text) },
+			rows = calculation.completions.map { rowOf(it, text) }.toPersistentList(),
 		)
 	}
 
@@ -61,7 +65,7 @@ object CalculatorModule : LauncherModule {
 				Banner(
 					outcome.shown,
 					outcome.type,
-					outcome.notes,
+					outcome.notes.toPersistentList(),
 					key = BannerKey.Does(COPY, ModuleAct.Copy(outcome.copied)),
 				)
 			is Outcome.Wrong -> Banner(capitalized(outcome.why), tone = Tone.Wrong)

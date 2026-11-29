@@ -3,6 +3,15 @@ package prism.browser
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import prism.preferences.ActionSpec
 import prism.preferences.ActionsFile
 import prism.preferences.AskSpec
@@ -135,7 +144,7 @@ sealed interface Piece {
 /** Text with holes, which fills to one string: a word of a command, a folder to go to, a place's title. */
 @Immutable
 data class Phrase(
-	val pieces: List<Piece>,
+	val pieces: PersistentList<Piece>,
 ) {
 	val holes: List<Hole> get() = pieces.filterIsInstance<Piece.Filled>().map { it.hole }
 
@@ -219,7 +228,7 @@ data class Phrase(
 			if (at < text.length)
 				pieces += Piece.Text(text.substring(at))
 
-			return Reading.Right(Phrase(pieces))
+			return Reading.Right(Phrase(pieces.toPersistentList()))
 		}
 	}
 }
@@ -239,9 +248,9 @@ sealed interface Word {
 /** What a command is filled from: the things it is for, the folder shown, and the values with names. */
 @Immutable
 data class Filling(
-	val things: List<Thing>,
+	val things: PersistentList<Thing>,
 	val folder: Path?,
-	val values: Map<String, String>,
+	val values: PersistentMap<String, String>,
 ) {
 	fun of(each: Each, thing: Thing): String? =
 		when (each) {
@@ -268,7 +277,7 @@ data class Filling(
 /** A command: its words. How many times it is run, and what it needs, are what its placeholders say. */
 @Immutable
 data class Command(
-	val words: List<Word>,
+	val words: PersistentList<Word>,
 ) {
 	private val holes: List<Hole> get() =
 		words.filterIsInstance<Word.One>().flatMap { it.phrase.holes }
@@ -352,7 +361,7 @@ data class Command(
 
 			read.filterIsInstance<Reading.Wrong>().firstOrNull()?.let { return it }
 
-			val command = Command(read.map { (it as Reading.Right).value })
+			val command = Command(read.map { (it as Reading.Right).value }.toPersistentList())
 
 			return when {
 				command.forEach && command.words.any { it is Word.Spread } -> {
@@ -686,7 +695,7 @@ sealed interface Where {
 	/** In [placed], in the folder of it at [within]. */
 	data class Place(
 		val placed: Placed,
-		val within: List<String> = emptyList(),
+		val within: PersistentList<String> = persistentListOf(),
 	) : Where {
 		override val word: String get() = placed.type.id
 
@@ -709,7 +718,7 @@ sealed interface Where {
 	 */
 	data class Text(
 		val search: TextSearch,
-		override val values: Map<String, String> = emptyMap(),
+		override val values: PersistentMap<String, String> = persistentMapOf(),
 	) : Where {
 		override val word: String get() = search.id
 	}
@@ -719,7 +728,7 @@ sealed interface Where {
 @Immutable
 data class Subject(
 	val on: On,
-	val things: List<Thing>,
+	val things: PersistentList<Thing>,
 	val where: Where,
 ) {
 	/** The folder shown, or, where the window is in none, the folder the first thing is in. */
@@ -728,7 +737,7 @@ data class Subject(
 
 	/** What commands are filled from, with [answers] to what was asked. */
 	fun filling(answers: Map<String, String> = emptyMap()): Filling =
-		Filling(things, folder, where.values + answers)
+		Filling(things, folder, (where.values + answers).toPersistentMap())
 }
 
 // ---- an action ---------------------------------------------------------------------------------------------------
@@ -796,7 +805,7 @@ sealed interface Showing {
 	/** The place declared as [place], opened [with] its values. */
 	data class Place(
 		val place: String,
-		val with: Map<String, Phrase>,
+		val with: PersistentMap<String, Phrase>,
 	) : Showing
 }
 
@@ -839,13 +848,13 @@ data class UserAction(
 	override val id: String,
 	override val label: String,
 	override val conditions: Conditions,
-	val questions: List<Question>,
+	val questions: PersistentList<Question>,
 	/** Answers given beforehand: questions an action made [like][ActionSpec.like] another does not ask. */
-	val given: Map<String, Phrase>,
+	val given: PersistentMap<String, Phrase>,
 	val deed: Deed,
 	/** A question to answer yes before it is done. */
 	val confirm: String?,
-	override val submenu: List<String>,
+	override val submenu: PersistentList<String>,
 	/** The chord that does it until the user binds another. */
 	val key: Chord?,
 	/** Whether a double click on what it is offered for does it. */
@@ -938,7 +947,7 @@ data class PlaceType(
 	val id: String,
 	val title: Phrase?,
 	/** The values it is opened with, by name. */
-	val takes: List<String>,
+	val takes: PersistentList<String>,
 	/** Whether an action that shows it opens a window for it, unless the action says where. */
 	val window: Boolean,
 	val list: Command,
@@ -959,10 +968,10 @@ data class PlaceType(
 @Immutable
 data class Placed(
 	val type: PlaceType,
-	val values: Map<String, String>,
+	val values: PersistentMap<String, String>,
 ) {
 	val title: String get() =
-		type.title?.fill(Filling(emptyList(), null, values)) ?: type.id
+		type.title?.fill(Filling(persistentListOf(), null, values)) ?: type.id
 }
 
 /** An action or a place that did not read, and why: said to the user, where the rest are read all the same. */
@@ -980,22 +989,22 @@ data class Broken(
  */
 @Immutable
 data class Actions(
-	val actions: List<UserAction>,
-	val places: Map<String, PlaceType>,
-	val broken: List<Broken>,
+	val actions: PersistentList<UserAction>,
+	val places: PersistentMap<String, PlaceType>,
+	val broken: PersistentList<Broken>,
 	/** The ids of menu entries the user has hidden, prism's own among them. */
-	val hidden: Set<String> = emptySet(),
+	val hidden: PersistentSet<String> = persistentSetOf(),
 	/** The ids of actions and places written rightly that cannot be run here: none of the programs they need is installed. */
-	val unavailable: Set<String> = emptySet(),
+	val unavailable: PersistentSet<String> = persistentSetOf(),
 	/** The text searches, in the order they are written. */
-	val searches: List<TextSearch> = emptyList(),
+	val searches: PersistentList<TextSearch> = persistentListOf(),
 	/** What opens a file at a line: the user's editor. */
 	val editor: Editor = Editor.Application,
 	/**
 	 * The actions the user has turned off: offered nowhere and bound to no key, but still what a place's way out or in
 	 * is, and what another action is like, since those are how something else works and not something offered.
 	 */
-	val off: List<UserAction> = emptyList(),
+	val off: PersistentList<UserAction> = persistentListOf(),
 ) {
 	/**
 	 * The text searches offered for [subject], in the order they are written, those hidden left out: those that look
@@ -1026,7 +1035,7 @@ data class Actions(
 	fun into(placed: Placed): UserAction? = placed.type.into?.let(::get)
 
 	companion object {
-		val NONE = Actions(emptyList(), emptyMap(), emptyList())
+		val NONE = Actions(persistentListOf(), persistentMapOf(), persistentListOf())
 
 		/** What the editor is known by, where it is said not to read. */
 		private const val EDITOR = "editor"
@@ -1191,14 +1200,18 @@ data class Actions(
 				}
 
 			return Actions(
-				all.filter { it.id !in disabled },
-				sound,
-				broken,
-				hidden,
-				unavailable,
-				searchSpecs.keys.filter { it !in disabled }.mapNotNull(searches::get),
+				all.filter { it.id !in disabled }.toPersistentList(),
+				sound.toPersistentMap(),
+				broken.toPersistentList(),
+				hidden.toPersistentSet(),
+				unavailable.toPersistentSet(),
+				searchSpecs.keys
+					.filter { it !in disabled }
+					.mapNotNull(
+						searches::get,
+					).toPersistentList(),
 				editor,
-				all.filter { it.id in disabled },
+				all.filter { it.id in disabled }.toPersistentList(),
 			)
 		}
 
@@ -1298,8 +1311,8 @@ data class Actions(
 
 		/** A way of a text search as it is declared: what it needs, its command, and how it is read, as its words. */
 		private data class DeclaredWay(
-			val programs: List<String>,
-			val run: List<String>,
+			val programs: PersistentList<String>,
+			val run: PersistentList<String>,
 			val read: String?,
 			val nul: Boolean?,
 		)
@@ -1360,7 +1373,9 @@ data class Actions(
 						Reading.Wrong("It has both “run” and “ways”. Use one or the other")
 					run != null ->
 						searchWaysOf(
-							listOf(DeclaredWay(emptyList(), run, spec.read, spec.nul)),
+							listOf(
+								DeclaredWay(persistentListOf(), run.toPersistentList(), spec.read, spec.nul),
+							),
 							asked,
 							installed,
 						)
@@ -1370,7 +1385,7 @@ data class Actions(
 							spec.ways.map {
 								DeclaredWay(
 									it.programs,
-									it.run!!,
+									it.run!!.toPersistentList(),
 									it.read ?: spec.read,
 									it.nul ?: spec.nul,
 								)
@@ -1447,13 +1462,14 @@ data class Actions(
 													id = spec.id,
 													label = spec.label,
 													conditions = conditions,
-													submenu = submenuOf(spec.submenu),
+													submenu = submenuOf(spec.submenu).toPersistentList(),
 													key = key,
 													query = query,
 													options =
-														spec.options.map { (name, option) ->
-															TextOption(name, option.label, option.on, option.off)
-														},
+														spec.options
+															.map { (name, option) ->
+																TextOption(name, option.label, option.on, option.off)
+															}.toPersistentList(),
 													ways = ways,
 													takes = takes,
 													positions = positions,
@@ -1585,11 +1601,11 @@ data class Actions(
 									spec.id,
 									spec.label,
 									conditions,
-									questions,
-									emptyMap(),
+									questions.toPersistentList(),
+									persistentMapOf(),
 									did,
 									spec.how.confirm,
-									submenuOf(spec.submenu),
+									submenuOf(spec.submenu).toPersistentList(),
 									key,
 									spec.default,
 								)
@@ -1658,9 +1674,13 @@ data class Actions(
 						id = spec.id,
 						label = spec.label,
 						conditions = conditions,
-						given = given.mapValues { (_, read) -> (read as Reading.Right).value },
+						given =
+							given
+								.mapValues { (_, read) ->
+									(read as Reading.Right).value
+								}.toPersistentMap(),
 						confirm = spec.how.confirm ?: base.confirm,
-						submenu = submenuOf(spec.submenu),
+						submenu = submenuOf(spec.submenu).toPersistentList(),
 						key = key,
 						default = spec.default,
 					)
@@ -1738,9 +1758,10 @@ data class Actions(
 										Deed.Show(
 											Showing.Place(
 												place.id,
-												with.mapValues { (_, read) ->
-													(read as Reading.Right).value
-												},
+												with
+													.mapValues { (_, read) ->
+														(read as Reading.Right).value
+													}.toPersistentMap(),
 											),
 											window,
 										),

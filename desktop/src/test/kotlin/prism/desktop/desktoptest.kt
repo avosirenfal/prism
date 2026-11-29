@@ -8,6 +8,9 @@ import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -190,8 +193,8 @@ class DesktopTest {
 			Application(
 				"viewer.desktop",
 				"Viewer",
-				emptySet(),
-				listOf("viewer", "%i", "--name=%c", "%F"),
+				persistentSetOf(),
+				listOf("viewer", "%i", "--name=%c", "%F").toPersistentList(),
 				false,
 				"eye",
 			)

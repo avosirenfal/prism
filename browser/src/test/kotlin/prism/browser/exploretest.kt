@@ -7,6 +7,8 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -59,8 +61,8 @@ class ExploreTest {
 				Application(
 					"editor.desktop",
 					"Editor",
-					setOf(MimeType.TEXT),
-					listOf("editor", "%F"),
+					setOf(MimeType.TEXT).toPersistentSet(),
+					listOf("editor", "%F").toPersistentList(),
 					false,
 				)
 
@@ -159,7 +161,10 @@ class ExploreTest {
 		// Accepted as a double click accepts it: opened, the explorer staying where it is.
 		val opening = step(explorer, BrowserEvent.Activated(explorer.id("notes.txt")))
 
-		assertEquals(listOf(Effect.Open(listOf(root.resolve("notes.txt")))), opening.effects)
+		assertEquals(
+			listOf(Effect.Open(listOf(root.resolve("notes.txt")).toPersistentList())),
+			opening.effects,
+		)
 		opening.settled(services())
 		assertEquals(listOf("Editor" to listOf(root.resolve("notes.txt"))), started)
 
@@ -168,7 +173,9 @@ class ExploreTest {
 		val answer = services().answer(unopened.effects.single() as Effect.Asking)
 
 		assertEquals(
-			listOf(Effect.Ask(Request.OpenWith(listOf(root.resolve("data.bin"))))),
+			listOf(
+				Effect.Ask(Request.OpenWith(listOf(root.resolve("data.bin")).toPersistentList())),
+			),
 			step(unopened.state, answer).effects,
 		)
 
@@ -181,7 +188,11 @@ class ExploreTest {
 			)
 
 		assertEquals(
-			listOf(Effect.Open(listOf(root.resolve("data.bin"), root.resolve("notes.txt")))),
+			listOf(
+				Effect.Open(
+					listOf(root.resolve("data.bin"), root.resolve("notes.txt")).toPersistentList(),
+				),
+			),
 			step(both, BrowserEvent.Accepted).effects,
 		)
 		assertEquals(
@@ -201,10 +212,13 @@ class ExploreTest {
 		made("report.txt")
 
 		val copied =
-			after(explorer(), BrowserEvent.CopiedFiles(listOf(explorer().id("report.txt"))))
+			after(
+				explorer(),
+				BrowserEvent.CopiedFiles(listOf(explorer().id("report.txt")).toPersistentList()),
+			)
 
 		assertEquals(
-			FileClip(listOf(root.resolve("report.txt")), cut = false),
+			FileClip(listOf(root.resolve("report.txt")).toPersistentList(), cut = false),
 			clipboard.read(),
 		)
 
@@ -239,9 +253,13 @@ class ExploreTest {
 		made("a/one.txt", "b/two.txt")
 
 		val inA = explorer(root.resolve("a"))
-		val cut = after(inA, BrowserEvent.CutFiles(listOf(inA.id("one.txt"))))
+		val cut =
+			after(inA, BrowserEvent.CutFiles(listOf(inA.id("one.txt")).toPersistentList()))
 
-		assertEquals(FileClip(listOf(root.resolve("a/one.txt")), cut = true), clipboard.read())
+		assertEquals(
+			FileClip(listOf(root.resolve("a/one.txt")).toPersistentList(), cut = true),
+			clipboard.read(),
+		)
 
 		val moved = after(cut, BrowserEvent.Pasted(root.resolve("b")))
 
@@ -261,7 +279,7 @@ class ExploreTest {
 
 		val intoItself =
 			after(
-				after(folder, BrowserEvent.CutFiles(listOf(folder.id("c")))),
+				after(folder, BrowserEvent.CutFiles(listOf(folder.id("c")).toPersistentList())),
 				BrowserEvent.Pasted(root.resolve("c/inner")),
 			)
 
@@ -462,7 +480,7 @@ class ExploreTest {
 				"—",
 				"Properties",
 			),
-			labels(contextMenuOf(explorer, Target.Rows(listOf(file)))),
+			labels(contextMenuOf(explorer, Target.Rows(listOf(file).toPersistentList()))),
 		)
 		assertEquals(
 			listOf(
@@ -483,12 +501,16 @@ class ExploreTest {
 				"—",
 				"Properties",
 			),
-			labels(contextMenuOf(explorer, Target.Rows(listOf(folder)))),
+			labels(contextMenuOf(explorer, Target.Rows(listOf(folder).toPersistentList()))),
 		)
 		assertTrue(
 			"Pin to sidebar" in
 				labels(
-					contextMenuOf(explorer, Target.Rows(listOf(folder)), held = setOf(Held.Shift)),
+					contextMenuOf(
+						explorer,
+						Target.Rows(listOf(folder).toPersistentList()),
+						held = setOf(Held.Shift),
+					),
 				),
 		)
 		assertTrue("New file" in labels(contextMenuOf(explorer, Target.Folder)))
@@ -518,7 +540,9 @@ class ExploreTest {
 		assertTrue(terminalItems(appMenuOf(explorer)).all { it.enabled })
 		assertTrue(terminalItems(appMenuOf(noFolder)).none { it.enabled })
 		assertTrue(
-			terminalItems(contextMenuOf(noFolder, Target.Rows(listOf(folder)))).none {
+			terminalItems(
+				contextMenuOf(noFolder, Target.Rows(listOf(folder).toPersistentList())),
+			).none {
 				it.enabled
 			},
 		)

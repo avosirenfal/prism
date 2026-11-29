@@ -1,5 +1,7 @@
 package prism.preferences
 
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -24,10 +26,19 @@ class MovedTest {
 
 	@Test
 	fun severalMovedGoTogetherInTheirOrder_TheFirstWhereTheyArePut() {
-		assertEquals(listOf("b", "d", "a", "c", "e"), letters.moved(Moved(listOf(1, 3), 0)))
-		assertEquals(listOf("a", "c", "b", "d", "e"), letters.moved(Moved(listOf(1, 3), 2)))
+		assertEquals(
+			listOf("b", "d", "a", "c", "e"),
+			letters.moved(Moved(listOf(1, 3).toPersistentList(), 0)),
+		)
+		assertEquals(
+			listOf("a", "c", "b", "d", "e"),
+			letters.moved(Moved(listOf(1, 3).toPersistentList(), 2)),
+		)
 		// Past the end, they are last.
-		assertEquals(listOf("a", "c", "e", "b", "d"), letters.moved(Moved(listOf(1, 3), 9)))
+		assertEquals(
+			listOf("a", "c", "e", "b", "d"),
+			letters.moved(Moved(listOf(1, 3).toPersistentList(), 9)),
+		)
 	}
 
 	@Test
@@ -48,22 +59,22 @@ class MovedTest {
 		// a and c together, between nothing shown: after b, before y, which is not shown.
 		assertEquals(
 			listOf("x", "b", "a", "c", "y"),
-			all.among(shown, Moved(listOf(0, 2), 1)),
+			all.among(shown, Moved(listOf(0, 2).toPersistentList(), 1)),
 		)
 		// Every one shown moved passes none: nothing changes.
-		assertEquals(all, all.among(shown, Moved(listOf(0, 1, 2), 0)))
+		assertEquals(all, all.among(shown, Moved(listOf(0, 1, 2).toPersistentList(), 0)))
 		// With all of them shown, it is a move as any.
 		assertEquals(
-			letters.moved(Moved(listOf(1, 3), 2)),
-			letters.among(letters, Moved(listOf(1, 3), 2)),
+			letters.moved(Moved(listOf(1, 3).toPersistentList(), 2)),
+			letters.among(letters, Moved(listOf(1, 3).toPersistentList(), 2)),
 		)
 	}
 
 	@Test
 	fun aMoveMovesSomething_EachOnce_InOrder() {
-		assertThrows<IllegalArgumentException> { Moved(emptyList(), 0) }
-		assertThrows<IllegalArgumentException> { Moved(listOf(2, 1), 0) }
-		assertThrows<IllegalArgumentException> { Moved(listOf(1, 1), 0) }
-		assertThrows<IllegalArgumentException> { Moved(listOf(-1), 0) }
+		assertThrows<IllegalArgumentException> { Moved(persistentListOf(), 0) }
+		assertThrows<IllegalArgumentException> { Moved(listOf(2, 1).toPersistentList(), 0) }
+		assertThrows<IllegalArgumentException> { Moved(listOf(1, 1).toPersistentList(), 0) }
+		assertThrows<IllegalArgumentException> { Moved(listOf(-1).toPersistentList(), 0) }
 	}
 }

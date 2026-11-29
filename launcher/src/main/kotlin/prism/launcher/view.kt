@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import kotlin.math.roundToInt
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -359,7 +360,8 @@ fun LauncherPane(
 								?.let(bindings::of)
 								?.firstOrNull()
 								?.let(::capsOf)
-								.orEmpty(),
+								.orEmpty()
+								.toPersistentList(),
 						)
 					},
 					menu.actions.on,

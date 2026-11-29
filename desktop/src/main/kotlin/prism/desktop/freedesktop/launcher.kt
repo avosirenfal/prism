@@ -5,6 +5,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
+import kotlinx.collections.immutable.toPersistentList
 import prism.desktop.Activation
 import prism.desktop.ActivationToken
 import prism.desktop.Application
@@ -93,7 +94,7 @@ class DetachedLauncher(
 	private val terminals = FreedesktopTerminals(xdg, ::find)
 
 	override fun terminals(): TerminalOptions =
-		TerminalOptions(terminals.preferred()?.name, terminals.options())
+		TerminalOptions(terminals.preferred()?.name, terminals.options().toPersistentList())
 
 	override fun terminalCommand(
 		folder: Path,

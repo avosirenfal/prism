@@ -22,6 +22,8 @@ import androidx.compose.ui.test.withKeyDown
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeBytes
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -91,7 +93,7 @@ class MenusPageTest {
 	fun prismsOwnMenusLeaveWhatIsSeldomWantedForWhenShiftIsHeld() {
 		val settings = Settings(Preferences.DEFAULT)
 		val space = menuOf(settings, spaceMenu).shown
-		val shift = Show.With(setOf(Held.Shift))
+		val shift = Show.With(setOf(Held.Shift).toPersistentSet())
 
 		for (id in listOf(
 			"builtin.pin",
@@ -150,8 +152,13 @@ class MenusPageTest {
 		val prisms = menuOf(settings, fileMenu)
 		val compress = "submenu:Compress"
 		val items = entryOf(prisms.shown, compress).within.map { it.id }
+
 		val moved =
-			arranged(settings, fileMenu, movedWithin(prisms, compress, Moved(listOf(1, 2), 0)))
+			arranged(
+				settings,
+				fileMenu,
+				movedWithin(prisms, compress, Moved(listOf(1, 2).toPersistentList(), 0)),
+			)
 
 		assertEquals(
 			listOf(items[1], items[2], items[0]) + items.drop(3),
@@ -181,7 +188,7 @@ class MenusPageTest {
 		// Shown otherwise; a submenu's item moved among its others.
 		assertEquals(
 			mapOf("builtin.cut" to setOf(Change.Shown)),
-			changes(showing(prisms, "builtin.cut", Show.With(setOf(Held.Alt)))),
+			changes(showing(prisms, "builtin.cut", Show.With(setOf(Held.Alt).toPersistentSet()))),
 		)
 		assertEquals(
 			setOf("compress.7z"),
@@ -215,17 +222,27 @@ class MenusPageTest {
 			arranged(
 				settings,
 				fileMenu,
-				showing(ctrl, "builtin.copy-path", Show.With(setOf(Held.Ctrl, Held.Alt))),
+				showing(
+					ctrl,
+					"builtin.copy-path",
+					Show.With(setOf(Held.Ctrl, Held.Alt).toPersistentSet()),
+				),
 			)
 
 		val nested = arranged(settings, fileMenu, showing(menu, "compress.zip", Show.Never))
 
-		assertEquals(Show.With(setOf(Held.Ctrl)), entryOf(ctrl.shown, "builtin.copy-path").show)
 		assertEquals(
-			Show.With(setOf(Held.Alt)),
+			Show.With(setOf(Held.Ctrl).toPersistentSet()),
+			entryOf(ctrl.shown, "builtin.copy-path").show,
+		)
+		assertEquals(
+			Show.With(setOf(Held.Alt).toPersistentSet()),
 			toggled(entryOf(both.shown, "builtin.copy-path").show, Held.Ctrl),
 		)
-		assertEquals(Show.Always, toggled(Show.With(setOf(Held.Alt)), Held.Alt))
+		assertEquals(
+			Show.Always,
+			toggled(Show.With(setOf(Held.Alt).toPersistentSet()), Held.Alt),
+		)
 		// An item of a submenu is kept after it, by its own id.
 		assertEquals(Show.Never, entryOf(nested.shown, "compress.zip").show)
 		assertTrue(
@@ -273,7 +290,11 @@ class MenusPageTest {
 		// A search's results, several chosen, for all files: their actions are all for some, so the lines either side of
 		// them set apart nothing here. One is shown; the other is kept, for when they are. (Search in files is for
 		// every file, and is among them: hidden here, so that they are all for some.)
-		val unsearched = Settings(reader.copy(menu = MenuSpec(hidden = listOf("text.search"))))
+		val unsearched =
+			Settings(
+				reader.copy(menu = MenuSpec(hidden = listOf("text.search").toPersistentList())),
+			)
+
 		val several = menuOf(unsearched, MenuKey.Listing(ListingKind.Results, MenuOf.Several))
 
 		assertFalse(
@@ -617,7 +638,11 @@ class MenusPageTest {
 		for ((name, settings, size) in listOf(
 			Triple(
 				"file",
-				base.copy(menus = withLine, seenFor = epub, holding = setOf(Held.Shift)),
+				base.copy(
+					menus = withLine,
+					seenFor = epub,
+					holding = setOf(Held.Shift).toPersistentSet(),
+				),
 				1100 to 1300,
 			),
 			Triple("space", base.copy(menuing = spaceMenu), 1100 to 1300),

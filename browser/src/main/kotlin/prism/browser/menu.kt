@@ -1,6 +1,8 @@
 package prism.browser
 
 import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 
 /*
  * Menus, as data. What a menu offers is worked out from what it is a menu of by a pure function (menus.kt makes the
@@ -30,7 +32,7 @@ import androidx.compose.runtime.Immutable
 /** A menu of entries, each of which gives an [A] when chosen. */
 @Immutable
 data class Menu<out A>(
-	val entries: List<MenuEntry<A>>,
+	val entries: PersistentList<MenuEntry<A>>,
 ) {
 	/** Whether any item has something before its label, so that every item keeps room for it and the labels line up. */
 	val marked: Boolean get() = entries.any { it is MenuEntry.Item && it.mark != Mark.None }
@@ -199,6 +201,7 @@ class MenuBuilder<A> internal constructor() {
 						kept
 					else
 						kept + entry
-				}.dropLastWhile { it == MenuEntry.Separator },
+				}.dropLastWhile { it == MenuEntry.Separator }
+				.toPersistentList(),
 		)
 }

@@ -2,6 +2,8 @@ package prism.browser
 
 import java.net.URI
 import java.nio.file.Path
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import prism.shared.Published
 import prism.window.ClipOffer
 import prism.window.SystemClipboard
@@ -40,10 +42,12 @@ object SystemFileClipboard : FileClipboard {
 		// files, and one that knows only text (a terminal, an editor) their paths.
 		SystemClipboard.put(
 			ClipOffer(
-				mapOf(
-					URI_LIST to uriList(clip.paths).encodeToByteArray(),
-					GNOME to gnomeText(clip).encodeToByteArray(),
-				) + ClipOffer.text(clip.paths.joinToString("\n")).types,
+				(
+					mapOf(
+						URI_LIST to uriList(clip.paths).encodeToByteArray(),
+						GNOME to gnomeText(clip).encodeToByteArray(),
+					) + ClipOffer.text(clip.paths.joinToString("\n")).types
+				).toPersistentMap(),
 			),
 		)
 	}
@@ -58,7 +62,7 @@ object SystemFileClipboard : FileClipboard {
 					?.decodeToString()
 					?.let(::pathsOfUris)
 					?.takeIf { it.isNotEmpty() }
-					?.let { FileClip(it, cut = false) }
+					?.let { FileClip(it.toPersistentList(), cut = false) }
 			else -> null
 		}
 
@@ -87,7 +91,7 @@ object SystemFileClipboard : FileClipboard {
 		return paths
 			.takeIf {
 				it.isNotEmpty()
-			}?.let { FileClip(it, cut = lines.first() == "cut") }
+			}?.let { FileClip(it.toPersistentList(), cut = lines.first() == "cut") }
 	}
 
 	/** GNOME's form of [clip]. */

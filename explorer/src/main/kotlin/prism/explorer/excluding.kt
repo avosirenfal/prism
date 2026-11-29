@@ -1,6 +1,8 @@
 package prism.explorer
 
 import java.nio.file.Path
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import prism.browser.excludedOf
 import prism.browser.exclusionsOf
 import prism.index.Exclusions
@@ -85,7 +87,10 @@ data class ExcludingEdits(
 	fun added(): ExcludingEdits =
 		if (addable)
 			copy(
-				kept = kept.copy(own = kept.own + (adding.text.trim() to adding.excluded)),
+				kept =
+					kept.copy(
+						own = (kept.own + (adding.text.trim() to adding.excluded)).toPersistentMap(),
+					),
 				adding = RuleDraft(excluded = adding.excluded),
 			)
 		else
@@ -97,7 +102,7 @@ data class ExcludingEdits(
 			kept =
 				kept.copy(
 					own =
-						kept.own - written,
+						(kept.own - written).toPersistentMap(),
 				),
 		)
 
@@ -107,10 +112,12 @@ data class ExcludingEdits(
 			kept =
 				kept.copy(
 					off =
-						if (on)
-							kept.off - written
-						else
-							kept.off + written,
+						(
+							if (on)
+								kept.off - written
+							else
+								kept.off + written
+						).toPersistentSet(),
 				),
 		)
 
@@ -121,16 +128,17 @@ data class ExcludingEdits(
 				if (written in kept.own)
 					kept.copy(
 						own =
-							kept.own.mapValues { (rule, was) ->
-								if (rule ==
-									written
-								) excluded else was
-							},
+							kept.own
+								.mapValues { (rule, was) ->
+									if (rule ==
+										written
+									) excluded else was
+								}.toPersistentMap(),
 					)
 				else if (excluded == DEFAULT)
-					kept.copy(changed = kept.changed - written)
+					kept.copy(changed = (kept.changed - written).toPersistentMap())
 				else
-					kept.copy(changed = kept.changed + (written to excluded)),
+					kept.copy(changed = (kept.changed + (written to excluded)).toPersistentMap()),
 		)
 
 	/** These, with every one of prism's own as it comes: on, and not indexed. The user's own are as they were. */

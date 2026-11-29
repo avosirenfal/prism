@@ -17,6 +17,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +43,10 @@ import prism.preferences.LauncherPreferences
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class DmenuTest {
 	private val sizes =
-		Dmenu(Dmenu.linesOf("25%\n50%\n75%\n100%\n"), placeholder = "Window size...")
+		Dmenu(
+			Dmenu.linesOf("25%\n50%\n75%\n100%\n").toPersistentList(),
+			placeholder = "Window size...",
+		)
 
 	private fun DmenuState.after(vararg events: DmenuEvent) =
 		events.fold(DmenuStep(this)) { at, event -> step(at.state, event) }
@@ -56,7 +61,12 @@ class DmenuTest {
 
 	/** What fits [query] among [state]'s lines, as a session would find it. */
 	private fun matched(state: DmenuState, query: String) =
-		DmenuEvent.Matched(query, runBlocking { matching(state.asked.lines, query) })
+		DmenuEvent.Matched(
+			query,
+			runBlocking {
+				matching(state.asked.lines, query)
+			}.toPersistentList(),
+		)
 
 	@Test
 	fun theLinesAreThoseWithAnythingOnThemInOrderEachWhereItIsAmongThem() {
@@ -148,7 +158,10 @@ class DmenuTest {
 		)
 
 		// Every word typed is somewhere in the line.
-		val fruit = opened(Dmenu(Dmenu.linesOf("red apple\ngreen apple\nred pear"))).state
+		val fruit =
+			opened(
+				Dmenu(Dmenu.linesOf("red apple\ngreen apple\nred pear").toPersistentList()),
+			).state
 
 		assertEquals(
 			listOf("red apple"),
@@ -182,7 +195,7 @@ class DmenuTest {
 		assertEquals(DmenuAnswer.Typed("60%"), answerOf(typed.state.after(DmenuEvent.Entered)))
 
 		// Given no lines at all, it is a question, and what is typed its answer; with nothing typed, there is none.
-		val asked = opened(Dmenu(emptyList(), placeholder = "Name")).state
+		val asked = opened(Dmenu(persistentListOf(), placeholder = "Name")).state
 
 		assertNull(answerOf(asked.after(DmenuEvent.Entered)))
 
@@ -237,7 +250,16 @@ class DmenuTest {
 		val scope = CoroutineScope(Dispatchers.Default)
 
 		try {
-			val many = Dmenu(Dmenu.linesOf((1..100_000).joinToString("\n") { "line number $it" }))
+			val many =
+				Dmenu(
+					Dmenu
+						.linesOf(
+							(1..100_000).joinToString("\n") {
+								"line number $it"
+							},
+						).toPersistentList(),
+				)
+
 			val session = DmenuSession(many, scope)
 
 			session.send(DmenuEvent.Typed("99999"))
@@ -360,7 +382,7 @@ class DmenuTest {
 		val titled =
 			opened(
 				Dmenu(
-					Dmenu.linesOf("Lock\nLog out\nSuspend\nRestart\nShut down"),
+					Dmenu.linesOf("Lock\nLog out\nSuspend\nRestart\nShut down").toPersistentList(),
 					placeholder = "Power…",
 					section = "Session ({count})",
 					title = "Power menu",
@@ -368,7 +390,7 @@ class DmenuTest {
 			).state
 
 		val secret =
-			opened(Dmenu(emptyList(), placeholder = "Passphrase", redacted = true))
+			opened(Dmenu(persistentListOf(), placeholder = "Passphrase", redacted = true))
 				.state
 				.after(DmenuEvent.Typed("hunter2"))
 				.state

@@ -11,6 +11,8 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeBytes
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -56,7 +58,7 @@ class SystemPageTest {
 							Bus.Nvme,
 							link = "/dev/disk/by-id/nvme-Samsung_SSD_980_PRO_1TB_S5GXNF0R123456",
 						),
-					),
+					).toPersistentList(),
 					listOf(
 						Part.Volume(
 							"fedora",
@@ -66,25 +68,26 @@ class SystemPageTest {
 							listOf(
 								Reached.Mounted("@", Path("/"), null),
 								Reached.Mounted("@home", Path("/home"), null),
-							),
+							).toPersistentList(),
 						),
 						Part.Volume(
 							null,
 							"vfat",
 							"/dev/nvme0n1p1",
 							Space(gib / 2, gib / 8, gib * 3 / 8),
-							listOf(Reached.Mounted("/boot/efi", Path("/boot/efi"), null)),
+							listOf(Reached.Mounted("/boot/efi", Path("/boot/efi"), null)).toPersistentList(),
 						),
 						Part.Swap("nvme0n1p3", 16 * gib, gib),
 						Part.Unallocated("nvme0n1", 183 * gib),
-					),
+					).toPersistentList(),
 					Boot.Firmware,
 				),
 				Store(
 					StoreKind.Internal,
-					listOf("sda", "sdb").map {
-						drive(it, "WDC WD40EFRX-68N", 4000 * gib, Bus.Sata, spins = true)
-					},
+					listOf("sda", "sdb")
+						.map {
+							drive(it, "WDC WD40EFRX-68N", 4000 * gib, Bus.Sata, spins = true)
+						}.toPersistentList(),
 					listOf(
 						Part.Volume(
 							"tank",
@@ -96,31 +99,31 @@ class SystemPageTest {
 									"tank/media",
 									Path("/tank/media"),
 									1540 * gib,
-									listOf(Path("/srv/share/media")),
+									listOf(Path("/srv/share/media")).toPersistentList(),
 								),
 								Reached.Unmounted("tank/backups", 650 * gib),
 								Reached.Mounted("tank", Path("/tank"), 10 * gib),
-							),
+							).toPersistentList(),
 						),
-					),
+					).toPersistentList(),
 				),
 				Store(
 					StoreKind.Internal,
-					listOf(drive("sdd", "CT1000MX500SSD1", 1000 * gib, Bus.Sata)),
+					listOf(drive("sdd", "CT1000MX500SSD1", 1000 * gib, Bus.Sata)).toPersistentList(),
 					listOf(
 						Part.Volume(
 							null,
 							"ext4",
 							"/dev/sdd2",
 							Space(98 * gib, 93 * gib, 3 * gib),
-							listOf(Reached.Mounted("/data", Path("/data"), null)),
+							listOf(Reached.Mounted("/data", Path("/data"), null)).toPersistentList(),
 						),
 						Part.Unmounted("sdd1", 900 * gib, "ntfs", "Windows"),
-					),
+					).toPersistentList(),
 				),
 				Store(
 					StoreKind.Removable,
-					listOf(drive("sdc", "SanDisk Ultra", 64 * gib, Bus.Usb)),
+					listOf(drive("sdc", "SanDisk Ultra", 64 * gib, Bus.Usb)).toPersistentList(),
 					listOf(
 						Part.Volume(
 							"STICK",
@@ -129,39 +132,41 @@ class SystemPageTest {
 							Space(64 * gib, 10 * gib, 54 * gib),
 							listOf(
 								Reached.Mounted("/run/media/avery/STICK", Path("/run/media/avery/STICK"), null),
-							),
+							).toPersistentList(),
 						),
-					),
+					).toPersistentList(),
 				),
 				Store(
 					StoreKind.Network,
-					emptyList(),
+					persistentListOf(),
 					listOf(
 						Part.Volume(
 							null,
 							"nfs4",
 							"nas:/export/media",
 							Space(8000 * gib, 5000 * gib, 3000 * gib),
-							listOf(Reached.Mounted("/mnt/nas", Path("/mnt/nas"), null)),
+							listOf(Reached.Mounted("/mnt/nas", Path("/mnt/nas"), null)).toPersistentList(),
 						),
 						Part.Volume(
 							null,
 							"nfs4",
 							"old:/gone",
 							null,
-							listOf(Reached.Mounted("/mnt/old", Path("/mnt/old"), null)),
+							listOf(Reached.Mounted("/mnt/old", Path("/mnt/old"), null)).toPersistentList(),
 						),
 						Part.Volume(
 							null,
 							"nfs4",
 							"nas:/export/archive",
 							Space(2000 * gib, 2000 * gib, 0),
-							listOf(Reached.Mounted("/mnt/archive", Path("/mnt/archive"), null)),
+							listOf(
+								Reached.Mounted("/mnt/archive", Path("/mnt/archive"), null),
+							).toPersistentList(),
 							readOnly = true,
 						),
-					),
+					).toPersistentList(),
 				),
-			),
+			).toPersistentList(),
 		)
 
 	private fun explorer(): BrowserState =
@@ -391,7 +396,9 @@ class SystemPageTest {
 			onNodeWithText("Copy device path").performClick()
 			assertEquals(
 				BrowserEvent.CopiedPaths(
-					listOf(Path("/dev/disk/by-id/nvme-Samsung_SSD_980_PRO_1TB_S5GXNF0R123456")),
+					listOf(
+						Path("/dev/disk/by-id/nvme-Samsung_SSD_980_PRO_1TB_S5GXNF0R123456"),
+					).toPersistentList(),
 				),
 				events.last(),
 			)

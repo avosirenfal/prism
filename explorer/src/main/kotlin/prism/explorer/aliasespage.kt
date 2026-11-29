@@ -27,6 +27,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.toPersistentList
 import prism.browser.Card
 import prism.browser.Changer
 import prism.browser.Emphasis
@@ -282,7 +283,7 @@ private fun NoAliases(onAdd: (AliasDraft) -> Unit) {
 					verticalAlignment = Alignment.CenterVertically,
 					horizontalArrangement = Arrangement.spacedBy(Space.s),
 				) {
-					val aliases = remember { AliasEdits(AliasEdits.EXAMPLES).aliases }
+					val aliases = remember { AliasEdits(AliasEdits.EXAMPLES.toPersistentList()).aliases }
 
 					Text(
 						remember(palette) { colouredQuery("${example.name}@", aliases, palette) },

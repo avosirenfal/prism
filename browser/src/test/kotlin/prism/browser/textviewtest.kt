@@ -25,6 +25,7 @@ import androidx.compose.ui.test.withKeyDown
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -500,7 +501,7 @@ class TextViewTest {
 					"run": ["sh", "-c", "cat > /dev/null; echo readme.md:1:first; echo ${'$'}${'$'} > pid; sleep 600"]}""",
 			)
 
-		exploring(Preferences(textSearches = listOf(slow))) { session ->
+		exploring(Preferences(textSearches = listOf(slow).toPersistentList())) { session ->
 			onNode(isFocused()).performKeyInput {
 				withKeyDown(Key.CtrlLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.Y) } }
 			}

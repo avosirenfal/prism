@@ -31,6 +31,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeBytes
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -106,7 +108,10 @@ class ActionsPageTest {
 					{"id": "mine.wrong", "label": "Broken", "run": ["echo", "{nothing}"]}
 				]}""",
 			).let {
-				Preferences(actions = it.actions, disabled = setOf("git.changes", "decompress.Z"))
+				Preferences(
+					actions = it.actions,
+					disabled = setOf("git.changes", "decompress.Z").toPersistentSet(),
+				)
 			}
 
 	/** Someone with a great many actions of their own: five hundred, over many extensions, windows and submenus. */
@@ -260,7 +265,7 @@ class ActionsPageTest {
 
 			// None of which is anything to apply but the switch.
 			assertEquals(
-				Preferences(disabled = setOf("containing-folder")),
+				Preferences(disabled = setOf("containing-folder").toPersistentSet()),
 				edited.settings.written,
 			)
 		}
@@ -556,7 +561,7 @@ class ActionsPageTest {
 				type("editor", "zed {path}:{line}")
 				click("editor-terminal")
 				assertEquals(
-					OpenSpec(listOf("zed", "{path}:{line}"), terminal = true),
+					OpenSpec(listOf("zed", "{path}:{line}").toPersistentList(), terminal = true),
 					edited.settings.written.editor,
 				)
 				// One that names no file is said to be wrong.
@@ -648,12 +653,16 @@ class ActionsPageTest {
 											Tried.Ran(
 												listOf(
 													RanOnce(
-														listOf("magick", "/home/someone/Pictures/holiday.jpg", "holiday.png"),
+														listOf(
+															"magick",
+															"/home/someone/Pictures/holiday.jpg",
+															"holiday.png",
+														).toPersistentList(),
 														1,
 														"",
 														"magick: no decode delegate for this image format `JPG' @ error/constitute.c\n",
 													),
-												),
+												).toPersistentList(),
 											),
 									),
 							),
@@ -664,14 +673,19 @@ class ActionsPageTest {
 							ActingModal.Moving(
 								ScriptKind.Action,
 								"mine.png",
-								Retarget(listOf("results", "folder"), "jpg, jpeg, webp, avif"),
+								Retarget(listOf("results", "folder").toPersistentList(), "jpg, jpeg, webp, avif"),
 							),
 					),
 				"actions-many" to Settings(many, page = Page.Actions),
 				"actions-many-narrowed" to
 					Settings(many, page = Page.Actions).copy(
 						actionsShown =
-							Narrowing("lint", Scene.In("results"), "kt", folded = setOf(Scene.Anywhere)),
+							Narrowing(
+								"lint",
+								Scene.In("results"),
+								"kt",
+								folded = setOf(Scene.Anywhere).toPersistentSet(),
+							),
 					),
 				"searches" to searches,
 				"searches-edit" to
@@ -694,7 +708,16 @@ class ActionsPageTest {
 										query = "answer",
 										result =
 											Tried.Found(
-												listOf("xargs", "-0", "-r", "rg", "--json", "-e", "answer", "--"),
+												listOf(
+													"xargs",
+													"-0",
+													"-r",
+													"rg",
+													"--json",
+													"-e",
+													"answer",
+													"--",
+												).toPersistentList(),
 												prism.browser.TextEnding.Done(),
 												2,
 												1,
@@ -707,8 +730,8 @@ class ActionsPageTest {
 														Path.of("main.kt"),
 														prism.browser.Hit(40, "println(answer)"),
 													),
-												),
-												listOf("rg: warning: main.kt is not valid UTF-8"),
+												).toPersistentList(),
+												listOf("rg: warning: main.kt is not valid UTF-8").toPersistentList(),
 												"ripgrep JSON",
 											),
 									),

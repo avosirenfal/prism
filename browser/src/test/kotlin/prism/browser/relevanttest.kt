@@ -27,6 +27,10 @@ import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -168,7 +172,7 @@ class RelevantTest {
 				for ((path, choosing, by) in picks)
 					store.picked(listOf(at(path)), choosing, by.first, by.second)
 			}.read()
-			.let { it.copy(accesses = Uses(it.accesses.uses + also)) }
+			.let { it.copy(accesses = Uses((it.accesses.uses + also).toPersistentMap())) }
 
 	private fun saved(path: String, app: AppKey, at: Instant) =
 		Triple(path, Choosing.SaveAs(path.substringAfterLast('/')) as Choosing, app to at)
@@ -381,10 +385,11 @@ class RelevantTest {
 			Recents(
 				accesses =
 					Uses(
-						(1..14).associate { day ->
-							at("folder-$day") to
-								Used(day.toDouble(), ago(days = (day % 5).toLong(), minutes = day.toLong()))
-						},
+						(1..14)
+							.associate { day ->
+								at("folder-$day") to
+									Used(day.toDouble(), ago(days = (day % 5).toLong(), minutes = day.toLong()))
+							}.toPersistentMap(),
 					),
 			)
 
@@ -440,7 +445,7 @@ class RelevantTest {
 					recent =
 						tabbed.copy(
 							tab = RecentSection.ApplicationFiles,
-							folded = RecentSection.entries.toSet(),
+							folded = RecentSection.entries.toPersistentSet(),
 						),
 				),
 			)
@@ -467,7 +472,7 @@ class RelevantTest {
 			(folders.grouping as RecentPage.Grouping.Tabs).chosen,
 		)
 
-		val pdfs = TypeFilter("PDF", listOf("*.pdf"))
+		val pdfs = TypeFilter("PDF", listOf("*.pdf").toPersistentList())
 
 		val filtered =
 			saving.shown(
@@ -484,8 +489,8 @@ class RelevantTest {
 
 		// A page of nothing has no tabs, and nothing to choose among them.
 		assertEquals(
-			RecentPage.Grouping.Groups(emptyList()),
-			RecentPage(emptyList(), now).shown(Arrangement(recent = tabbed)).grouping,
+			RecentPage.Grouping.Groups(persistentListOf()),
+			RecentPage(persistentListOf(), now).shown(Arrangement(recent = tabbed)).grouping,
 		)
 	}
 
@@ -799,7 +804,7 @@ class RelevantTest {
 							at("Projects/prism") to Used(14.0, ago(days = 1)),
 							at("Downloads") to Used(9.0, ago(minutes = 9)),
 							at("Music") to Used(2.0, ago(days = 5)),
-						),
+						).toPersistentMap(),
 					),
 			)
 

@@ -3,6 +3,15 @@ package prism.browser
 import androidx.compose.runtime.Immutable
 import java.nio.file.Path
 import java.time.Instant
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import prism.desktop.Place
 import prism.desktop.Storage
 import prism.desktop.StoreKind
@@ -179,7 +188,7 @@ data class Row(
 data class TypeFilter(
 	val label: String,
 	/** Name patterns (`*.png`, `report-??.txt`), matched without case; none for every file. */
-	val patterns: List<String>,
+	val patterns: PersistentList<String>,
 ) {
 	private val compiled: List<Regex> by lazy { patterns.map(::globOf) }
 
@@ -187,7 +196,7 @@ data class TypeFilter(
 		patterns.isEmpty() || compiled.any { it.matches(name) }
 
 	companion object {
-		val ALL_FILES = TypeFilter("All files", emptyList())
+		val ALL_FILES = TypeFilter("All files", persistentListOf())
 	}
 }
 
@@ -284,18 +293,19 @@ data class Arrangement(
 @Immutable
 data class Looks(
 	val defaults: Listings = Listings(),
-	val own: Map<ListingKind, Look> = emptyMap(),
-	val ownFilters: Map<Pair<ListingKind, Layout>, Filters> = emptyMap(),
+	val own: PersistentMap<ListingKind, Look> = persistentMapOf(),
+	val ownFilters: PersistentMap<Pair<ListingKind, Layout>, Filters> = persistentMapOf(),
 ) {
 	fun look(role: Role, kind: ListingKind): Look = own[kind] ?: defaults.look(role, kind)
 
 	fun filters(role: Role, kind: ListingKind, layout: Layout): Filters =
 		ownFilters[kind to layout] ?: defaults.filters(role, kind, layout)
 
-	fun looking(kind: ListingKind, look: Look): Looks = copy(own = own + (kind to look))
+	fun looking(kind: ListingKind, look: Look): Looks =
+		copy(own = (own + (kind to look)).toPersistentMap())
 
 	fun filtering(kind: ListingKind, layout: Layout, filters: Filters): Looks =
-		copy(ownFilters = ownFilters + ((kind to layout) to filters))
+		copy(ownFilters = (ownFilters + ((kind to layout) to filters)).toPersistentMap())
 
 	/**
 	 * These, the preferences now saying [listings] for a window of [role]: each kind whose look they changed looks as
@@ -305,10 +315,14 @@ data class Looks(
 	fun relisted(role: Role, listings: Listings): Looks =
 		Looks(
 			listings,
-			own.filterKeys { kind -> defaults.look(role, kind) == listings.look(role, kind) },
-			ownFilters.filterKeys { (kind, layout) ->
-				defaults.filters(role, kind, layout) == listings.filters(role, kind, layout)
-			},
+			own
+				.filterKeys { kind ->
+					defaults.look(role, kind) == listings.look(role, kind)
+				}.toPersistentMap(),
+			ownFilters
+				.filterKeys { (kind, layout) ->
+					defaults.filters(role, kind, layout) == listings.filters(role, kind, layout)
+				}.toPersistentMap(),
 		)
 }
 
@@ -370,8 +384,8 @@ data class Zooms(
 /** The picker's own changes to the disk that can be taken back, the latest last, and those taken back, to make again. */
 @Immutable
 data class Changes(
-	val undo: List<Undoable> = emptyList(),
-	val redo: List<Undoable> = emptyList(),
+	val undo: PersistentList<Undoable> = persistentListOf(),
+	val redo: PersistentList<Undoable> = persistentListOf(),
 )
 
 /**
@@ -480,7 +494,7 @@ sealed class Rows {
 
 	/** A folder's rows, as a list. */
 	class Of(
-		private val rows: List<Row>,
+		private val rows: PersistentList<Row>,
 	) : Rows() {
 		private val positions: Map<RowId, Int> by lazy {
 			rows.indices.associateBy { rows[it].id }
@@ -560,9 +574,9 @@ sealed class Rows {
 	}
 
 	companion object {
-		val NONE: Rows = Of(emptyList())
+		val NONE: Rows = Of(persistentListOf())
 
-		operator fun invoke(rows: List<Row>): Rows = Of(rows)
+		operator fun invoke(rows: List<Row>): Rows = Of(rows.toPersistentList())
 	}
 }
 
@@ -638,13 +652,13 @@ sealed interface Listing {
 	 * not seen (a hidden file written to, while hidden files are not shown) changes nothing that is drawn.
 	 */
 	class Shown private constructor(
-		val entries: List<Row>,
+		val entries: PersistentList<Row>,
 		/** These in the order a listing they came of was last in: its own, with what changed put in place ([with]). */
 		sortedBefore: Pair<Order, List<Row>>?,
 		/** The rows a listing these came of last showed, where these show the same ([with]). */
 		arrangedBefore: Pair<Arrangement, Rows>?,
 	) : Read {
-		constructor(entries: List<Row>) : this(entries, null, null)
+		constructor(entries: List<Row>) : this(entries.toPersistentList(), null, null)
 
 		private val sortedBy = Memo(sortedBefore) { sorted(entries, it) }
 		private val arranged =
@@ -679,7 +693,7 @@ sealed interface Listing {
 			val come = differing.values.filterNotNull()
 
 			return Shown(
-				entries.filterNot { it.id in differing } + come,
+				(entries.filterNot { it.id in differing } + come).toPersistentList(),
 				sortedBy.kept?.let { (order, sorted) ->
 					order to merged(sorted, differing.keys, come, order)
 				},
@@ -710,7 +724,7 @@ sealed interface Listing {
 	class Found private constructor(
 		val finding: Finding.Matched,
 		val stats: Stats,
-		val orders: Map<ColumnId, Permutation>,
+		val orders: PersistentMap<ColumnId, Permutation>,
 		/** The rows as a listing these came of last arranged them, where they are these rows still ([knowing]). */
 		arrangedBefore: Pair<Arrangement, Rows.Found>?,
 	) : Listing {
@@ -726,7 +740,7 @@ sealed interface Listing {
 			finding: Finding.Matched,
 			stats: Stats,
 			orders: Map<ColumnId, Permutation> = emptyMap(),
-		) : this(finding, stats, orders, null)
+		) : this(finding, stats, orders.toPersistentMap(), null)
 
 		fun rows(arrangement: Arrangement): Rows = arranged(arrangement)
 
@@ -921,7 +935,7 @@ sealed interface Location {
 	 */
 	data class Place(
 		val placed: Placed,
-		val within: List<String> = emptyList(),
+		val within: PersistentList<String> = persistentListOf(),
 		val tree: PlaceTree? = null,
 	) : Location
 
@@ -937,11 +951,11 @@ sealed interface Location {
 	 */
 	data class Text(
 		val scope: TextScope,
-		val stages: List<Stage>,
+		val stages: PersistentList<Stage>,
 		val at: Int = stages.size - 1,
 		val under: Under? = null,
 		val shown: TextFlow = TextFlow.NONE,
-		val folded: Set<Path> = emptySet(),
+		val folded: PersistentSet<Path> = persistentSetOf(),
 		val cursor: TextRowId? = null,
 		val previewed: Previewed? = null,
 		val asked: PreviewAsk? = null,
@@ -951,7 +965,7 @@ sealed interface Location {
 	) : Location {
 		constructor(search: TextSearch, scope: TextScope) : this(
 			scope,
-			listOf(Stage(TextStep.Search(search))),
+			persistentListOf(Stage(TextStep.Search(search))),
 		)
 
 		init {
@@ -1039,7 +1053,7 @@ sealed interface Location {
 	data class System(
 		val storage: Storage? = null,
 		val shows: StoreKind = StoreKind.Internal,
-		val folded: Set<String> = emptySet(),
+		val folded: PersistentSet<String> = persistentSetOf(),
 	) : Location
 }
 
@@ -1091,7 +1105,7 @@ sealed interface Choosing {
 
 	/** Files to open, as many as are chosen; folders among them are left out of what is opened. */
 	data class Files(
-		val chosen: Set<RowId> = emptySet(),
+		val chosen: PersistentSet<RowId> = persistentSetOf(),
 		val typed: String? = null,
 	) : Choosing
 
@@ -1116,7 +1130,7 @@ sealed interface Choosing {
 	 * and a file accepted is opened with its application rather than handed to one.
 	 */
 	data class Exploring(
-		val chosen: Set<RowId> = emptySet(),
+		val chosen: PersistentSet<RowId> = persistentSetOf(),
 	) : Choosing
 
 	/** The rows this has chosen. */
@@ -1158,8 +1172,8 @@ data class Cursor(
 /** The places behind and ahead of the one shown: [back]'s last is the one Back goes to, [forward]'s first Forward's. */
 @Immutable
 data class History(
-	val back: List<Location> = emptyList(),
-	val forward: List<Location> = emptyList(),
+	val back: PersistentList<Location> = persistentListOf(),
+	val forward: PersistentList<Location> = persistentListOf(),
 )
 
 /** The path across the top: shown as steps to click, or being typed into. */
@@ -1364,15 +1378,15 @@ sealed interface SidebarItem {
 @Immutable
 data class Sidebar(
 	val quick: QuickAccess,
-	val known: Map<Builtin, Place>,
-	val drives: List<Place>,
+	val known: PersistentMap<Builtin, Place>,
+	val drives: PersistentList<Place>,
 	/** Which windows have their sidebar open: the explorer's, the pickers'. A window with it closed shows none. */
 	val open: ShownIn = ShownIn.EVERYWHERE,
 ) {
 	@Immutable
 	data class Group(
 		val heading: String,
-		val items: List<SidebarItem>,
+		val items: PersistentList<SidebarItem>,
 		/** Whether the user arranges what it shows, in a window of its own. */
 		val arranged: Boolean,
 	)
@@ -1406,10 +1420,10 @@ data class Sidebar(
 		listOfNotNull(
 			Group(
 				"Quick access",
-				shown(role).filter { trash || it != SidebarItem.Trash },
+				shown(role).filter { trash || it != SidebarItem.Trash }.toPersistentList(),
 				arranged = true,
 			),
-			Group(FILESYSTEMS, drives.map(SidebarItem::Drive), arranged = false)
+			Group(FILESYSTEMS, drives.map(SidebarItem::Drive).toPersistentList(), arranged = false)
 				.takeIf { quick.filesystems[role] },
 		)
 
@@ -1519,12 +1533,12 @@ internal fun Choosing.within(rows: Rows): Choosing {
 		is Choosing.OneFile -> takeIf { one(chosen) } ?: copy(chosen = null)
 		is Choosing.Files ->
 			takeIf { all(chosen) }
-				?: copy(chosen = chosen.filterTo(LinkedHashSet()) { it in rows })
+				?: copy(chosen = chosen.filterTo(LinkedHashSet()) { it in rows }.toPersistentSet())
 		is Choosing.SaveAs -> takeIf { one(chosen) } ?: copy(chosen = null)
 		is Choosing.Folder -> takeIf { one(chosen) } ?: copy(chosen = null)
 		is Choosing.Exploring ->
 			takeIf { all(chosen) }
-				?: copy(chosen = chosen.filterTo(LinkedHashSet()) { it in rows })
+				?: copy(chosen = chosen.filterTo(LinkedHashSet()) { it in rows }.toPersistentSet())
 	}
 }
 
@@ -1545,7 +1559,7 @@ internal fun Cursor?.within(rows: Rows): Cursor? =
 @Immutable
 @ConsistentCopyVisibility
 data class Offered private constructor(
-	val filters: List<TypeFilter>,
+	val filters: PersistentList<TypeFilter>,
 	val using: TypeFilter,
 ) {
 	/** These, with [filter] in use, where it is one of them; as they are, where it is not. */
@@ -1557,11 +1571,17 @@ data class Offered private constructor(
 
 	companion object {
 		/** Every file, which is what is offered where nothing is. */
-		val ALL = Offered(listOf(TypeFilter.ALL_FILES), TypeFilter.ALL_FILES)
+		val ALL = Offered(listOf(TypeFilter.ALL_FILES).toPersistentList(), TypeFilter.ALL_FILES)
 
 		/** [filters] offered, the first in use, or [using] where it is one of them; [ALL], where none is offered. */
 		fun of(filters: List<TypeFilter>, using: TypeFilter? = null): Offered =
-			filters.firstOrNull()?.let { Offered(filters, it).using(using ?: it) } ?: ALL
+			filters.firstOrNull()?.let {
+				Offered(
+					filters.toPersistentList(),
+					it,
+				).using(using ?: it)
+			}
+				?: ALL
 	}
 }
 
@@ -1622,7 +1642,7 @@ data class BrowserState(
 	/** An action begun and waiting for an answer (a folder being chosen in another window, a line being typed). */
 	val pending: Pending? = null,
 	/** What is under way and waited on (an action's commands, a place being listed): shown, and to be stopped. */
-	val running: List<Work> = emptyList(),
+	val running: PersistentList<Work> = persistentListOf(),
 	/** What the asking application calls the button that accepts ("Upload", "Attach"); its own words where null. */
 	val acceptLabel: String? = null,
 	/** Whether the window that arranges quick access is open over the browser. */
@@ -1630,11 +1650,11 @@ data class BrowserState(
 	/** The application the picker is for, where the desktop could tell which: whose recent folders are its own. */
 	val asker: AppKey? = null,
 	/** The sections of the Recents page shown as their headings alone: the user's, every window's. */
-	val recentsCollapsed: Set<RecentSection> = emptySet(),
+	val recentsCollapsed: PersistentSet<RecentSection> = persistentSetOf(),
 	/** Whether files are shown by small pictures of themselves: the user's choice, every window's. */
 	val thumbnails: Boolean = true,
 	/** What the user has hidden from the Recents page: theirs, every window's. */
-	val recentsHidden: Set<Path> = emptySet(),
+	val recentsHidden: PersistentSet<Path> = persistentSetOf(),
 	/** Whether this window's Recents page shows what is hidden from it all the same: an explorer's alone, asked to. */
 	val recentsShowHidden: Boolean = false,
 	/** How the Recents page is shown, as tabs or as groups, and how its most relevant are found: the user's, every window's. */
@@ -1933,8 +1953,8 @@ internal fun recentAt(
 ): RecentArranged =
 	if (at == Location.Recents)
 		RecentArranged(
-			collapsed,
-			hidden,
+			collapsed.toPersistentSet(),
+			hidden.toPersistentSet(),
 			showsHidden && hidden.isNotEmpty(),
 			view.tabbed,
 			tab,

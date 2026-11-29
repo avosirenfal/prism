@@ -38,6 +38,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import prism.browser.Act
 import prism.browser.ButtonRow
 import prism.browser.Card
@@ -234,10 +236,14 @@ internal fun <S : Declared> ScriptsPage(
 					open(
 						when (kind) {
 							ScriptKind.Action ->
-								ActingModal.EditingAction(ActionForm(conditions = WhenForm(within = within)))
+								ActingModal.EditingAction(
+									ActionForm(conditions = WhenForm(within = within.toPersistentList())),
+								)
 							ScriptKind.Search ->
 								ActingModal.EditingSearch(
-									SearchForm(conditions = WhenForm(target = null, within = within)),
+									SearchForm(
+										conditions = WhenForm(target = null, within = within.toPersistentList()),
+									),
 								)
 						},
 					)
@@ -256,10 +262,12 @@ internal fun <S : Declared> ScriptsPage(
 						narrow(
 							narrowing.copy(
 								marks =
-									if (mark in narrowing.marks)
-										narrowing.marks - mark
-									else
-										narrowing.marks + mark,
+									(
+										if (mark in narrowing.marks)
+											narrowing.marks - mark
+										else
+											narrowing.marks + mark
+									).toPersistentSet(),
 							),
 						)
 					}
@@ -332,10 +340,12 @@ internal fun <S : Declared> ScriptsPage(
 								narrow(
 									narrowing.copy(
 										folded =
-											if (folded)
-												narrowing.folded - group.scene
-											else
-												narrowing.folded + group.scene,
+											(
+												if (folded)
+													narrowing.folded - group.scene
+												else
+													narrowing.folded + group.scene
+											).toPersistentSet(),
 									),
 								)
 							}
@@ -704,7 +714,7 @@ internal fun MoveModal(
 			ScenesPicker(
 				modal.to.within,
 				catalog.scenes,
-			) { typed(modal.to.copy(within = it)) }
+			) { typed(modal.to.copy(within = it.toPersistentList())) }
 		}
 		Labelled(
 			"Extensions",

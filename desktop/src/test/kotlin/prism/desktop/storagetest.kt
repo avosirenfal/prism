@@ -4,6 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -396,7 +397,7 @@ class StorageTest {
 					"tank/media",
 					Path.of("/tank/media"),
 					1540 * gib,
-					listOf(Path.of("/srv/share/media")),
+					listOf(Path.of("/srv/share/media")).toPersistentList(),
 				),
 				Reached.Unmounted("tank/backups", 650 * gib),
 				Reached.Mounted("tank", Path.of("/tank"), 10 * gib),
@@ -432,7 +433,7 @@ class StorageTest {
 					"tank/media",
 					Path.of("/tank/media"),
 					1540 * gib,
-					listOf(Path.of("/srv/share/media")),
+					listOf(Path.of("/srv/share/media")).toPersistentList(),
 				),
 				Reached.Mounted("tank", Path.of("/tank"), 9 * gib),
 			),

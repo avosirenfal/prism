@@ -7,6 +7,8 @@ import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 
 /*
  * Where a text search meets the machine (docs/text.md): its command run, given the files to look in and read as it
@@ -80,9 +82,9 @@ fun found(
 	val ran =
 		commands.stream(
 			Invocation(
-				words,
+				words.toPersistentList(),
 				folder,
-				mapOf(TextSearch.QUERY to run.query, "folder" to folder.toString()),
+				mapOf(TextSearch.QUERY to run.query, "folder" to folder.toString()).toPersistentMap(),
 			),
 			{ input ->
 				val written = input.buffered()
@@ -239,7 +241,7 @@ fun previewOf(ask: PreviewAsk, commands: Commands): Preview =
 
 					Preview.Shown(
 						1,
-						inkedLines(lines).take(Preview.LINES).toList(),
+						inkedLines(lines).take(Preview.LINES).toPersistentList(),
 						whole = lines.drop(Preview.LINES).none(),
 					)
 				} else {
@@ -275,7 +277,7 @@ private fun fileRead(path: Path, around: Long?): Preview =
 						val head = lines.asSequence().take(Preview.LINES).toList()
 
 						if (!lines.hasNext()) {
-							Preview.Shown(1, head.map(::InkedLine), whole = true)
+							Preview.Shown(1, head.map(::InkedLine).toPersistentList(), whole = true)
 						} else {
 							// Too long to read whole: read on to where the line wanted is in sight, keeping no more than is shown.
 							val first = ((around ?: 1L) - Preview.BEFORE).coerceAtLeast(1L)
@@ -287,7 +289,11 @@ private fun fileRead(path: Path, around: Long?): Preview =
 									.drop(skipped.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
 									.take(Preview.LINES - kept.size)
 
-							Preview.Shown(first, (kept + rest).map(::InkedLine), whole = false)
+							Preview.Shown(
+								first,
+								(kept + rest).map(::InkedLine).toPersistentList(),
+								whole = false,
+							)
 						}
 					}
 			}

@@ -1,5 +1,11 @@
 package prism.explorer
 
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -79,7 +85,7 @@ sealed interface Slot {
 /** That [chord] was given to one action, and taken from [from], which had it. */
 data class Took(
 	val chord: Chord,
-	val from: List<Bindable>,
+	val from: PersistentList<Bindable>,
 )
 
 /**
@@ -240,7 +246,7 @@ data class Rebinding(
 
 		return bound(
 			bindings.bound(slot.action, index, chord),
-			Took(chord, from).takeIf { from.isNotEmpty() },
+			Took(chord, from.toPersistentList()).takeIf { from.isNotEmpty() },
 		)
 	}
 
@@ -310,12 +316,12 @@ data class Settings(
 	/** The file it shows that menu for: any, where null. */
 	val seenFor: Sample? = null,
 	/** The keys it shows that menu with, as held as it opens. */
-	val holding: Set<Held> = emptySet(),
+	val holding: PersistentSet<Held> = persistentSetOf(),
 	/**
 	 * The entries dragged on the Context menus page, by id: of two that changed places, the one dragged is the one said
 	 * to have moved.
 	 */
-	val dragged: Set<String> = emptySet(),
+	val dragged: PersistentSet<String> = persistentSetOf(),
 	/** The search aliases, as the Aliases page has them typed. */
 	val aliasing: AliasEdits = AliasEdits.of(base.aliases),
 	/** What the index leaves out, as the Indexing page has it. */
@@ -458,7 +464,12 @@ data class Settings(
 				),
 			bindings = bindings ?: current.bindings,
 			// Never written with anything wrong in them: what is typed stays on the page until it is right.
-			aliases = aliasing.written?.let { kept(Preferences::aliases, it) } ?: current.aliases,
+			aliases =
+				(
+					aliasing.written?.let {
+						kept(Preferences::aliases, it)
+					} ?: current.aliases
+				).toPersistentMap(),
 			excluding = kept(Preferences::excluding, excluding.kept),
 			thumbnailing = kept(Preferences::thumbnailing, thumbnailing.kept),
 			actions = kept(Preferences::actions, acting.actions),
@@ -575,7 +586,7 @@ data class TerminalForm(
  */
 fun wordsOf(text: String): List<String> {
 	data class Splitting(
-		val words: List<String> = emptyList(),
+		val words: PersistentList<String> = persistentListOf(),
 		val word: String? = null,
 		val quote: Char? = null,
 		val escaped: Boolean = false,
@@ -591,7 +602,7 @@ fun wordsOf(text: String): List<String> {
 				at.quote != null && char == at.quote -> at.copy(quote = null)
 				at.quote != null -> at.copy(word = at.word.orEmpty() + char)
 				char == '"' || char == '\'' -> at.copy(word = at.word.orEmpty(), quote = char)
-				char.isWhitespace() -> Splitting(at.ended())
+				char.isWhitespace() -> Splitting(at.ended().toPersistentList())
 				else -> at.copy(word = at.word.orEmpty() + char)
 			}
 		}.ended()

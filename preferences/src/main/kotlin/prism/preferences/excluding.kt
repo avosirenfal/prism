@@ -1,7 +1,16 @@
+@file:UseSerializers(PersistentMapSerializer::class, PersistentSetSerializer::class)
+
 package prism.preferences
 
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
+import prism.shared.PersistentMapSerializer
+import prism.shared.PersistentSetSerializer
 
 /** What a rule does with what it names: as the index's `Exclusion` is, kept here by its name. */
 @Serializable
@@ -23,9 +32,9 @@ enum class Excluded {
 @Serializable
 data class Excluding(
 	/** Prism's own rules that are switched off. */
-	val off: Set<String> = emptySet(),
+	val off: PersistentSet<String> = persistentSetOf(),
 	/** Prism's own rules that do something other than not index what they name. */
-	val changed: Map<String, Excluded> = emptyMap(),
+	val changed: PersistentMap<String, Excluded> = persistentMapOf(),
 	/** The user's own rules, in the order they were added, and what each does. */
-	val own: Map<String, Excluded> = emptyMap(),
+	val own: PersistentMap<String, Excluded> = persistentMapOf(),
 )

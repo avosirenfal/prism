@@ -9,6 +9,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeBytes
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -241,7 +242,7 @@ class RendererTest {
 				Drawn.ByOpenGl
 			else
 				Drawn.OnCpu,
-			GraphicsDevices { DevicesFound.Found(listOf(NVIDIA)) },
+			GraphicsDevices { DevicesFound.Found(listOf(NVIDIA).toPersistentList()) },
 			{ name -> loads[name] ?: Loading.Loads(Path.of("/usr/lib/libEGL.so.1.1.0")) },
 			LinuxLibraries,
 			SearchPath("LD_LIBRARY_PATH", null),
@@ -268,7 +269,7 @@ class RendererTest {
 					"/dev/nvidia0",
 				).map {
 					DeviceNode(Path.of(it), Access.Open)
-				},
+				}.toPersistentList(),
 			)
 	}
 }

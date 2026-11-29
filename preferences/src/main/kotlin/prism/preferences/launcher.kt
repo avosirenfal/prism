@@ -1,13 +1,23 @@
+@file:UseSerializers(PersistentMapSerializer::class, PersistentSetSerializer::class)
+
 package prism.preferences
 
 import kotlin.math.roundToInt
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import prism.shared.PersistentMapSerializer
+import prism.shared.PersistentSetSerializer
 
 /**
  * A whole number of one kind, kept within its kind's bounds: there is none outside them, whatever it was made from (a
@@ -158,7 +168,7 @@ data class LauncherPreferences(
 	 */
 	val overlay: Boolean = true,
 	/** The applications left out of it, by the desktop's names for them. */
-	val hidden: Set<String> = emptySet(),
+	val hidden: PersistentSet<String> = persistentSetOf(),
 	/**
 	 * On a Mac, the key that shows it from anywhere and puts it away, written as a chord is shown (`Cmd+Space`,
 	 * `Option+Space`); none for [DEFAULT_HOT_KEY]. Elsewhere the launcher's key is
@@ -169,5 +179,5 @@ data class LauncherPreferences(
 	 * Its keys that differ from the defaults: each action's name, and the chords that do it, written as they are
 	 * shown (`Ctrl+Enter`). An action not named here has its default chords; one named with none has none.
 	 */
-	val bindings: Map<String, List<String>> = emptyMap(),
+	val bindings: PersistentMap<String, PersistentList<String>> = persistentMapOf(),
 )

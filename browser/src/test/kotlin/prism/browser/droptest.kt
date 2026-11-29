@@ -8,6 +8,7 @@ import kotlin.io.path.exists
 import kotlin.io.path.isSymbolicLink
 import kotlin.io.path.readSymbolicLink
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -128,7 +129,11 @@ class DropTest {
 		val copied =
 			after(
 				explorer,
-				BrowserEvent.Dropped(listOf(a), DropSpot.Into(documents), Transfer.Copy),
+				BrowserEvent.Dropped(
+					listOf(a).toPersistentList(),
+					DropSpot.Into(documents),
+					Transfer.Copy,
+				),
 			)
 
 		assertTrue(documents.resolve("a (copy).txt").exists())
@@ -137,7 +142,11 @@ class DropTest {
 		// A link, under the name, or "Link to" it where the name is taken.
 		after(
 			copied,
-			BrowserEvent.Dropped(listOf(a, b), DropSpot.Into(documents), Transfer.Link),
+			BrowserEvent.Dropped(
+				listOf(a, b).toPersistentList(),
+				DropSpot.Into(documents),
+				Transfer.Link,
+			),
 		)
 
 		assertTrue(documents.resolve("Link to a.txt").isSymbolicLink())
@@ -148,7 +157,11 @@ class DropTest {
 		val moved =
 			after(
 				browsing(),
-				BrowserEvent.Dropped(listOf(b), DropSpot.Into(documents), Transfer.Move),
+				BrowserEvent.Dropped(
+					listOf(b).toPersistentList(),
+					DropSpot.Into(documents),
+					Transfer.Move,
+				),
 			)
 
 		assertFalse(b.exists())
@@ -170,22 +183,36 @@ class DropTest {
 			emptyList<Effect>(),
 			step(
 				explorer,
-				BrowserEvent.Dropped(listOf(root.resolve("a.txt")), DropSpot.Here, Transfer.Move),
+				BrowserEvent.Dropped(
+					listOf(root.resolve("a.txt")).toPersistentList(),
+					DropSpot.Here,
+					Transfer.Move,
+				),
 			).effects,
 		)
 		assertEquals(
 			emptyList<Effect>(),
 			step(
 				explorer,
-				BrowserEvent.Dropped(listOf(documents), DropSpot.Into(documents), Transfer.Move),
+				BrowserEvent.Dropped(
+					listOf(documents).toPersistentList(),
+					DropSpot.Into(documents),
+					Transfer.Move,
+				),
 			).effects,
 		)
 		// Copied to the folder it is in, though, it is a copy beside it, as a paste is.
 		assertEquals(
-			listOf(Effect.Make(Change.Copy(listOf(root.resolve("a.txt")), root))),
+			listOf(
+				Effect.Make(Change.Copy(listOf(root.resolve("a.txt")).toPersistentList(), root)),
+			),
 			step(
 				explorer,
-				BrowserEvent.Dropped(listOf(root.resolve("a.txt")), DropSpot.Here, Transfer.Copy),
+				BrowserEvent.Dropped(
+					listOf(root.resolve("a.txt")).toPersistentList(),
+					DropSpot.Here,
+					Transfer.Copy,
+				),
 			).effects,
 		)
 	}
@@ -196,8 +223,12 @@ class DropTest {
 
 		val picker = browsing(Choosing.OneFile(), root.resolve("Music"))
 		val report = root.resolve("Documents/report.pdf")
+
 		val gone =
-			after(picker, BrowserEvent.Dropped(listOf(report), DropSpot.Here, Transfer.Move))
+			after(
+				picker,
+				BrowserEvent.Dropped(listOf(report).toPersistentList(), DropSpot.Here, Transfer.Move),
+			)
 
 		assertEquals(root.resolve("Documents"), gone.folder)
 		assertEquals(listOf("report.pdf"), gone.chosenRows.map { it.name })
@@ -205,11 +236,13 @@ class DropTest {
 
 		// On a folder, a picker moves files as an explorer does.
 		assertEquals(
-			listOf(Effect.Make(Change.Move(listOf(report), root.resolve("Music")))),
+			listOf(
+				Effect.Make(Change.Move(listOf(report).toPersistentList(), root.resolve("Music"))),
+			),
 			step(
 				picker,
 				BrowserEvent.Dropped(
-					listOf(report),
+					listOf(report).toPersistentList(),
 					DropSpot.Into(root.resolve("Music")),
 					Transfer.Move,
 				),

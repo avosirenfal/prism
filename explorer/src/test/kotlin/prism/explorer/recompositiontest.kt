@@ -18,6 +18,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import java.nio.file.Path
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -106,10 +109,11 @@ class RecompositionTest {
 				text,
 				Preferences.DEFAULT.copy(
 					aliases =
-						(0 until 10).associate {
-							"name$it" to
-								"~/folder$it/"
-						},
+						(0 until 10)
+							.associate {
+								"name$it" to
+									"~/folder$it/"
+							}.toPersistentMap(),
 				),
 			)
 
@@ -167,8 +171,8 @@ class RecompositionTest {
 					Application(
 						"app$it.desktop",
 						"Application %02d".format(it),
-						setOf(MimeType.TEXT),
-						listOf("app$it"),
+						setOf(MimeType.TEXT).toPersistentSet(),
+						listOf("app$it").toPersistentList(),
 						false,
 					)
 				}
@@ -207,7 +211,11 @@ class RecompositionTest {
 			try {
 				setContent {
 					BrowserTheme {
-						OpenWithView(Choice.Open(listOf(root.resolve("a.txt")), MimeType.TEXT), explorer) {}
+						OpenWithView(
+							Choice.Open(listOf(root.resolve("a.txt")).toPersistentList(), MimeType.TEXT),
+							explorer,
+						) {
+						}
 					}
 				}
 				waitUntil(timeoutMillis = 5_000) {

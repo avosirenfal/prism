@@ -2,6 +2,9 @@ package prism.index
 
 import java.nio.file.Path
 import java.util.WeakHashMap
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import prism.index.query.Anchors
 import prism.index.query.Case
 import prism.index.query.DirTarget
@@ -74,7 +77,11 @@ sealed interface Naming {
 							Test.InPath(
 								PathPattern(
 									PathBase.Root,
-									names.dropLast(1).map { Segment.Named(TextPattern.Literal(it)) },
+									names
+										.dropLast(
+											1,
+										).map { Segment.Named(TextPattern.Literal(it)) }
+										.toPersistentList(),
 									PathPattern.Last.Entry(
 										NameMatch(
 											TextPattern.Literal(names.last()),
@@ -85,7 +92,7 @@ sealed interface Naming {
 								),
 							),
 						),
-					),
+					).toPersistentList(),
 				)
 			}
 	}
@@ -195,7 +202,7 @@ sealed interface Naming {
  * read, or as a search is about to walk it. Case is told apart, and `~` is [home].
  */
 data class Seeking(
-	val queries: List<Query>,
+	val queries: PersistentList<Query>,
 	val home: Path,
 ) {
 	private val context: SearchContext get() =
@@ -236,18 +243,19 @@ data class Seeking(
 
 		return copy(
 			queries =
-				queries.filterNot { query ->
-					val one = Seeking(listOf(query), home)
+				queries
+					.filterNot { query ->
+						val one = Seeking(listOf(query).toPersistentList(), home)
 
-					places.any(one::finds)
-				},
+						places.any(one::finds)
+					}.toPersistentList(),
 		)
 	}
 
 	companion object {
 		private val NOTHING = IntArray(0)
 
-		fun none(home: Path = Path.of("/")): Seeking = Seeking(emptyList(), home)
+		fun none(home: Path = Path.of("/")): Seeking = Seeking(persistentListOf(), home)
 
 		/** A block of one entry: a folder at [where], on no device anyone knows. */
 		private fun folderAt(where: Where): Block =
@@ -275,7 +283,7 @@ class Hiding(
 	/** What is hidden of one block: its entries the rules name, in order, and the folders above its root they name. */
 	private class Of(
 		val entries: IntArray,
-		val above: List<Where>,
+		val above: PersistentList<Where>,
 	)
 
 	private val known = Guarded(WeakHashMap<Block, Of>())
@@ -288,7 +296,8 @@ class Hiding(
 				seeking.found(block),
 				block.root.parent
 					?.let(seeking::above)
-					.orEmpty(),
+					.orEmpty()
+					.toPersistentList(),
 			).also { known.guarded { put(block, it) } }
 
 	/**
@@ -345,10 +354,10 @@ class Hiding(
  * so a rule is in it once, is of one kind, and reads as a rule.
  */
 class Exclusions private constructor(
-	val rules: List<Rule>,
+	val rules: PersistentList<Rule>,
 	val home: Path,
 	/** The places held though a folder above them is left out ([Included]): hidden, as a hidden rule's are. */
-	val included: List<Included>,
+	val included: PersistentList<Included>,
 ) {
 	/** One rule: as it is [written], what it [names], what is done ([exclusion]), whether it is one of prism's own, and whether it is [on]. */
 	data class Rule(
@@ -378,7 +387,7 @@ class Exclusions private constructor(
 		IgnoreRules(
 			plain.values.toSet(),
 			IgnoreRules.fileSystemsOn(Os.current),
-			Seeking(ignored.filterNot { it in plain }.map { it.itself }, home),
+			Seeking(ignored.filterNot { it in plain }.map { it.itself }.toPersistentList(), home),
 		)
 	}
 
@@ -391,7 +400,7 @@ class Exclusions private constructor(
 						included.map {
 							it.hidden
 						}
-				).map { it.itself },
+				).map { it.itself }.toPersistentList(),
 				home,
 			),
 		)
@@ -644,7 +653,7 @@ class Exclusions private constructor(
 
 		/** No rule at all. */
 		fun none(home: Path = Path.of("/")): Exclusions =
-			Exclusions(emptyList(), home, emptyList())
+			Exclusions(persistentListOf(), home, persistentListOf())
 
 		/**
 		 * The rules as the preferences keep them: the defaults but for those switched [off] and those [changed] to
@@ -683,7 +692,11 @@ class Exclusions private constructor(
 						rules + Rule(written.trim(), naming, exclusion, builtIn = false, on = true)
 				}
 
-			return Exclusions(builtIn + user, home, included)
+			return Exclusions(
+				(builtIn + user).toPersistentList(),
+				home,
+				included.toPersistentList(),
+			)
 		}
 
 		/**

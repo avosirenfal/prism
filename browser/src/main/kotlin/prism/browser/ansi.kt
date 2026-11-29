@@ -1,6 +1,9 @@
 package prism.browser
 
 import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 
 /*
  * Text as a terminal would colour it, read into text and how each part of it is drawn. Programs that colour what
@@ -62,7 +65,7 @@ data class Inked(
 @Immutable
 data class InkedLine(
 	val text: String,
-	val runs: List<Inked> = emptyList(),
+	val runs: PersistentList<Inked> = persistentListOf(),
 )
 
 private const val ESCAPE = '\u001B'
@@ -79,7 +82,7 @@ private val OTHER_SEQUENCE =
  */
 fun inked(line: String, ink: Ink = Ink.PLAIN): Pair<InkedLine, Ink> {
 	if (ESCAPE !in line)
-		return InkedLine(line, runOf(0, line.length, ink)) to ink
+		return InkedLine(line, runOf(0, line.length, ink).toPersistentList()) to ink
 
 	val cleaned = OTHER_SEQUENCE.replace(line, "")
 	val text = StringBuilder(cleaned.length)
@@ -108,7 +111,11 @@ fun inked(line: String, ink: Ink = Ink.PLAIN): Pair<InkedLine, Ink> {
 		}
 	}
 
-	return InkedLine(text.toString(), runs + runOf(since, text.length, current)) to current
+	return InkedLine(
+		text.toString(),
+		(runs + runOf(since, text.length, current)).toPersistentList(),
+	) to
+		current
 }
 
 /** Every line of [text] read, each starting in the ink the one before left. */
@@ -132,7 +139,7 @@ private fun runOf(from: Int, to: Int, ink: Ink): List<Inked> =
 
 /** A sequence that colours, read: its numbers, and where what follows it starts. */
 private class Colouring(
-	val codes: List<Int>,
+	val codes: PersistentList<Int>,
 	val end: Int,
 )
 
@@ -149,7 +156,12 @@ private fun sequenceAt(text: String, at: Int): Colouring? {
 
 	// No number at all is a zero, which puts everything back.
 	return Colouring(
-		text.substring(at + 2, end).split(';', ':').map { it.toIntOrNull() ?: 0 },
+		text
+			.substring(at + 2, end)
+			.split(';', ':')
+			.map {
+				it.toIntOrNull() ?: 0
+			}.toPersistentList(),
 		end + 1,
 	)
 }

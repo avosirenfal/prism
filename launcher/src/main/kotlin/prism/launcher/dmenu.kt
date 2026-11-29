@@ -1,6 +1,9 @@
 package prism.launcher
 
 import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +35,7 @@ import prism.shared.Guarded
 /** Lines to choose one of, and how they are shown: what `prism dmenu` asks for. */
 @Immutable
 data class Dmenu(
-	val lines: List<Line>,
+	val lines: PersistentList<Line>,
 	/** What the field says while nothing is typed. */
 	val placeholder: String = PLACEHOLDER,
 	/** What is typed as it opens. */
@@ -101,7 +104,7 @@ sealed interface DmenuAnswer {
 @Immutable
 data class DmenuFound(
 	val query: String,
-	val lines: List<Dmenu.Line>,
+	val lines: PersistentList<Dmenu.Line>,
 )
 
 /** A dmenu open. */
@@ -178,7 +181,7 @@ sealed interface DmenuEvent {
 	/** What fits [query] found. */
 	data class Matched(
 		val query: String,
-		val lines: List<Dmenu.Line>,
+		val lines: PersistentList<Dmenu.Line>,
 	) : DmenuEvent
 
 	/** The user's settings changed. */
@@ -203,7 +206,7 @@ sealed interface DmenuEffect {
 /** A state, and what is to be done on the way to it. */
 data class DmenuStep(
 	val state: DmenuState,
-	val effects: List<DmenuEffect> = emptyList(),
+	val effects: PersistentList<DmenuEffect> = persistentListOf(),
 )
 
 /** [asked] as it opens: every line shown, or, where it opens with something typed, what fits that looked for. */
@@ -239,14 +242,18 @@ fun step(state: DmenuState, event: DmenuEvent): DmenuStep =
 					state.lines.getOrNull(event.at)?.let {
 						DmenuEffect.Answer(DmenuAnswer.Chose(it))
 					},
-				),
+				).toPersistentList(),
 			)
 		DmenuEvent.Dismissed ->
 			if (state.query.isEmpty())
-				DmenuStep(state, listOf(DmenuEffect.Answer(DmenuAnswer.Dismissed)))
+				DmenuStep(state, listOf(DmenuEffect.Answer(DmenuAnswer.Dismissed)).toPersistentList())
 			else
 				state.typed("")
-		DmenuEvent.Closed -> DmenuStep(state, listOf(DmenuEffect.Answer(DmenuAnswer.Dismissed)))
+		DmenuEvent.Closed ->
+			DmenuStep(
+				state,
+				listOf(DmenuEffect.Answer(DmenuAnswer.Dismissed)).toPersistentList(),
+			)
 		is DmenuEvent.Matched ->
 			// What fitted something typed before is dropped: what fits what is typed now is on its way.
 			if (event.query != state.query)
@@ -277,7 +284,7 @@ private fun DmenuState.typed(query: String): DmenuStep =
 		else if (query == found.query)
 			DmenuStep(it)
 		else
-			DmenuStep(it, listOf(DmenuEffect.Match(query)))
+			DmenuStep(it, listOf(DmenuEffect.Match(query)).toPersistentList())
 	}
 
 /**
@@ -289,7 +296,10 @@ private fun DmenuState.entered(): DmenuStep {
 		current?.let(DmenuAnswer::Chose)
 			?: query.takeIf { it.isNotEmpty() }?.let(DmenuAnswer::Typed)
 
-	return DmenuStep(copy(entering = false), listOfNotNull(answer?.let(DmenuEffect::Answer)))
+	return DmenuStep(
+		copy(entering = false),
+		listOfNotNull(answer?.let(DmenuEffect::Answer)).toPersistentList(),
+	)
 }
 
 /** How many lines are looked through between one look at whether the looking is still wanted and the next. */
@@ -367,7 +377,7 @@ class DmenuSession(
 							send(
 								DmenuEvent.Matched(
 									effect.query,
-									matching(held.value.asked.lines, effect.query),
+									matching(held.value.asked.lines, effect.query).toPersistentList(),
 								),
 							)
 						}

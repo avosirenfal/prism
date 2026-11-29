@@ -2,6 +2,8 @@ package prism.browser
 
 import androidx.compose.runtime.Immutable
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentSetOf
 
 /*
  * A text search as steps, one after another (docs/text.md): each is given what the one before it gave, and what the
@@ -46,7 +48,7 @@ sealed interface TextStep {
 	data class Search(
 		val search: TextSearch,
 		val query: String = "",
-		val on: Set<String> = emptySet(),
+		val on: PersistentSet<String> = persistentSetOf(),
 		val without: Boolean = false,
 	) : TextStep {
 		override val typed: String get() = query

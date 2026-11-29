@@ -126,6 +126,11 @@ import java.nio.file.Path
 import java.time.Instant
 import kotlin.io.path.name
 import kotlin.math.roundToInt
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -928,7 +933,7 @@ private fun PlaceBar(
 		Steps(steps.size) { index, last ->
 			// The steps are only names here: the path each stands for is the place's own, and not one on disk.
 			CrumbStep(Crumb(steps[index], Path.of("/")), last, Modifier) {
-				onEvent(BrowserEvent.WentWithin(place.within.take(index)))
+				onEvent(BrowserEvent.WentWithin(place.within.take(index).toPersistentList()))
 			}
 		}
 	}
@@ -1291,7 +1296,7 @@ private fun ListingPane(
 			if (rows.isEmpty())
 				Target.Folder
 			else
-				Target.Rows(rows),
+				Target.Rows(rows.toPersistentList()),
 		)
 
 	/** [row] opened by a double click: by the user's action for that, where one is offered for it; or as ever. */
@@ -1397,10 +1402,12 @@ private fun ListingPane(
 		contextMenuOf(
 			state,
 			Target.Rows(
-				if (row.id in chosen)
-					state.chosenRows
-				else
-					listOf(row),
+				(
+					if (row.id in chosen)
+						state.chosenRows
+					else
+						listOf(row)
+				).toPersistentList(),
 			),
 			bindings,
 			world,
@@ -1450,7 +1457,7 @@ private fun ListingPane(
 					if (shown.isEmpty())
 						Target.Folder
 					else
-						Target.Rows(shown),
+						Target.Rows(shown.toPersistentList()),
 					bindings,
 					world,
 				)
@@ -1481,37 +1488,38 @@ private fun ListingPane(
 						ids.takeIf {
 							it.isNotEmpty()
 						} ?: trashed.takeIf { it.isNotEmpty() }
-					)?.let { BrowserEvent.Trashed(it) }
+					)?.let { BrowserEvent.Trashed(it.toPersistentList()) }
 				Action.Erase ->
 					(
 						ids.takeIf {
 							it.isNotEmpty()
 						} ?: trashed.takeIf { it.isNotEmpty() }
-					)?.let { BrowserEvent.AskedToErase(it) }
+					)?.let { BrowserEvent.AskedToErase(it.toPersistentList()) }
 				Action.CopyPaths ->
 					BrowserEvent.CopiedPaths(
 						targets()
 							.mapNotNull {
 								it.path
-							}.ifEmpty { listOfNotNull(state.folder) },
+							}.ifEmpty { listOfNotNull(state.folder) }
+							.toPersistentList(),
 					)
 				Action.CopyFiles ->
 					copied
 						.takeIf {
 							it.isNotEmpty() && exploring && (real || state.carrying(targets()) != null)
-						}?.let { BrowserEvent.CopiedFiles(it) }
+						}?.let { BrowserEvent.CopiedFiles(it.toPersistentList()) }
 				Action.CutFiles ->
 					ids
 						.takeIf {
 							it.isNotEmpty() && exploring
-						}?.let { BrowserEvent.CutFiles(it) }
+						}?.let { BrowserEvent.CutFiles(it.toPersistentList()) }
 				Action.Paste -> BrowserEvent.Pasted().takeIf { exploring }
 				Action.Properties ->
 					targets()
 						.mapNotNull { it.path }
 						.ifEmpty { listOfNotNull(state.folder) }
 						.takeIf { it.isNotEmpty() && exploring }
-						?.let { BrowserEvent.Requested(Request.Properties(it)) }
+						?.let { BrowserEvent.Requested(Request.Properties(it.toPersistentList())) }
 				Action.ContextMenu -> {
 					openMenuByKey()
 
@@ -1755,7 +1763,7 @@ private fun ListingPane(
 	val bandedNowhere by rememberUpdatedState { rect: Rect? ->
 		band = rect
 		if (rect != null && state.choosing.many)
-			onEvent(BrowserEvent.Banded(banded + within(rect)))
+			onEvent(BrowserEvent.Banded((banded + within(rect)).toPersistentSet()))
 	}
 
 	val nowhere =
@@ -1829,7 +1837,7 @@ private fun ListingPane(
 					0.dp
 		val sideways = wide > maxWidth
 		// How every row is drawn, the same for each: one value, equal to the last while what it says is the same.
-		val look = RowLook(columns, state.home, layout, dates, zoom)
+		val look = RowLook(columns.toPersistentList(), state.home, layout, dates, zoom)
 
 		Column(Modifier.fillMaxSize()) {
 			// The Recents page's rows are in its own order, under its own headings or tabs: there is none to choose.
@@ -1864,7 +1872,7 @@ private fun ListingPane(
 							paths,
 							transfer,
 							->
-							onEvent(BrowserEvent.Dropped(paths, DropSpot.Here, transfer))
+							onEvent(BrowserEvent.Dropped(paths.toPersistentList(), DropSpot.Here, transfer))
 						},
 					),
 			) {
@@ -2646,14 +2654,14 @@ private fun SortHeadings(
  */
 @Immutable
 private data class ColumnLayout(
-	private val widths: Map<ColumnId, Dp>,
+	private val widths: PersistentMap<ColumnId, Dp>,
 	val row: Dp,
 ) {
 	fun of(column: ColumnId): Dp = widths.getValue(column)
 
 	/** These, with [column] and the rows narrower [by] so much: room given up to what is drawn beside the rows. */
 	fun narrowed(column: ColumnId, by: Dp): ColumnLayout =
-		ColumnLayout(widths + (column to of(column) - by), row - by)
+		ColumnLayout((widths + (column to of(column) - by)).toPersistentMap(), row - by)
 }
 
 /**
@@ -2692,10 +2700,12 @@ private fun layoutOf(
 		shared.sumOf { (_, width) -> width.of.toDouble() }.toFloat().takeIf { it > 0f } ?: 1f
 
 	return ColumnLayout(
-		fixed.associateWith { dated } +
-			shared.associate { (id, width) ->
-				id to leastOf(id, width) + left * (width.of / shares)
-			},
+		(
+			fixed.associateWith { dated } +
+				shared.associate { (id, width) ->
+					id to leastOf(id, width) + left * (width.of / shares)
+				}
+		).toPersistentMap(),
 		maxOf(room, least + Dims.edge * 2),
 	)
 }
@@ -2845,18 +2855,18 @@ fun folderOf(path: Path, home: Path): String {
  */
 @Immutable
 data class DateWidths(
-	val date: List<Dp>,
+	val date: PersistentList<Dp>,
 	val gap: Dp,
-	val time: List<Dp>,
+	val time: PersistentList<Dp>,
 ) {
 	val whole: Dp get() = (date + gap + time).fold(0.dp) { sum, width -> sum + width }
 
 	/** These, drawn [factor] times as large. */
 	operator fun times(factor: Float): DateWidths =
 		DateWidths(
-			date.map { it * factor },
+			date.map { it * factor }.toPersistentList(),
 			gap * factor,
-			time.map { it * factor },
+			time.map { it * factor }.toPersistentList(),
 		)
 }
 
@@ -2898,7 +2908,11 @@ private fun rememberDateWidths(format: DateFormat, style: TextStyle): DateWidths
 				}
 			}
 
-		DateWidths(widthsOf(format.dateParts), Space.m, widthsOf(format.timeParts))
+		DateWidths(
+			widthsOf(format.dateParts).toPersistentList(),
+			Space.m,
+			widthsOf(format.timeParts).toPersistentList(),
+		)
 	}
 }
 
@@ -2940,7 +2954,7 @@ private class RowHands(
 /** How every row of a listing is drawn, besides what it is: its columns, as laid out, at the listing's zoom. */
 @Immutable
 private data class RowLook(
-	val columns: List<ColumnSetting>,
+	val columns: PersistentList<ColumnSetting>,
 	val home: Path,
 	val layout: ColumnLayout,
 	val dates: DateWidths,

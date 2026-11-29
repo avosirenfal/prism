@@ -22,6 +22,10 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -58,7 +62,13 @@ class KeysTest {
 	private fun chord(text: String) = Chord.parse(text) ?: error(text)
 
 	private fun application(id: String, name: String) =
-		Application("$id.desktop", name, emptySet(), listOf(id), inTerminal = false)
+		Application(
+			"$id.desktop",
+			name,
+			persistentSetOf(),
+			listOf(id).toPersistentList(),
+			inTerminal = false,
+		)
 
 	private val applications =
 		listOf(
@@ -102,7 +112,14 @@ class KeysTest {
 
 	@Test
 	fun aPickersKeysAreAnExplorersUntilPickersAreGivenTheirOwn() {
-		val shared = Preferences(bindings = mapOf("Back" to listOf("Ctrl+B")))
+		val shared =
+			Preferences(
+				bindings =
+					mapOf("Back" to listOf("Ctrl+B"))
+						.mapValues {
+							it.value.toPersistentList()
+						}.toPersistentMap(),
+			)
 
 		assertEquals(Bindings.of(shared), Bindings.of(shared, Role.Picker))
 
@@ -231,7 +248,15 @@ class KeysTest {
 		assertTrue(edited.changed)
 
 		// Over the preferences as they are by then: what another window changed meanwhile is kept.
-		val meanwhile = base.copy(bindings = mapOf("Back" to listOf("Ctrl+B")))
+		val meanwhile =
+			base.copy(
+				bindings =
+					mapOf("Back" to listOf("Ctrl+B"))
+						.mapValues {
+							it.value.toPersistentList()
+						}.toPersistentMap(),
+			)
+
 		val written = edited.over(meanwhile)
 
 		assertEquals(mapOf("Back" to listOf("Ctrl+B")), written.bindings)
@@ -240,7 +265,11 @@ class KeysTest {
 				width = LauncherWidth.of(800),
 				rows = LauncherRows.of(12),
 				files = false,
-				bindings = mapOf("Reveal" to listOf("Alt+Enter")),
+				bindings =
+					mapOf("Reveal" to listOf("Alt+Enter"))
+						.mapValues {
+							it.value.toPersistentList()
+						}.toPersistentMap(),
 			),
 			written.launcher,
 		)
@@ -426,8 +455,12 @@ class KeysTest {
 					width = LauncherWidth.of(800),
 					rows = LauncherRows.of(8),
 					files = false,
-					hidden = setOf("firefox.desktop"),
-					bindings = mapOf("Reveal" to listOf("Alt+Enter")),
+					hidden = setOf("firefox.desktop").toPersistentSet(),
+					bindings =
+						mapOf("Reveal" to listOf("Alt+Enter"))
+							.mapValues {
+								it.value.toPersistentList()
+							}.toPersistentMap(),
 				),
 				applied.launcher,
 			)
@@ -447,7 +480,7 @@ class KeysTest {
 						mapOf(
 							"Back" to listOf("Ctrl+B", "Mouse Back"),
 							"NewFile" to listOf("Ctrl+Alt+N"),
-						),
+						).mapValues { it.value.toPersistentList() }.toPersistentMap(),
 				),
 				page = Page.Bindings,
 			)
@@ -477,7 +510,9 @@ class KeysTest {
 				"launcher-applications" to {
 					LauncherSettingsView(
 						LauncherSettings(
-							Preferences(launcher = LauncherPreferences(hidden = setOf("foot.desktop"))),
+							Preferences(
+								launcher = LauncherPreferences(hidden = setOf("foot.desktop").toPersistentSet()),
+							),
 							page = LauncherPage.Applications,
 						),
 						applications,

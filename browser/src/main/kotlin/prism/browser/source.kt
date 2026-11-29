@@ -29,6 +29,13 @@ import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 import kotlin.io.path.name
 import kotlin.io.path.readLines
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import prism.desktop.Activation
 import prism.desktop.Desktop
 import prism.desktop.FileTypes
@@ -106,7 +113,7 @@ interface Disk {
 sealed interface Touch {
 	/** These of its entries, by their names: made, taken from it, or written to. */
 	data class Entries(
-		val names: Set<String>,
+		val names: PersistentSet<String>,
 	) : Touch
 
 	/** Something, and the watcher cannot say what (it lost count, or the folder itself is gone): all of it is read. */
@@ -115,13 +122,13 @@ sealed interface Touch {
 	/** This and [other] together: everything, where either is; the entries of both, otherwise. */
 	operator fun plus(other: Touch): Touch =
 		if (this is Entries && other is Entries)
-			Entries(names + other.names)
+			Entries((names + other.names).toPersistentSet())
 		else
 			Everything
 
 	companion object {
 		/** No entry: what a watcher woken for nothing says, which is told to no one. */
-		val NOTHING: Touch = Entries(emptySet())
+		val NOTHING: Touch = Entries(persistentSetOf())
 	}
 }
 
@@ -172,7 +179,7 @@ object FsEventsFolderWatcher : FolderWatcher {
 						event.path == real || FsFlag.MustScanSubDirs in event.flags -> Touch.Everything
 						event.path.parent == real ->
 							touch +
-								Touch.Entries(setOf(event.path.fileName.toString()))
+								Touch.Entries(setOf(event.path.fileName.toString()).toPersistentSet())
 						else -> touch
 					}
 				}
@@ -241,7 +248,7 @@ object JvmFolderWatcher : FolderWatcher {
 						.pollEvents()
 						.map { event ->
 							(event.context() as? Path)
-								?.let { Touch.Entries(setOf(it.toString())) }
+								?.let { Touch.Entries(setOf(it.toString()).toPersistentSet()) }
 								?: Touch.Everything
 						}.fold(Touch.NOTHING, Touch::plus)
 
@@ -366,7 +373,11 @@ fun Services.answer(
 ): Answer =
 	when (asking) {
 		is Effect.Read -> Answer.Arrived(asking.folder, disk.read(asking.folder))
-		is Effect.Look -> Answer.Looked(asking.lookup, disk.look(asking.lookup.paths))
+		is Effect.Look ->
+			Answer.Looked(
+				asking.lookup,
+				disk.look(asking.lookup.paths).toPersistentMap(),
+			)
 		is Effect.Locate ->
 			Answer.Located(
 				asking.text,
@@ -378,22 +389,27 @@ fun Services.answer(
 		Effect.ReadTrash -> Answer.TrashRead(disk.trash())
 		is Effect.ReadRecents -> Answer.RecentsRead(recentPage(asking))
 		Effect.ReadStorage ->
-			Answer.StorageRead(desktop?.storage?.read() ?: Storage(emptyList()))
+			Answer.StorageRead(desktop?.storage?.read() ?: Storage(persistentListOf()))
 		is Effect.Search ->
 			Answer.Searched(
 				asking.within?.let { findingIn(it, asking) } ?: finder.findingOf(asking),
 				asking.purpose,
 			)
 		is Effect.ReadEntries ->
-			Answer.EntriesRead(asking.folder, disk.entries(asking.folder, asking.names))
+			Answer.EntriesRead(
+				asking.folder,
+				disk.entries(asking.folder, asking.names).toPersistentMap(),
+			)
 		is Effect.Stat ->
 			Answer.Stated(
 				asking.matches,
 				asking.ranks,
-				if (asking.matches.tree != null)
-					asking.ranks.map(asking.matches::listedStat)
-				else
-					disk.stat(asking.ranks.map(asking.matches::pathOf)),
+				(
+					if (asking.matches.tree != null)
+						asking.ranks.map(asking.matches::listedStat)
+					else
+						disk.stat(asking.ranks.map(asking.matches::pathOf))
+				).toPersistentList(),
 			)
 		is Effect.Order ->
 			Answer.Ordered(
@@ -411,7 +427,7 @@ fun Services.answer(
 						Os.current == Os.Linux &&
 							now.linux.newInstanceFor(desktop.types.lineage(type).map { it.name })
 					}
-				} ?: Opening(emptyList(), asking.paths),
+				} ?: Opening(persistentListOf(), asking.paths.toPersistentList()),
 			)
 		is Effect.Terminal ->
 			Answer.Started(
@@ -519,7 +535,10 @@ class JvmDisk(
 					is Change.RemoveFolder -> Change.MakeFolder(change.path.also(Files::delete))
 					// Answered apart, below: a trash is not every path's to go to.
 					is Change.Trash -> error("trashed apart")
-					is Change.PutBack -> Change.Trash(change.entries.map(trash::putBack))
+					is Change.PutBack ->
+						Change.Trash(
+							change.entries.map(trash::putBack).toPersistentList(),
+						)
 					is Change.MakeFile -> Change.RemoveFile(Files.createFile(change.path))
 					// Only an empty file: what was written into it since would be lost.
 					is Change.RemoveFile -> {
@@ -529,16 +548,34 @@ class JvmDisk(
 						Change.MakeFile(change.path)
 					}
 					// What undoes copies is trashing them, which can be undone in turn; links likewise.
-					is Change.Copy -> Change.Trash(change.sources.map { copied(it, change.into) })
-					is Change.Link -> Change.Trash(change.sources.map { linked(it, change.into) })
+					is Change.Copy ->
+						Change.Trash(
+							change.sources
+								.map {
+									copied(it, change.into)
+								}.toPersistentList(),
+						)
+					is Change.Link ->
+						Change.Trash(
+							change.sources
+								.map {
+									linked(it, change.into)
+								}.toPersistentList(),
+						)
 					is Change.Move ->
 						Change.Relocate(
 							change.sources
 								.filter { it.parent != change.into }
-								.map { Moved(moved(it, change.into), it) },
+								.map { Moved(moved(it, change.into), it) }
+								.toPersistentList(),
 						)
 					is Change.Relocate ->
-						Change.Relocate(change.moves.map { Moved(Files.move(it.from, it.to), it.from) })
+						Change.Relocate(
+							change.moves
+								.map {
+									Moved(Files.move(it.from, it.to), it.from)
+								}.toPersistentList(),
+						)
 				}
 			}
 
@@ -549,7 +586,7 @@ class JvmDisk(
 	 */
 	private fun trashed(paths: List<Path>): ChangeResult {
 		data class Going(
-			val moved: List<Trashed> = emptyList(),
+			val moved: PersistentList<Trashed> = persistentListOf(),
 			val failed: String? = null,
 		)
 
@@ -565,12 +602,16 @@ class JvmDisk(
 					going
 				else
 					when (val put = tried { trash.put(path) }) {
-						is Tried.Did -> going.copy(moved = going.moved + put.value)
+						is Tried.Did -> going.copy(moved = (going.moved + put.value).toPersistentList())
 						is Tried.Failed -> going.copy(failed = put.why)
 					}
 			}
 
-		return ChangeResult.Trashed(Change.PutBack(gone.moved), nowhere, gone.failed)
+		return ChangeResult.Trashed(
+			Change.PutBack(gone.moved),
+			nowhere.toPersistentList(),
+			gone.failed,
+		)
 	}
 
 	override fun erase(erasing: Erasing): String? =
@@ -767,12 +808,16 @@ tailrec fun Step.settled(services: Services): BrowserState {
 	if (finding != null) {
 		val hits = ArrayList<FileHit>()
 		val ending = found(finding, services.commands, found = hits::add)
-		val told = step(state, Answer.TextFound(finding, hits))
+		val told = step(state, Answer.TextFound(finding, hits.toPersistentList()))
 		val ended = step(told.state, Answer.TextEnded(finding, ending))
 
 		return Step(
 			ended.state,
-			effects.filterNot { it is Effect.FindText } + told.effects + ended.effects,
+			(
+				effects.filterNot {
+					it is Effect.FindText
+				} + told.effects + ended.effects
+			).toPersistentList(),
 		).settled(services)
 	}
 
@@ -780,7 +825,10 @@ tailrec fun Step.settled(services: Services): BrowserState {
 	val first = asking.firstOrNull() ?: return state
 	val next = step(state, services.answer(first))
 
-	return Step(next.state, asking.drop(1) + next.effects).settled(services)
+	return Step(
+		next.state,
+		(asking.drop(1) + next.effects).toPersistentList(),
+	).settled(services)
 }
 
 /** [folder] read into a picker that is [choosing], settled: what `prism snapshot` and the tests draw. */
@@ -1114,8 +1162,8 @@ fun sidebarOf(
 
 	return Sidebar(
 		quickAccessOf(preferences, known),
-		known,
-		places.drives(home),
+		known.toPersistentMap(),
+		places.drives(home).toPersistentList(),
 		preferences.sidebarShown,
 	)
 }

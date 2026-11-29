@@ -1,3 +1,5 @@
+@file:UseSerializers(PersistentListSerializer::class)
+
 package prism.preferences
 
 import java.time.Instant
@@ -7,7 +9,12 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
 import java.time.format.FormatStyle
 import java.util.Locale
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
+import prism.shared.PersistentListSerializer
 
 /**
  * How a date and its time are written: each of the common ways, and the system's own. Each is a pattern for the date
@@ -173,7 +180,7 @@ sealed interface DatePart {
 		 */
 		fun of(pattern: String): List<DatePart> {
 			data class Reading(
-				val parts: List<DatePart> = emptyList(),
+				val parts: PersistentList<DatePart> = persistentListOf(),
 				val quoted: Boolean = false,
 				val quote: Boolean = false,
 			) {
@@ -182,11 +189,18 @@ sealed interface DatePart {
 						is Words if part is Words ->
 							copy(
 								parts =
-									parts.dropLast(1) + Words(last.text + part.text),
+									(parts.dropLast(1) + Words(last.text + part.text)).toPersistentList(),
 							)
 						is Field if part is Field && last.pattern.last() == part.pattern.first() ->
-							copy(parts = parts.dropLast(1) + Field(last.pattern + part.pattern))
-						else -> copy(parts = parts + part)
+							copy(
+								parts =
+									(
+										parts.dropLast(
+											1,
+										) + Field(last.pattern + part.pattern)
+									).toPersistentList(),
+							)
+						else -> copy(parts = (parts + part).toPersistentList())
 					}
 			}
 

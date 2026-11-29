@@ -1,12 +1,30 @@
+@file:UseSerializers(
+	PersistentListSerializer::class,
+	PersistentMapSerializer::class,
+	PersistentSetSerializer::class,
+)
+
 package prism.preferences
 
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import prism.shared.PersistentListSerializer
+import prism.shared.PersistentMapSerializer
+import prism.shared.PersistentSetSerializer
 
 /*
  * How a listing looks, and what it leaves out. What a window lists is of a kind ([ListingKind]): a folder, a search's
@@ -105,7 +123,7 @@ data class ColumnSetting(
  */
 class Columns internal constructor(
 	val kind: ListingKind,
-	val settings: List<ColumnSetting>,
+	val settings: PersistentList<ColumnSetting>,
 ) {
 	/** Those shown, in order. */
 	val shown: List<ColumnSetting> get() = settings.filter { it.shown }
@@ -123,7 +141,9 @@ class Columns internal constructor(
 		return if (movable.isEmpty())
 			this
 		else
-			kind.columnsOf(settings.moved(Moved(movable, move.to.coerceAtLeast(1))))
+			kind.columnsOf(
+				settings.moved(Moved(movable.toPersistentList(), move.to.coerceAtLeast(1))),
+			)
 	}
 
 	/** These, with [id] shown or not; the name's is always shown. */
@@ -269,7 +289,15 @@ sealed interface ListingKind {
 		val all = kept + added
 		val name = all.first { it.id == ColumnId.Name }.copy(shown = true)
 
-		return Columns(this, listOf(name) + all.filterNot { it.id == ColumnId.Name })
+		return Columns(
+			this,
+			(
+				listOf(name) +
+					all.filterNot {
+						it.id == ColumnId.Name
+					}
+			).toPersistentList(),
+		)
 	}
 
 	companion object {
@@ -336,7 +364,7 @@ sealed interface Order {
 @Serializable
 data class Look(
 	val order: Order = Order.By(Sort.BY_NAME),
-	private val columns: List<ColumnSetting> = emptyList(),
+	private val columns: PersistentList<ColumnSetting> = persistentListOf(),
 ) {
 	/** The columns of a listing of [kind] that looks so. */
 	fun columns(kind: ListingKind): Columns = kind.columnsOf(columns)
@@ -349,7 +377,7 @@ data class Look(
 @Serializable
 data class Filters(
 	val hidden: Hidden = Hidden(),
-	val kinds: Set<Kind> = emptySet(),
+	val kinds: PersistentSet<Kind> = persistentSetOf(),
 )
 
 /**
@@ -467,8 +495,8 @@ private fun kindOf(key: String?, text: String): ListingKind =
  */
 @Serializable
 data class Listings(
-	val looks: Map<LookKey, Look> = emptyMap(),
-	val filters: Map<FilterKey, Filters> = emptyMap(),
+	val looks: PersistentMap<LookKey, Look> = persistentMapOf(),
+	val filters: PersistentMap<FilterKey, Filters> = persistentMapOf(),
 ) {
 	/** How a listing of [kind] in a window of [role] looks. */
 	fun look(role: Role, kind: ListingKind): Look =
@@ -491,12 +519,14 @@ data class Listings(
 	fun looking(role: Role, kind: ListingKind, look: Look?): Listings =
 		copy(
 			looks =
-				if (look ==
-					null
-				)
-					looks - LookKey(role, kind)
-				else
-					looks + (LookKey(role, kind) to look),
+				(
+					if (look ==
+						null
+					)
+						looks - LookKey(role, kind)
+					else
+						looks + (LookKey(role, kind) to look)
+				).toPersistentMap(),
 		)
 
 	/** These, with [kind]'s filters in [role] and [layout] as [filters]; as the explorer's (or prism's), where null. */
@@ -508,10 +538,12 @@ data class Listings(
 	): Listings =
 		copy(
 			filters =
-				if (filters == null)
-					this.filters - FilterKey(role, kind, layout)
-				else
-					this.filters + (FilterKey(role, kind, layout) to filters),
+				(
+					if (filters == null)
+						this.filters - FilterKey(role, kind, layout)
+					else
+						this.filters + (FilterKey(role, kind, layout) to filters)
+				).toPersistentMap(),
 		)
 }
 
@@ -526,7 +558,7 @@ data class Scales(
 	val explorer: Float = 1f,
 	val picker: Float = 1f,
 	val sidebar: Float = 1f,
-	val windows: Map<WindowKind, Float> = emptyMap(),
+	val windows: PersistentMap<WindowKind, Float> = persistentMapOf(),
 ) {
 	/** How large [kind] is drawn. */
 	fun of(kind: WindowKind): Float = (windows[kind] ?: 1f).coerceIn(SMALLEST, LARGEST)
@@ -535,7 +567,7 @@ data class Scales(
 	fun with(kind: WindowKind, scale: Float): Scales =
 		copy(
 			windows =
-				windows + (kind to scale.coerceIn(SMALLEST, LARGEST)),
+				(windows + (kind to scale.coerceIn(SMALLEST, LARGEST))).toPersistentMap(),
 		)
 
 	companion object {

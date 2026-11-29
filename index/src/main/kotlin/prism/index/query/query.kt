@@ -4,6 +4,9 @@ import java.time.DayOfWeek
 import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
 import kotlin.time.Duration
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.toPersistentList
 
 /*
  * A search, as an immutable tree: what the search language (docs/search.md) is parsed into, and what the Kotlin DSL
@@ -29,14 +32,14 @@ import kotlin.time.Duration
 
 /** Every term must pass. */
 data class Query(
-	val terms: List<Term>,
+	val terms: PersistentList<Term>,
 ) {
 	/**
 	 * This query with no group in it that need be one ([Test.All]): a group's terms are terms of the query itself,
 	 * and a group of one term negated is that term the other way about. What is left a group is one of several terms
 	 * negated, which says "not all of these" and can be said no other way.
 	 */
-	fun flattened(): Query = Query(terms.flatMap(Term::flattened))
+	fun flattened(): Query = Query(terms.flatMap(Term::flattened).toPersistentList())
 
 	/**
 	 * This query as it is searched for: itself, where any of its terms tests an entry; and where its terms are
@@ -50,7 +53,12 @@ data class Query(
 		return if (places.isEmpty() || rest.any { !(it.negated && it.test.places) })
 			this
 		else
-			Query(rest + Term(Test.Folders(places.mapNotNull { it.test.folder })))
+			Query(
+				(
+					rest +
+						Term(Test.Folders(places.mapNotNull { it.test.folder }.toPersistentList()))
+				).toPersistentList(),
+			)
 	}
 }
 
@@ -85,7 +93,7 @@ data class Term(
 		return when {
 			!negated -> inner
 			inner.size == 1 -> inner.map { it.copy(negated = !it.negated) }
-			else -> listOf(Term(Test.All(inner), negated = true))
+			else -> listOf(Term(Test.All(inner.toPersistentList()), negated = true))
 		}
 	}
 }
@@ -222,7 +230,7 @@ sealed interface Segment {
  */
 data class PathPattern(
 	val base: PathBase,
-	val segments: List<Segment>,
+	val segments: PersistentList<Segment>,
 	val last: Last,
 ) {
 	sealed interface Last {
@@ -269,7 +277,7 @@ sealed interface DirTarget {
 	/** A folder at a path: `dir:work/2024` (one whose path ends so), `dir:~proj`, `dir:/srv/data`. */
 	data class Located(
 		val base: PathBase,
-		val segments: List<Segment>,
+		val segments: PersistentList<Segment>,
 	) : DirTarget
 }
 
@@ -386,7 +394,7 @@ sealed interface Test {
 
 	/** `is:FLAG`, or `is:{a,b}`: any of [flags]. */
 	data class Is(
-		val flags: Set<Flag>,
+		val flags: PersistentSet<Flag>,
 	) : Test {
 		init {
 			require(flags.isNotEmpty()) { "is: takes at least one flag" }
@@ -414,7 +422,7 @@ sealed interface Test {
 	 * ends in `/`. No query is typed as this: it is what one of folder terms is searched as.
 	 */
 	data class Folders(
-		val places: List<InPath>,
+		val places: PersistentList<InPath>,
 	) : Test {
 		init {
 			require(places.isNotEmpty()) { "folders are asked for by at least one path" }
@@ -429,7 +437,7 @@ sealed interface Test {
 	 * as `~/Photos ext:raw`). Negated, it is what none of its terms can say alone: not all of them at once.
 	 */
 	data class All(
-		val terms: List<Term>,
+		val terms: PersistentList<Term>,
 	) : Test {
 		init {
 			require(terms.isNotEmpty()) { "a group holds at least one term" }

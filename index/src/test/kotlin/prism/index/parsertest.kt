@@ -4,6 +4,7 @@ import java.time.DayOfWeek
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -387,7 +388,7 @@ class ParserTest {
 		assertEquals(Span(0, 1), first.negation)
 		assertEquals(Span(20, 26), read.syntax.terms[1].span)
 		assertEquals(
-			Query(listOf(read.terms[0].searched!!, read.terms[1].searched!!)),
+			Query(listOf(read.terms[0].searched!!, read.terms[1].searched!!).toPersistentList()),
 			read.query,
 		)
 		assertEquals(

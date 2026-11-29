@@ -1,5 +1,11 @@
 package prism.explorer
 
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import prism.browser.Count
 import prism.browser.HitRead
 import prism.browser.On
@@ -48,7 +54,7 @@ sealed interface CommandForm {
 	}
 
 	data class Words(
-		override val words: List<String>,
+		override val words: PersistentList<String>,
 	) : CommandForm
 
 	/** This, with [word] after the rest of it: a placeholder chosen from a list, not typed. */
@@ -58,20 +64,21 @@ sealed interface CommandForm {
 				Line(
 					listOf(text.trimEnd(), word).filter { it.isNotEmpty() }.joinToString(" "),
 				)
-			is Words -> Words(words.dropLastWhile { it.isEmpty() } + word)
+			is Words -> Words((words.dropLastWhile { it.isEmpty() } + word).toPersistentList())
 		}
 
 	/** This as one line. */
 	fun line(): Line = this as? Line ?: Line(textOf(words))
 
 	/** This as its words, one at least. */
-	fun apart(): Words = this as? Words ?: Words(words.ifEmpty { listOf("") })
+	fun apart(): Words =
+		this as? Words ?: Words(words.ifEmpty { listOf("") }.toPersistentList())
 
 	companion object {
 		/** [words] as they are best edited: apart where any is long, or has in it what a line would have to quote. */
 		fun of(words: List<String>): CommandForm =
 			if (words.any { word -> word.length > 60 || word.any { it in "\"'\\\n" } })
-				Words(words)
+				Words(words.toPersistentList())
 			else
 				Line(textOf(words))
 	}
@@ -88,7 +95,12 @@ data class WayForm(
 	val nul: Boolean? = null,
 ) {
 	fun spec(): WaySpec =
-		WaySpec(listed(programs).orEmpty(), run = command.words, read = read?.word, nul = nul)
+		WaySpec(
+			listed(programs).orEmpty().toPersistentList(),
+			run = command.words,
+			read = read?.word,
+			nul = nul,
+		)
 
 	companion object {
 		fun of(spec: WaySpec): WayForm =
@@ -124,7 +136,7 @@ data class WhenForm(
 	/** What the menu is of; whatever it is of, where null, which only a text search can say. */
 	val target: On? = On.Files,
 	/** The windows it is offered in, as conditions write them; anywhere, where none. */
-	val within: List<String> = emptyList(),
+	val within: PersistentList<String> = persistentListOf(),
 	val count: Count? = null,
 	val kind: ThingKind? = null,
 	val ext: String = "",
@@ -173,7 +185,7 @@ data class WhenForm(
 		fun of(spec: WhenSpec, unsaid: On?): WhenForm =
 			WhenForm(
 				target = On.entries.firstOrNull { it.word == spec.target } ?: unsaid,
-				within = spec.within.orEmpty(),
+				within = spec.within.orEmpty().toPersistentList(),
 				count = Count.entries.firstOrNull { it.word == spec.count },
 				kind = ThingKind.entries.firstOrNull { it.word == spec.kind },
 				ext = typedOf(spec.ext),
@@ -265,8 +277,8 @@ data class ActionForm(
 	val conditions: WhenForm = WhenForm(),
 	val does: Does = Does.Run,
 	// A command.
-	val ways: List<WayForm> = listOf(WayForm()),
-	val asks: List<AskForm> = emptyList(),
+	val ways: PersistentList<WayForm> = persistentListOf(WayForm()),
+	val asks: PersistentList<AskForm> = persistentListOf(),
 	val running: Running = Running.Detached,
 	val confirm: String = "",
 	val reread: Boolean = false,
@@ -278,11 +290,11 @@ data class ActionForm(
 	val folderChoose: String = "",
 	// A place.
 	val place: String = "",
-	val placeWith: Map<String, String> = emptyMap(),
+	val placeWith: PersistentMap<String, String> = persistentMapOf(),
 	val opens: Opens = Opens.Usual,
 	// Another action.
 	val like: String = "",
-	val given: Map<String, String> = emptyMap(),
+	val given: PersistentMap<String, String> = persistentMapOf(),
 ) {
 	/** This, called [label]: and, while it is being made and its id is still the one its name gave it, by that id. */
 	fun named(label: String, taken: Set<String>): ActionForm =
@@ -307,14 +319,22 @@ data class ActionForm(
 				asks
 					.takeIf { does == Does.Run }
 					.orEmpty()
-					.associate { it.name.trim() to it.spec() },
-			given = given.filterValues { it.isNotBlank() }.takeIf { does == Does.Like }.orEmpty(),
+					.associate { it.name.trim() to it.spec() }
+					.toPersistentMap(),
+			given =
+				given
+					.filterValues {
+						it.isNotBlank()
+					}.takeIf { does == Does.Like }
+					.orEmpty()
+					.toPersistentMap(),
 			run = one.takeIf { does == Does.Run },
 			ways =
 				ways
 					.takeIf { does == Does.Run && one == null }
 					.orEmpty()
-					.map { it.spec() },
+					.map { it.spec() }
+					.toPersistentList(),
 			show =
 				when (does) {
 					Does.Folder ->
@@ -326,7 +346,7 @@ data class ActionForm(
 					Does.Place ->
 						ShowSpec(
 							place = place,
-							with = placeWith.filterValues { it.isNotBlank() },
+							with = placeWith.filterValues { it.isNotBlank() }.toPersistentMap(),
 							within = opens.word,
 						)
 					Does.Run, Does.Like -> null
@@ -374,8 +394,8 @@ data class ActionForm(
 						spec.show != null -> Does.Folder
 						else -> Does.Run
 					},
-				ways = WayForm.of(spec),
-				asks = spec.ask.map { (name, ask) -> AskForm.of(name, ask) },
+				ways = WayForm.of(spec).toPersistentList(),
+				asks = spec.ask.map { (name, ask) -> AskForm.of(name, ask) }.toPersistentList(),
 				running =
 					when {
 						spec.how.watched -> Running.Watched
@@ -396,7 +416,11 @@ data class ActionForm(
 				folder = spec.show?.folder.orEmpty(),
 				folderChoose = spec.show?.choose.orEmpty(),
 				place = spec.show?.place.orEmpty(),
-				placeWith = spec.show?.with.orEmpty(),
+				placeWith =
+					spec.show
+						?.with
+						.orEmpty()
+						.toPersistentMap(),
 				opens = Opens.entries.firstOrNull { it.word == spec.show?.within } ?: Opens.Usual,
 				like = spec.like.orEmpty(),
 				given = spec.given,
@@ -411,7 +435,8 @@ data class OptionForm(
 	val on: String = "",
 	val off: String = "",
 ) {
-	fun spec(): OptionSpec = OptionSpec(label, wordsOf(on), wordsOf(off))
+	fun spec(): OptionSpec =
+		OptionSpec(label, wordsOf(on).toPersistentList(), wordsOf(off).toPersistentList())
 
 	companion object {
 		fun of(name: String, spec: OptionSpec): OptionForm =
@@ -429,13 +454,13 @@ data class SearchForm(
 	val conditions: WhenForm = WhenForm(target = null),
 	val takes: Takes = Takes.Files,
 	val query: QueryUse = QueryUse.Typed,
-	val options: List<OptionForm> = emptyList(),
-	val ways: List<WayForm> = listOf(WayForm()),
+	val options: PersistentList<OptionForm> = persistentListOf(),
+	val ways: PersistentList<WayForm> = persistentListOf(WayForm()),
 	val read: HitRead = HitRead.Lines,
 	val nul: Boolean = false,
 	val positions: Positions = Positions.Lines,
 	/** The commands that show a file beside a line found; prism reads the file itself, where there is none. */
-	val previews: List<WayForm> = emptyList(),
+	val previews: PersistentList<WayForm> = persistentListOf(),
 	/** Whether opening a line found is this search's own to say, and not the editor's. */
 	val opening: Boolean = false,
 	val open: CommandForm = CommandForm.Line(),
@@ -466,13 +491,14 @@ data class SearchForm(
 			key = key.trim().ifEmpty { null },
 			// Each said only where it is not what is meant unsaid, or was said.
 			query = query.word.takeIf { query != QueryUse.Typed || kept?.query != null },
-			options = options.associate { it.name.trim() to it.spec() },
+			options = options.associate { it.name.trim() to it.spec() }.toPersistentMap(),
 			run = one,
 			ways =
 				ways
 					.takeIf { one == null }
 					.orEmpty()
-					.map { it.spec() },
+					.map { it.spec() }
+					.toPersistentList(),
 			takes = takes.word.takeIf { takes != Takes.Files || kept?.takes != null },
 			read = read.word.takeIf { read != HitRead.Lines || kept?.read != null },
 			nul = nul,
@@ -486,8 +512,9 @@ data class SearchForm(
 				previews
 					.takeIf { shown == null }
 					.orEmpty()
-					.map { it.spec() },
-			open = OpenSpec(open.words, openInTerminal).takeIf { opening },
+					.map { it.spec() }
+					.toPersistentList(),
+			open = OpenSpec(open.words.toPersistentList(), openInTerminal).takeIf { opening },
 		)
 	}
 
@@ -502,15 +529,21 @@ data class SearchForm(
 				conditions = WhenForm.of(spec.conditions, null),
 				takes = Takes.entries.firstOrNull { it.word == spec.takes } ?: Takes.Files,
 				query = QueryUse.entries.firstOrNull { it.word == spec.query } ?: QueryUse.Typed,
-				options = spec.options.map { (name, option) -> OptionForm.of(name, option) },
-				ways = WayForm.of(spec),
+				options =
+					spec.options
+						.map { (name, option) ->
+							OptionForm.of(name, option)
+						}.toPersistentList(),
+				ways = WayForm.of(spec).toPersistentList(),
 				read = HitRead.entries.firstOrNull { it.word == spec.read } ?: HitRead.Lines,
 				nul = spec.nul,
 				positions =
 					Positions.entries.firstOrNull { it.word == spec.positions } ?: Positions.Lines,
 				previews =
-					spec.preview?.let { listOf(WayForm(command = CommandForm.of(it))) }
-						?: spec.previews.map(WayForm::of),
+					(
+						spec.preview?.let { listOf(WayForm(command = CommandForm.of(it))) }
+							?: spec.previews.map(WayForm::of)
+					).toPersistentList(),
 				opening = spec.open != null,
 				open = CommandForm.of(spec.open?.run.orEmpty()),
 				openInTerminal = spec.open?.terminal ?: false,

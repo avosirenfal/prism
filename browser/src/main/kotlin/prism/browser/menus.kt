@@ -2,6 +2,9 @@ package prism.browser
 
 import androidx.compose.runtime.Immutable
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import prism.desktop.TerminalChoice
 import prism.desktop.macos.Packages
 import prism.preferences.ColumnId
@@ -32,7 +35,7 @@ import prism.preferences.Sort
 sealed interface Target {
 	/** Rows of the listing: the one pressed, or every one chosen where it was one of them. */
 	data class Rows(
-		val rows: List<Row>,
+		val rows: PersistentList<Row>,
 	) : Target
 
 	/** The folder shown: the listing pressed where there is no row. */
@@ -202,7 +205,7 @@ private fun ownActions(
 
 		return here.map { it.second } +
 			below.map { (label, under) ->
-				MenuEntry.Submenu(label, Menu(entries(under, depth + 1)))
+				MenuEntry.Submenu(label, Menu(entries(under, depth + 1).toPersistentList()))
 			}
 	}
 
@@ -220,7 +223,7 @@ fun textMenuOf(
 	bindings: Bindings = Bindings.DEFAULT,
 	world: World = World.Bare(state.home),
 ): Menu<BrowserEvent> {
-	val text = state.text ?: return Menu(emptyList())
+	val text = state.text ?: return Menu(persistentListOf())
 	val path = row.id.path
 	val subject = state.textSubject(row.id)
 
@@ -244,7 +247,7 @@ fun textMenuOf(
 		if (row is TextRow.File)
 			item(
 				"Open with…",
-				BrowserEvent.Requested(Request.OpenWith(listOf(path))),
+				BrowserEvent.Requested(Request.OpenWith(listOf(path).toPersistentList())),
 				id = "builtin.open-with",
 			)
 		subject?.let {
@@ -269,14 +272,14 @@ fun textMenuOf(
 		}
 		item(
 			"Copy path",
-			BrowserEvent.CopiedPaths(listOf(path)),
+			BrowserEvent.CopiedPaths(listOf(path).toPersistentList()),
 			keys = bindings.keys(Action.CopyPaths),
 			id = "builtin.copy-path",
 		)
 		if (row is TextRow.File) {
 			item(
 				"Properties",
-				BrowserEvent.Requested(Request.Properties(listOf(path))),
+				BrowserEvent.Requested(Request.Properties(listOf(path).toPersistentList())),
 				keys = bindings.keys(Action.Properties),
 				id = "builtin.properties",
 			)
@@ -343,12 +346,12 @@ private fun rowsSlots(
 	if (rows.all { it.item is Item.InTrash })
 		return slots {
 			slot("builtin.put-back") {
-				item("Restore", BrowserEvent.PutBack(ids), id = "builtin.put-back")
+				item("Restore", BrowserEvent.PutBack(ids.toPersistentList()), id = "builtin.put-back")
 			}
 			slot("builtin.erase") {
 				item(
 					"Delete permanently",
-					BrowserEvent.AskedToErase(ids),
+					BrowserEvent.AskedToErase(ids.toPersistentList()),
 					keys = bindings.keys(Action.Erase),
 					id = "builtin.erase",
 				)
@@ -426,7 +429,13 @@ private fun rowsSlots(
 						"Open with…",
 						// Another application can still be chosen for what an action opens, this once: it is the action
 						// that is its default, which choosing an application does not change.
-						BrowserEvent.Requested(Request.OpenWith(it, settable = opening == null)),
+						BrowserEvent.Requested(
+							Request.OpenWith(
+								it.toPersistentList(),
+								settable =
+									opening == null,
+							),
+						),
 						id = "builtin.open-with",
 					)
 				}
@@ -448,7 +457,7 @@ private fun rowsSlots(
 						"Show in recent"
 					else
 						"Hide from recent",
-					BrowserEvent.RecentHid(paths, !hidden),
+					BrowserEvent.RecentHid(paths.toPersistentList(), !hidden),
 					id = "builtin.hide-from-recent",
 				)
 			}
@@ -458,7 +467,7 @@ private fun rowsSlots(
 				slot("builtin.cut") {
 					item(
 						"Cut",
-						BrowserEvent.CutFiles(ids),
+						BrowserEvent.CutFiles(ids.toPersistentList()),
 						keys = bindings.keys(Action.CutFiles),
 						id = "builtin.cut",
 					)
@@ -468,7 +477,7 @@ private fun rowsSlots(
 				slot("builtin.copy") {
 					item(
 						"Copy",
-						BrowserEvent.CopiedFiles(ids),
+						BrowserEvent.CopiedFiles(ids.toPersistentList()),
 						keys = bindings.keys(Action.CopyFiles),
 						id = "builtin.copy",
 					)
@@ -493,7 +502,7 @@ private fun rowsSlots(
 			slot("builtin.copy-path") {
 				item(
 					if (one != null) "Copy path" else "Copy paths",
-					BrowserEvent.CopiedPaths(it),
+					BrowserEvent.CopiedPaths(it.toPersistentList()),
 					keys = bindings.keys(Action.CopyPaths),
 					id = "builtin.copy-path",
 				)
@@ -516,7 +525,7 @@ private fun rowsSlots(
 			slot("builtin.trash") {
 				item(
 					"Move to trash",
-					BrowserEvent.Trashed(ids),
+					BrowserEvent.Trashed(ids.toPersistentList()),
 					keys = bindings.keys(Action.Trash),
 					id = "builtin.trash",
 				)
@@ -525,7 +534,7 @@ private fun rowsSlots(
 				slot("builtin.erase") {
 					item(
 						"Delete permanently",
-						BrowserEvent.AskedToErase(ids),
+						BrowserEvent.AskedToErase(ids.toPersistentList()),
 						keys = bindings.keys(Action.Erase),
 						id = "builtin.erase",
 					)
@@ -536,7 +545,7 @@ private fun rowsSlots(
 				slot("builtin.properties") {
 					item(
 						"Properties",
-						BrowserEvent.Requested(Request.Properties(it)),
+						BrowserEvent.Requested(Request.Properties(it.toPersistentList())),
 						keys = bindings.keys(Action.Properties),
 						id = "builtin.properties",
 					)
@@ -695,7 +704,11 @@ private fun spaceSlots(
 					)
 				}
 			slot("builtin.copy-path") {
-				item("Copy path", BrowserEvent.CopiedPaths(listOf(it)), id = "builtin.copy-path")
+				item(
+					"Copy path",
+					BrowserEvent.CopiedPaths(listOf(it).toPersistentList()),
+					id = "builtin.copy-path",
+				)
 			}
 			pinning(state, it)
 			if (exploring)
@@ -722,7 +735,7 @@ private fun spaceSlots(
 				slot("builtin.properties") {
 					item(
 						"Properties",
-						BrowserEvent.Requested(Request.Properties(listOf(it))),
+						BrowserEvent.Requested(Request.Properties(listOf(it).toPersistentList())),
 						id = "builtin.properties",
 					)
 				}
@@ -791,7 +804,7 @@ private fun sidebarSlots(
 					slot("builtin.properties") {
 						item(
 							"Properties",
-							BrowserEvent.Requested(Request.Properties(listOf(path))),
+							BrowserEvent.Requested(Request.Properties(listOf(path).toPersistentList())),
 							id = "builtin.properties",
 						)
 					}

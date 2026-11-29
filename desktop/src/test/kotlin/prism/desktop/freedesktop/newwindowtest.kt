@@ -3,6 +3,9 @@ package prism.desktop.freedesktop
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -25,13 +28,14 @@ class NewWindowTest {
 	) = Application(
 		id,
 		id.removeSuffix(".desktop"),
-		emptySet(),
-		Exec.split(command)!!,
+		persistentSetOf(),
+		Exec.split(command)!!.toPersistentList(),
 		inTerminal = false,
 		actions =
-			actions.map { (action, exec) ->
-				ApplicationAction(action, action, Exec.split(exec)!!)
-			},
+			actions
+				.map { (action, exec) ->
+					ApplicationAction(action, action, Exec.split(exec)!!.toPersistentList())
+				}.toPersistentList(),
 	)
 
 	// As the desktop entries of Ubuntu's packages have them.

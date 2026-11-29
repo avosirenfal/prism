@@ -8,6 +8,8 @@ import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -191,7 +193,7 @@ class ArchivesTest {
 			if (names.isEmpty())
 				Target.Folder
 			else
-				Target.Rows(names.map { row(it) }),
+				Target.Rows(names.map { row(it) }.toPersistentList()),
 			world = worldOf(programs),
 		)
 
@@ -394,7 +396,7 @@ class ArchivesTest {
 						val added =
 							removed.then(
 								BrowserEvent.Dropped(
-									listOf(work.resolve("new.txt")),
+									listOf(work.resolve("new.txt")).toPersistentList(),
 									DropSpot.Here,
 									Transfer.Copy,
 								),
@@ -453,7 +455,8 @@ class ArchivesTest {
 							ProcessCommands.run(
 								invocation.copy(
 									environment =
-										invocation.environment + ("out" to "/nix/store/shell-out") + ("listed" to "x"),
+										(invocation.environment + ("out" to "/nix/store/shell-out") + ("listed" to "x"))
+											.toPersistentMap(),
 								),
 								watch,
 							)
@@ -463,7 +466,7 @@ class ArchivesTest {
 						listingOf(
 							Placed(
 								type,
-								mapOf("archive" to work.resolve(kind.file).toString()),
+								mapOf("archive" to work.resolve(kind.file).toString()).toPersistentMap(),
 							),
 							nixShell,
 							work,
@@ -622,7 +625,7 @@ class ArchivesTest {
 				},
 			)
 			assertEquals(
-				Request.OpenWith(listOf(root.resolve(file)), settable = true),
+				Request.OpenWith(listOf(root.resolve(file)).toPersistentList(), settable = true),
 				(menu.event("Open with…") as BrowserEvent.Requested).request,
 			)
 		}
@@ -647,7 +650,10 @@ class ArchivesTest {
 		)
 		// Another application can be chosen for it, this once; the default for its type is not that window's to set.
 		assertEquals(
-			Request.OpenWith(listOf(root.resolve("code.zip")), settable = false),
+			Request.OpenWith(
+				listOf(root.resolve("code.zip")).toPersistentList(),
+				settable = false,
+			),
 			(
 				some
 					.menu(

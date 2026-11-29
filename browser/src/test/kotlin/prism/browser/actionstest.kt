@@ -2,6 +2,10 @@ package prism.browser
 
 import java.nio.file.Path
 import kotlin.io.path.Path
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -66,7 +70,14 @@ class ActionsTest {
 	}
 
 	private fun files(vararg names: String, folder: Path = home): Subject =
-		Subject(On.Files, names.map { Thing.file(folder.resolve(it)) }, Where.Folder(folder))
+		Subject(
+			On.Files,
+			names
+				.map {
+					Thing.file(folder.resolve(it))
+				}.toPersistentList(),
+			Where.Folder(folder),
+		)
 
 	// ---- commands ---------------------------------------------------------------------------------------------------
 
@@ -155,7 +166,11 @@ class ActionsTest {
 		assertEquals(
 			"/home/avery|backup.tar.gz|backup|tar.gz",
 			phrase.fill(
-				Filling(emptyList(), null, mapOf("archive" to "/home/avery/backup.tar.gz")),
+				Filling(
+					persistentListOf(),
+					null,
+					mapOf("archive" to "/home/avery/backup.tar.gz").toPersistentMap(),
+				),
 			),
 		)
 	}
@@ -293,8 +308,8 @@ class ActionsTest {
 		val all =
 			Actions.of(
 				Preferences(
-					actions = listOf(own),
-					menu = MenuSpec(hidden = listOf("builtin.copy-path")),
+					actions = listOf(own).toPersistentList(),
+					menu = MenuSpec(hidden = listOf("builtin.copy-path").toPersistentList()),
 				),
 			)
 
@@ -346,7 +361,11 @@ class ActionsTest {
 		assertFalse(folders.offered(files("a.png"), world))
 		assertTrue(
 			folders.offered(
-				Subject(On.Files, listOf(Thing.folder(home.resolve("Music"))), Where.Folder(home)),
+				Subject(
+					On.Files,
+					listOf(Thing.folder(home.resolve("Music"))).toPersistentList(),
+					Where.Folder(home),
+				),
 				world,
 			),
 		)
@@ -394,7 +413,7 @@ class ActionsTest {
 		val deep =
 			Subject(
 				On.Files,
-				listOf(Thing.folder(repo.resolve("browser/src"))),
+				listOf(Thing.folder(repo.resolve("browser/src"))).toPersistentList(),
 				Where.Folder(repo.resolve("browser")),
 			)
 
@@ -407,13 +426,13 @@ class ActionsTest {
 	fun whatAnActionsPlaceholdersNameMustBeThere() {
 		val real = action("""{"id": "r", "label": "R", "run": ["x", "{paths}"]}""")
 		val entry = Thing(Item.InPlace("src/main.c"), "main.c", ThingKind.File)
-		val virtual = Subject(On.Files, listOf(entry), Where.Results)
+		val virtual = Subject(On.Files, listOf(entry).toPersistentList(), Where.Results)
 
 		// A command that names paths is not offered for an entry that is nowhere on disk; nothing has to say so.
 		assertFalse(real.offered(virtual, Known()))
 		assertTrue(real.offered(files("a.txt"), Known()))
 		// With nothing chosen there is nothing for it to name.
-		assertFalse(real.offered(Subject(On.Files, emptyList(), Where.Results), Known()))
+		assertFalse(real.offered(Subject(On.Files, persistentListOf(), Where.Results), Known()))
 	}
 
 	// ---- menus ------------------------------------------------------------------------------------------------------
@@ -439,7 +458,12 @@ class ActionsTest {
 		Fixtures.picker(Choosing.Exploring()).copy(actions = actions)
 
 	private fun rowsOf(state: BrowserState, vararg names: String) =
-		Target.Rows(names.map { name -> state.rows.list.single { it.name == name } })
+		Target.Rows(
+			names
+				.map { name ->
+					state.rows.list.single { it.name == name }
+				}.toPersistentList(),
+		)
 
 	@Test
 	fun theUsersActionsAreAmongAFilesOwnInTheirSubmenus() {
@@ -505,7 +529,10 @@ class ActionsTest {
 
 		val hidden =
 			state.copy(
-				actions = state.actions.copy(hidden = setOf("upper", "builtin.rename", "half")),
+				actions =
+					state.actions.copy(
+						hidden = setOf("upper", "builtin.rename", "half").toPersistentSet(),
+					),
 			)
 
 		val menu = contextMenuOf(hidden, rowsOf(hidden, "notes.md"), world = Known()).labels()
@@ -559,11 +586,11 @@ class ActionsTest {
 				"Stamp",
 				listOf(
 					Invocation(
-						listOf("touch", "notes.stamp"),
+						listOf("touch", "notes.stamp").toPersistentList(),
 						home,
-						mapOf("folder" to home.toString()),
+						mapOf("folder" to home.toString()).toPersistentMap(),
 					),
-				),
+				).toPersistentList(),
 				After.Reread("notes.stamp"),
 			),
 			job,
@@ -723,7 +750,7 @@ class ActionsTest {
 		val found =
 			Subject(
 				On.Files,
-				listOf(Thing.file(home.resolve("Documents/letter.odt"))),
+				listOf(Thing.file(home.resolve("Documents/letter.odt"))).toPersistentList(),
 				Where.Results,
 			)
 
@@ -875,7 +902,8 @@ class ActionsTest {
 			)
 
 		val action = out.actions.single()
-		val placed = Placed(out.places.getValue("box"), mapOf("box" to "/b.box"))
+		val placed =
+			Placed(out.places.getValue("box"), mapOf("box" to "/b.box").toPersistentMap())
 
 		val subject =
 			Subject(
@@ -883,8 +911,8 @@ class ActionsTest {
 				listOf(
 					Thing(Item.InPlace("a/b/c.txt"), "c.txt", ThingKind.File),
 					Thing(Item.InPlace("a/d/"), "d", ThingKind.Folder),
-				),
-				Where.Place(placed, listOf("a")),
+				).toPersistentList(),
+				Where.Place(placed, listOf("a").toPersistentList()),
 			)
 
 		assertTrue(action.scratch)
@@ -895,7 +923,7 @@ class ActionsTest {
 				BrowserEvent.Did(
 					action,
 					subject,
-					mapOf("dest" to "/tmp/dest"),
+					mapOf("dest" to "/tmp/dest").toPersistentMap(),
 				),
 			)
 
@@ -922,7 +950,7 @@ class ActionsTest {
 				listOf(
 					"a/b/c.txt" to "c.txt",
 					"a/d/" to "d",
-				),
+				).toPersistentList(),
 			),
 			job.bring,
 		)
@@ -943,7 +971,10 @@ class ActionsTest {
 		assertFalse("Look inside" in menu.labels())
 		// Another application can be chosen for it this once, and not made the default of its type.
 		assertEquals(
-			Request.OpenWith(listOf(home.resolve("notes.md")), settable = false),
+			Request.OpenWith(
+				listOf(home.resolve("notes.md")).toPersistentList(),
+				settable = false,
+			),
 			menu.entries
 				.filterIsInstance<MenuEntry.Item<BrowserEvent>>()
 				.single { it.label == "Open with…" }

@@ -1,6 +1,8 @@
 package prism.browser
 
 import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import prism.platform.Os
 import prism.preferences.Held
 import prism.preferences.ListingKind
@@ -108,7 +110,8 @@ fun <A> assembled(
 					entry.menu.entries
 						.inOrderOf(arrangement) {
 							(it as? MenuEntry.Item)?.id
-						}.mapNotNull(::admitted),
+						}.mapNotNull(::admitted)
+						.toPersistentList(),
 				).let { menu { it.entries.forEach(::add) } }
 					.takeUnless { it.isEmpty() }
 					?.let { MenuEntry.Submenu(entry.label, it) }
@@ -300,7 +303,7 @@ private val SIDEBAR_HOLDS =
 	)
 
 /** Shown only with Shift held: what is rarely wanted, out of the way until it is. */
-private val SHIFT = Show.With(setOf(Held.Shift))
+private val SHIFT = Show.With(setOf(Held.Shift).toPersistentSet())
 
 private fun slot(id: String, show: Show = Show.Always) = Placed.Slot(id, show)
 

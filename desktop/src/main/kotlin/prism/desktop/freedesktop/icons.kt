@@ -9,6 +9,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.math.abs
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import prism.desktop.Icons
 import prism.desktop.asChildOfPrism
 import prism.shared.Published
@@ -36,7 +39,8 @@ import prism.shared.Published
 class IconThemes(
 	private val xdg: Xdg,
 	private val ask: (List<String>) -> String? = { asked(it, xdg) },
-	private val pixmaps: List<Path> = listOf(Path.of("/usr/share/pixmaps")),
+	private val pixmaps: PersistentList<Path> =
+		persistentListOf(Path.of("/usr/share/pixmaps")),
 ) : Icons {
 	/** What has been read and found, until it is read again: the themes looked in, in order, and each answer. */
 	private class Kept(
@@ -123,7 +127,9 @@ class IconThemes(
 				listOfNotNull(themeOf(HICOLOR).takeIf { themes.none { it.name == HICOLOR } })
 		)
 			// With no theme at all, there is still one to ask: of no directories, which finds nothing.
-			.ifEmpty { listOf(Theme(HICOLOR, emptyList(), emptyList(), emptyList())) }
+			.ifEmpty {
+				listOf(Theme(HICOLOR, persistentListOf(), persistentListOf(), persistentListOf()))
+			}
 	}
 
 	/**
@@ -170,15 +176,20 @@ class IconThemes(
 				.distinct()
 				.mapNotNull { path -> Directory.of(path, index[path]) }
 
-		return Theme(name, folders, directories, itemsOf(says["Inherits"], ','))
+		return Theme(
+			name,
+			folders.toPersistentList(),
+			directories.toPersistentList(),
+			itemsOf(says["Inherits"], ',').toPersistentList(),
+		)
 	}
 
 	/** A theme: where its pictures are, the directories it says it has, and the themes it falls back to. */
 	private class Theme(
 		val name: String,
-		val folders: List<Path>,
-		val directories: List<Directory>,
-		val inherits: List<String>,
+		val folders: PersistentList<Path>,
+		val directories: PersistentList<Directory>,
+		val inherits: PersistentList<String>,
 	) {
 		/** The directories in the order they are looked in for each size and scale asked for, worked out once. */
 		private val orders = ConcurrentHashMap<Pair<Int, Int>, List<Directory>>()

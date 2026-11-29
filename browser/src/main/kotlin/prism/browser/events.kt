@@ -3,6 +3,13 @@ package prism.browser
 import androidx.compose.runtime.Immutable
 import java.nio.file.Path
 import java.time.Instant
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import prism.desktop.Launched
 import prism.desktop.Opening
 import prism.desktop.Storage
@@ -406,17 +413,17 @@ sealed interface BrowserEvent : Input {
 	 * drive with none are deleted for good once the user says so.
 	 */
 	data class Trashed(
-		val rows: List<RowId>,
+		val rows: PersistentList<RowId>,
 	) : BrowserEvent
 
 	/** Rows deleted for good once the user says so (Shift+Delete, or their menu): in the trash's window, from the trash. */
 	data class AskedToErase(
-		val rows: List<RowId>,
+		val rows: PersistentList<RowId>,
 	) : BrowserEvent
 
 	/** Entries of the trash put back where they were (the trash's window). */
 	data class PutBack(
-		val rows: List<RowId>,
+		val rows: PersistentList<RowId>,
 	) : BrowserEvent
 
 	/** Every trash emptied, once the user says so. */
@@ -438,7 +445,7 @@ sealed interface BrowserEvent : Input {
 	 * kept and counted as before: it is only the page that does not list them.
 	 */
 	data class RecentHid(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 		val hidden: Boolean,
 	) : BrowserEvent
 
@@ -485,7 +492,7 @@ sealed interface BrowserEvent : Input {
 
 	/** Paths put on the clipboard as text, one to a line. */
 	data class CopiedPaths(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 	) : BrowserEvent
 
 	/** An empty file made in the folder shown, its name then typed over. */
@@ -493,12 +500,12 @@ sealed interface BrowserEvent : Input {
 
 	/** Rows put on the clipboard as files, to be copied where they are pasted (Ctrl+C). */
 	data class CopiedFiles(
-		val rows: List<RowId>,
+		val rows: PersistentList<RowId>,
 	) : BrowserEvent
 
 	/** Rows put on the clipboard as files, to be moved where they are pasted (Ctrl+X). */
 	data class CutFiles(
-		val rows: List<RowId>,
+		val rows: PersistentList<RowId>,
 	) : BrowserEvent
 
 	/** The files on the clipboard copied, or moved where they were cut, into [into]: the folder shown, where null. */
@@ -511,7 +518,7 @@ sealed interface BrowserEvent : Input {
 	 * may be the browser's own, dragged from its listing, or another application's.
 	 */
 	data class Dropped(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 		val spot: DropSpot,
 		val transfer: Transfer,
 	) : BrowserEvent
@@ -560,7 +567,7 @@ sealed interface BrowserEvent : Input {
 	data class Did(
 		val action: UserAction,
 		val subject: Subject,
-		val answers: Map<String, String> = emptyMap(),
+		val answers: PersistentMap<String, String> = persistentMapOf(),
 	) : BrowserEvent
 
 	/** The line an action asked for typed into. */
@@ -575,12 +582,12 @@ sealed interface BrowserEvent : Input {
 
 	/** The folder of the place shown at [within] gone to: a step of its path, clicked. */
 	data class WentWithin(
-		val within: List<String>,
+		val within: PersistentList<String>,
 	) : BrowserEvent
 
 	/** The rows a rectangle dragged out over the listing, from where no row is, takes in: chosen, in place of what was. */
 	data class Banded(
-		val rows: Set<RowId>,
+		val rows: PersistentSet<RowId>,
 	) : BrowserEvent
 
 	/** [task], under way, to be stopped: the button of what shows it running, or Escape. */
@@ -689,7 +696,7 @@ sealed interface Answer : Input {
 
 	data class Looked(
 		val lookup: Lookup,
-		val found: Map<Path, Found>,
+		val found: PersistentMap<Path, Found>,
 	) : Answer
 
 	/** What is at [path], which is what [text], typed where a place to go to is asked for, says as a path. */
@@ -738,14 +745,14 @@ sealed interface Answer : Input {
 	 */
 	data class EntriesRead(
 		val folder: Path,
-		val rows: Map<String, Row?>,
+		val rows: PersistentMap<String, Row?>,
 	) : Answer
 
 	/** What reading the results at [ranks] among [matches] on disk said of each, one for one ([Stats.read]). */
 	data class Stated(
 		val matches: Matches,
 		val ranks: Ranks,
-		val stats: List<Stat>,
+		val stats: PersistentList<Stat>,
 	) : Answer
 
 	/** [matches] in order by [column], from the least, as [Matches.orderedBy] works it out. */
@@ -790,7 +797,7 @@ sealed interface Answer : Input {
 	/** Lines [run] found, as its command printed them. */
 	data class TextFound(
 		val run: TextRun,
-		val hits: List<FileHit>,
+		val hits: PersistentList<FileHit>,
 	) : Answer
 
 	/** [run]'s command ended, as [ending] says. */
@@ -887,12 +894,12 @@ sealed interface Answer : Input {
 
 	/** The sections of the Recents page the user has collapsed, as the preferences now say: here, or in another window. */
 	data class RecentsFolded(
-		val collapsed: Set<RecentSection>,
+		val collapsed: PersistentSet<RecentSection>,
 	) : Answer
 
 	/** What is hidden from the Recents page, as the preferences (which any window may have changed) now say. */
 	data class RecentsHid(
-		val hidden: Set<Path>,
+		val hidden: PersistentSet<Path>,
 	) : Answer
 
 	/**
@@ -923,9 +930,9 @@ enum class Transfer {
 	/** [sources] given to [into] this way, as a change of the disk's. */
 	fun changeOf(sources: List<Path>, into: Path): Change =
 		when (this) {
-			Copy -> Change.Copy(sources, into)
-			Move -> Change.Move(sources, into)
-			Link -> Change.Link(sources, into)
+			Copy -> Change.Copy(sources.toPersistentList(), into)
+			Move -> Change.Move(sources.toPersistentList(), into)
+			Link -> Change.Link(sources.toPersistentList(), into)
 		}
 }
 
@@ -944,7 +951,7 @@ sealed interface DropSpot {
 /** Files on the clipboard, and whether they were cut (to be moved) or copied. */
 @Immutable
 data class FileClip(
-	val paths: List<Path>,
+	val paths: PersistentList<Path>,
 	val cut: Boolean,
 )
 
@@ -953,14 +960,14 @@ data class FileClip(
 sealed interface Request {
 	/** A window to choose an application to open [paths] with, and to make it the default. */
 	data class OpenWith(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 		/** Whether the application chosen can be made the default for their type: not where an action opens them. */
 		val settable: Boolean = true,
 	) : Request
 
 	/** A window of [paths]' properties. */
 	data class Properties(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 	) : Request
 
 	/** Another explorer, on [start]. */
@@ -1022,11 +1029,12 @@ sealed interface Task {
 @Immutable
 data class Work(
 	val task: Task,
-	val said: List<String> = emptyList(),
+	val said: PersistentList<String> = persistentListOf(),
 	val stopping: Boolean = false,
 ) {
 	/** This, having written [line]: the latest lines are kept, which are what a person waiting reads. */
-	fun saying(line: String): Work = copy(said = (said + line).takeLast(KEPT))
+	fun saying(line: String): Work =
+		copy(said = (said + line).takeLast(KEPT).toPersistentList())
 
 	companion object {
 		const val KEPT = 200
@@ -1045,7 +1053,7 @@ sealed interface After {
 
 	/** [paths] opened with their applications: what a place's entries, brought out, were brought out for. */
 	data class Open(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 	) : After
 }
 
@@ -1053,7 +1061,7 @@ sealed interface After {
 @Immutable
 data class Job(
 	val label: String,
-	val invocations: List<Invocation>,
+	val invocations: PersistentList<Invocation>,
 	val after: After = After.None,
 	/** A folder made for these commands to work in (their `{temp}`): removed, with all in it, when they end. */
 	val scratch: Path? = null,
@@ -1070,7 +1078,7 @@ data class Job(
 data class Delivery(
 	val from: Path,
 	val into: Path,
-	val entries: List<Pair<String, String>>?,
+	val entries: PersistentList<Pair<String, String>>?,
 )
 
 /**
@@ -1082,7 +1090,7 @@ data class Delivery(
 data class Pending(
 	val action: UserAction,
 	val subject: Subject,
-	val answers: Map<String, String> = emptyMap(),
+	val answers: PersistentMap<String, String> = persistentMapOf(),
 	val confirmed: Boolean = false,
 	val after: After? = null,
 )
@@ -1098,7 +1106,9 @@ data class Carried(
 ) {
 	/** These, brought out into [folder]. */
 	fun into(folder: Path): Pending =
-		pending.copy(answers = pending.answers + (question to folder.toString()))
+		pending.copy(
+			answers = (pending.answers + (question to folder.toString())).toPersistentMap(),
+		)
 }
 
 /**
@@ -1109,9 +1119,9 @@ data class Carried(
  */
 data class EntriesOut(
 	val place: String,
-	val values: Map<String, String>,
-	val within: List<String>,
-	val entries: List<Entry>,
+	val values: PersistentMap<String, String>,
+	val within: PersistentList<String>,
+	val entries: PersistentList<Entry>,
 ) : java.io.Serializable {
 	data class Entry(
 		val key: String,
@@ -1134,9 +1144,9 @@ data class EntriesOut(
 			// Plain collections, which are what is written when this goes to another process.
 			return EntriesOut(
 				where.placed.type.id,
-				HashMap(where.placed.values),
-				ArrayList(where.within),
-				ArrayList(entries),
+				HashMap(where.placed.values).toPersistentMap(),
+				ArrayList(where.within).toPersistentList(),
+				ArrayList(entries).toPersistentList(),
 			)
 		}
 	}
@@ -1168,12 +1178,12 @@ sealed interface Change {
 
 	/** [paths] moved to the trash, from where they can be put back. */
 	data class Trash(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 	) : Change
 
 	/** Entries put back from the trash where they were: what undoes moving them there. */
 	data class PutBack(
-		val entries: List<Trashed>,
+		val entries: PersistentList<Trashed>,
 	) : Change {
 		/** Where they go back to. */
 		val originals: List<Path> get() = entries.map { it.original }
@@ -1201,25 +1211,25 @@ sealed interface Change {
 
 	/** [sources] copied into [into], a name taken by something there given a free one ("a (copy).txt"). */
 	data class Copy(
-		val sources: List<Path>,
+		val sources: PersistentList<Path>,
 		val into: Path,
 	) : Change
 
 	/** A link to each of [sources] made in [into], under the source's name, or a free one ("Link to a.txt"). */
 	data class Link(
-		val sources: List<Path>,
+		val sources: PersistentList<Path>,
 		val into: Path,
 	) : Change
 
 	/** [sources] moved into [into], a name taken by something there given a free one. */
 	data class Move(
-		val sources: List<Path>,
+		val sources: PersistentList<Path>,
 		val into: Path,
 	) : Change
 
 	/** Each of [moves] moved exactly where it says, never over something there: what undoes a move. */
 	data class Relocate(
-		val moves: List<Moved>,
+		val moves: PersistentList<Moved>,
 	) : Change
 }
 
@@ -1242,12 +1252,12 @@ data class Untrashable(
 sealed interface Erasing {
 	/** Files where they are. */
 	data class Files(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 	) : Erasing
 
 	/** Entries of the trash. */
 	data class FromTrash(
-		val entries: List<Trashed>,
+		val entries: PersistentList<Trashed>,
 	) : Erasing
 
 	/** Everything in every trash. */
@@ -1273,7 +1283,7 @@ sealed interface ChangeResult {
 	 */
 	data class Trashed(
 		val undo: Change.PutBack,
-		val nowhere: List<Untrashable>,
+		val nowhere: PersistentList<Untrashable>,
 		val failed: String? = null,
 	) : ChangeResult
 }
@@ -1293,7 +1303,7 @@ sealed interface Lookup {
 	/** The names typed into the name field, to accept. */
 	data class Accepting(
 		val text: String,
-		override val paths: List<Path>,
+		override val paths: PersistentList<Path>,
 	) : Lookup
 }
 
@@ -1376,7 +1386,7 @@ sealed interface Effect {
 	 */
 	data class ReadEntries(
 		val folder: Path,
-		val names: Set<String>,
+		val names: PersistentSet<String>,
 	) : Asking
 
 	/** The results at [ranks] among [matches] read on disk, and what was read sent back as [Answer.Stated]. */
@@ -1393,7 +1403,7 @@ sealed interface Effect {
 
 	/** [paths] opened with their applications, sent back as [Answer.Opened]. */
 	data class Open(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 	) : Asking
 
 	/** A terminal started in [folder], sent back as [Answer.Started]. */
@@ -1510,7 +1520,7 @@ sealed interface Effect {
 
 	/** [paths] kept as [hidden] from the Recents page, or not: a preference, so every window, and the next, has it so. */
 	data class HideRecent(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 		val hidden: Boolean,
 	) : Effect
 
@@ -1543,7 +1553,7 @@ sealed interface Effect {
 sealed interface Outcome {
 	/** The paths chosen: at least one, absolute. */
 	data class Chosen(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 	) : Outcome {
 		init {
 			require(paths.isNotEmpty()) { "a picker that chose nothing was cancelled" }
@@ -1556,5 +1566,5 @@ sealed interface Outcome {
 /** The reducer's answer: the next state, and what it asks to be done. */
 data class Step(
 	val state: BrowserState,
-	val effects: List<Effect> = emptyList(),
+	val effects: PersistentList<Effect> = persistentListOf(),
 )

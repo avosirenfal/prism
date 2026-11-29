@@ -42,6 +42,9 @@ import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.CoroutineExceptionHandler
 import org.lwjgl.sdl.SDLEvents.SDL_EVENT_DROP_BEGIN
 import org.lwjgl.sdl.SDLEvents.SDL_EVENT_DROP_COMPLETE
@@ -909,7 +912,7 @@ class NativeWindow internal constructor(
 					event.text().textString() ?: "",
 					SDL_GetModState().toInt(),
 				).forEach(scene::sendKeyEvent)
-			SDL_EVENT_DROP_BEGIN -> foreign = ForeignDrop(emptyList(), null)
+			SDL_EVENT_DROP_BEGIN -> foreign = ForeignDrop(persistentListOf(), null)
 			SDL_EVENT_DROP_POSITION -> {
 				val drop = event.drop()
 				val own = app.drags.ownDropped()
@@ -924,24 +927,31 @@ class NativeWindow internal constructor(
 				// The pointer shows what the place under it would make of this process's own drag.
 				if (own != null)
 					app.drags.overOwn(effect)
-				foreign = foreign ?: ForeignDrop(emptyList(), null)
+				foreign = foreign ?: ForeignDrop(persistentListOf(), null)
 			}
 			SDL_EVENT_DROP_FILE ->
 				foreign =
-					(foreign ?: ForeignDrop(emptyList(), null)).let {
+					(foreign ?: ForeignDrop(persistentListOf(), null)).let {
 						it.copy(
 							files =
-								it.files +
-									listOfNotNull(
-										event.drop().dataString()?.let { path ->
-											Path.of(path)
-										},
-									),
+								(
+									it.files +
+										listOfNotNull(
+											event.drop().dataString()?.let { path ->
+												Path.of(path)
+											},
+										)
+								).toPersistentList(),
 						)
 					}
 			SDL_EVENT_DROP_TEXT ->
 				foreign =
-					(foreign ?: ForeignDrop(emptyList(), null)).copy(text = event.drop().dataString())
+					(
+						foreign ?: ForeignDrop(
+							persistentListOf(),
+							null,
+						)
+					).copy(text = event.drop().dataString())
 			SDL_EVENT_DROP_COMPLETE -> {
 				val drop = event.drop()
 
@@ -982,7 +992,7 @@ class NativeWindow internal constructor(
 
 	/** What another program is dragging over the window, as SDL has said so far. */
 	private data class ForeignDrop(
-		val files: List<Path>,
+		val files: PersistentList<Path>,
 		val text: String?,
 	)
 

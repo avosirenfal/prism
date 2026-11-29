@@ -6,6 +6,10 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import prism.desktop.FileTypes
 import prism.desktop.MimeType
 
@@ -49,13 +53,13 @@ class SharedMimeInfo(
 
 	/** The database read: literal names, extensions, other patterns, aliases and parents. */
 	private class Database(
-		val literals: Map<String, Glob>,
+		val literals: PersistentMap<String, Glob>,
 		/** Extensions where case counts, as they are written; and the rest, in lower case. */
-		val exactExtensions: Map<String, Glob>,
-		val extensions: Map<String, Glob>,
-		val others: List<Glob>,
-		val aliases: Map<MimeType, MimeType>,
-		val parents: Map<MimeType, List<MimeType>>,
+		val exactExtensions: PersistentMap<String, Glob>,
+		val extensions: PersistentMap<String, Glob>,
+		val others: PersistentList<Glob>,
+		val aliases: PersistentMap<MimeType, MimeType>,
+		val parents: PersistentMap<MimeType, PersistentList<MimeType>>,
 	)
 
 	private val database: Database by lazy { read() }
@@ -90,35 +94,43 @@ class SharedMimeInfo(
 
 		return Database(
 			literals =
-				literal.groupBy { it.pattern }.mapValues { (_, it) ->
-					it.maxBy(Glob::weight)
-				},
+				literal
+					.groupBy { it.pattern }
+					.mapValues { (_, it) ->
+						it.maxBy(Glob::weight)
+					}.toPersistentMap(),
 			exactExtensions =
 				extension
 					.filter { it.caseSensitive }
 					.groupBy { it.pattern.drop(2) }
-					.mapValues { (_, it) -> it.maxBy(Glob::weight) },
+					.mapValues { (_, it) -> it.maxBy(Glob::weight) }
+					.toPersistentMap(),
 			extensions =
 				extension
 					.filterNot { it.caseSensitive }
 					.groupBy { it.pattern.drop(2).lowercase(Locale.ROOT) }
-					.mapValues { (_, it) -> it.maxBy(Glob::weight) },
+					.mapValues { (_, it) -> it.maxBy(Glob::weight) }
+					.toPersistentMap(),
 			others =
-				(globs - literal.toSet() - extension.toSet()).sortedByDescending {
-					it.weight
-				},
+				(globs - literal.toSet() - extension.toSet())
+					.sortedByDescending {
+						it.weight
+					}.toPersistentList(),
 			aliases =
 				folders
 					.reversed()
 					.flatMap { lines(it.resolve("aliases")) }
 					.mapNotNull { it.split(' ').takeIf { p -> p.size == 2 } }
-					.associate { (alias, type) -> MimeType(alias) to MimeType(type) },
+					.associate { (alias, type) -> MimeType(alias) to MimeType(type) }
+					.toPersistentMap(),
 			parents =
 				folders
 					.reversed()
 					.flatMap { lines(it.resolve("subclasses")) }
 					.mapNotNull { it.split(' ').takeIf { p -> p.size == 2 } }
-					.groupBy({ MimeType(it[0]) }, { MimeType(it[1]) }),
+					.groupBy({ MimeType(it[0]) }, { MimeType(it[1]) })
+					.mapValues { it.value.toPersistentList() }
+					.toPersistentMap(),
 		)
 	}
 

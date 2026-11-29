@@ -8,6 +8,8 @@ import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
 import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.toPersistentMap
 import prism.platform.Os
 
 /*
@@ -37,7 +39,7 @@ enum class Keyboard(
 	 */
 	val aside: ModifierKey,
 	/** What each modifier is called, as a chord is shown and written. */
-	private val names: Map<ModifierKey, String>,
+	private val names: PersistentMap<ModifierKey, String>,
 ) {
 	Pc(
 		ModifierKey.Ctrl,
@@ -47,7 +49,7 @@ enum class Keyboard(
 			ModifierKey.Alt to "Alt",
 			ModifierKey.Shift to "Shift",
 			ModifierKey.Meta to "Meta",
-		),
+		).toPersistentMap(),
 	),
 	Mac(
 		ModifierKey.Meta,
@@ -57,7 +59,7 @@ enum class Keyboard(
 			ModifierKey.Alt to "Option",
 			ModifierKey.Shift to "Shift",
 			ModifierKey.Meta to "Cmd",
-		),
+		).toPersistentMap(),
 	),
 	;
 

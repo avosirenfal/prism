@@ -1,5 +1,7 @@
 package prism.index.query
 
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import prism.parsing.Always
 import prism.parsing.Parser
 import prism.parsing.Span
@@ -49,7 +51,7 @@ import prism.parsing.then
 /** A query's text, read into its terms. */
 data class QuerySyntax(
 	val text: String,
-	val terms: List<TermSyntax>,
+	val terms: PersistentList<TermSyntax>,
 )
 
 /**
@@ -178,7 +180,7 @@ sealed interface TextSyntax {
 	 */
 	data class Quoted(
 		override val span: Span,
-		val flags: List<Spanned<Char>>,
+		val flags: PersistentList<Spanned<Char>>,
 		val hashes: Span?,
 		val open: Span,
 		val content: Spanned<String>,
@@ -236,7 +238,10 @@ data class DepthSyntax(
 object QueryGrammar {
 	/** [text] read into its terms. Any text reads: what no rule expects is a term's junk, or a term of its own. */
 	fun read(text: String): QuerySyntax =
-		QuerySyntax(text, terms.parse(text, space.many().parse(text, 0).next).value)
+		QuerySyntax(
+			text,
+			terms.parse(text, space.many().parse(text, 0).next).value.toPersistentList(),
+		)
 
 	private val space = charThat { it.isWhitespace() }
 
@@ -317,7 +322,7 @@ object QueryGrammar {
 
 				TextSyntax.Quoted(
 					Span(start.start, closed?.span?.end ?: text.span.end),
-					flags,
+					flags.toPersistentList(),
 					hashes?.span,
 					open.span,
 					text,

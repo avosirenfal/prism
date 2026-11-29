@@ -2,6 +2,9 @@ package prism.launcher
 
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import prism.desktop.Application
 import prism.desktop.ApplicationAction
 import prism.desktop.Applications
@@ -29,15 +32,15 @@ object Programs {
 	) = Application(
 		"$id.desktop",
 		name,
-		emptySet(),
-		listOf(command),
+		persistentSetOf(),
+		listOf(command).toPersistentList(),
 		inTerminal = false,
 		icon = icon,
 		source = Path.of("/usr/share/applications/$id.desktop"),
 		generic = generic,
 		comment = comment,
-		keywords = keywords,
-		actions = actions,
+		keywords = keywords.toPersistentList(),
+		actions = actions.toPersistentList(),
 	)
 
 	val firefox =
@@ -48,11 +51,15 @@ object Programs {
 			"Browse the World Wide Web",
 			listOf("internet", "www", "browser"),
 			listOf(
-				ApplicationAction("new-window", "New Window", listOf("firefox", "--new-window")),
+				ApplicationAction(
+					"new-window",
+					"New Window",
+					listOf("firefox", "--new-window").toPersistentList(),
+				),
 				ApplicationAction(
 					"new-private-window",
 					"New Private Window",
-					listOf("firefox", "--private-window"),
+					listOf("firefox", "--private-window").toPersistentList(),
 				),
 			),
 		)

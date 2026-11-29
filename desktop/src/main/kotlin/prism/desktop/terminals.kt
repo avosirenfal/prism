@@ -1,6 +1,9 @@
 package prism.desktop
 
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 
 /*
  * Terminals, as a file manager opens one: in a folder ("Open terminal here"), or running a command there. Every
@@ -19,7 +22,7 @@ import java.nio.file.Path
 /** How a terminal is told the folder to start in: words, [FOLDER] standing for the folder in one of them. */
 @JvmInline
 value class FolderArgs private constructor(
-	val template: List<String>,
+	val template: PersistentList<String>,
 ) {
 	/** The words that say [folder]. */
 	fun words(folder: Path): List<String> =
@@ -29,16 +32,16 @@ value class FolderArgs private constructor(
 		const val FOLDER = "{folder}"
 
 		/** No words at all: it starts in the folder it is started in. */
-		val None = FolderArgs(emptyList())
+		val None = FolderArgs(persistentListOf())
 
 		/** The folder alone, a word of its own: what macOS's `open -a Terminal` takes. */
-		val Positional = FolderArgs(listOf(FOLDER))
+		val Positional = FolderArgs(listOf(FOLDER).toPersistentList())
 
 		/** An option the folder is joined to: `--working-directory=` and the folder, one word. */
-		fun joined(option: String) = FolderArgs(listOf(option + FOLDER))
+		fun joined(option: String) = FolderArgs(listOf(option + FOLDER).toPersistentList())
 
 		/** An option the folder follows as a word of its own: `--workdir`, then the folder. */
-		fun separate(option: String) = FolderArgs(listOf(option, FOLDER))
+		fun separate(option: String) = FolderArgs(listOf(option, FOLDER).toPersistentList())
 
 		/** As a desktop entry's `X-TerminalArgDir=` says it: an option ending in `=` takes the folder joined. */
 		fun ofOption(option: String): FolderArgs =
@@ -52,7 +55,7 @@ value class FolderArgs private constructor(
 		 * words that do not say it, or say it twice, which would tell a terminal no folder, or two.
 		 */
 		fun of(template: List<String>): FolderArgs? =
-			FolderArgs(template).takeIf {
+			FolderArgs(template.toPersistentList()).takeIf {
 				template.isEmpty() ||
 					template.count { FOLDER in it } == 1
 			}
@@ -63,7 +66,7 @@ value class FolderArgs private constructor(
 sealed interface ExecArg {
 	/** Words before the command (`-e`, `-x`, `--`, or none): the command's own words follow, each a word of its own. */
 	data class Before(
-		val words: List<String>,
+		val words: PersistentList<String>,
 	) : ExecArg
 
 	/** It cannot be given a command on its command line (macOS's Terminal through `open`). */
@@ -72,7 +75,7 @@ sealed interface ExecArg {
 	companion object {
 		/** As a desktop entry's `X-TerminalArgExec=` says it: none (the command follows as it is), or the option. */
 		fun of(option: String): ExecArg =
-			Before(listOfNotNull(option.takeIf { it.isNotEmpty() }))
+			Before(listOfNotNull(option.takeIf { it.isNotEmpty() }).toPersistentList())
 	}
 }
 
@@ -82,7 +85,7 @@ sealed interface ExecArg {
  */
 data class Terminal(
 	val name: String,
-	val program: List<String>,
+	val program: PersistentList<String>,
 	val folder: FolderArgs,
 	val exec: ExecArg,
 ) {
@@ -175,7 +178,7 @@ object Placeholders {
 /** A command line that opens a terminal in a folder: [words], [Placeholders.FOLDER] once in them, and no command. */
 @JvmInline
 value class FolderLine private constructor(
-	val words: List<String>,
+	val words: PersistentList<String>,
 ) {
 	/** The command line for [folder]. */
 	fun filled(folder: Path): List<String> =
@@ -185,7 +188,7 @@ value class FolderLine private constructor(
 		/** [words] as such a line, or why they are not one. */
 		fun of(words: List<String>): Read<FolderLine> =
 			Placeholders.wrongIn(words, command = false)?.let { Read.Wrong(it) }
-				?: Read.Right(FolderLine(words))
+				?: Read.Right(FolderLine(words.toPersistentList()))
 	}
 }
 
@@ -195,7 +198,7 @@ value class FolderLine private constructor(
  */
 @JvmInline
 value class CommandLine private constructor(
-	val words: List<String>,
+	val words: PersistentList<String>,
 ) {
 	/** The command line for [command] in [folder]: the command's words, each a word of its own, where it says. */
 	fun filled(folder: Path, command: List<String>): List<String> =
@@ -211,7 +214,7 @@ value class CommandLine private constructor(
 	companion object {
 		fun of(words: List<String>): Read<CommandLine> =
 			Placeholders.wrongIn(words, command = true)?.let { Read.Wrong(it) }
-				?: Read.Right(CommandLine(words))
+				?: Read.Right(CommandLine(words.toPersistentList()))
 	}
 }
 
@@ -230,7 +233,7 @@ sealed interface Read<out T> {
 object KnownTerminals {
 	private fun joined(option: String) = FolderArgs.joined(option)
 
-	private fun before(vararg words: String) = ExecArg.Before(words.toList())
+	private fun before(vararg words: String) = ExecArg.Before(words.toPersistentList())
 
 	/** On Linux and the BSDs, by the name of their program: the first found on the `PATH` is the one used, in this order. */
 	val unix: List<Terminal> =
@@ -238,60 +241,115 @@ object KnownTerminals {
 			// One process for all its windows, unless it is told otherwise: then the window opens where it likes.
 			// Told a folder, Ghostty opens it in a process of its own: its one process for every window (GTK's single
 			// instance) is for launches given no options, and would open where it likes.
-			Terminal("Ghostty", listOf("ghostty"), joined("--working-directory="), before("-e")),
-			Terminal("foot", listOf("foot"), joined("--working-directory="), before()),
-			Terminal("kitty", listOf("kitty"), joined("--directory="), before()),
 			Terminal(
-				"Alacritty",
-				listOf("alacritty"),
+				"Ghostty",
+				listOf("ghostty").toPersistentList(),
 				joined("--working-directory="),
 				before("-e"),
 			),
-			Terminal("WezTerm", listOf("wezterm", "start"), joined("--cwd="), before("--")),
-			Terminal("Rio", listOf("rio"), joined("--working-dir="), before("-e")),
-			Terminal("Ptyxis", listOf("ptyxis"), joined("--working-directory="), before("--")),
-			Terminal("Console", listOf("kgx"), joined("--working-directory="), before("--")),
 			Terminal(
-				"GNOME Terminal",
-				listOf("gnome-terminal"),
+				"foot",
+				listOf("foot").toPersistentList(),
+				joined("--working-directory="),
+				before(),
+			),
+			Terminal(
+				"kitty",
+				listOf("kitty").toPersistentList(),
+				joined("--directory="),
+				before(),
+			),
+			Terminal(
+				"Alacritty",
+				listOf("alacritty").toPersistentList(),
+				joined("--working-directory="),
+				before("-e"),
+			),
+			Terminal(
+				"WezTerm",
+				listOf("wezterm", "start").toPersistentList(),
+				joined("--cwd="),
+				before("--"),
+			),
+			Terminal(
+				"Rio",
+				listOf("rio").toPersistentList(),
+				joined("--working-dir="),
+				before("-e"),
+			),
+			Terminal(
+				"Ptyxis",
+				listOf("ptyxis").toPersistentList(),
 				joined("--working-directory="),
 				before("--"),
 			),
-			Terminal("Konsole", listOf("konsole"), FolderArgs.separate("--workdir"), before("-e")),
+			Terminal(
+				"Console",
+				listOf("kgx").toPersistentList(),
+				joined("--working-directory="),
+				before("--"),
+			),
+			Terminal(
+				"GNOME Terminal",
+				listOf("gnome-terminal").toPersistentList(),
+				joined("--working-directory="),
+				before("--"),
+			),
+			Terminal(
+				"Konsole",
+				listOf("konsole").toPersistentList(),
+				FolderArgs.separate("--workdir"),
+				before("-e"),
+			),
 			Terminal(
 				"Xfce Terminal",
-				listOf("xfce4-terminal"),
+				listOf("xfce4-terminal").toPersistentList(),
 				joined("--working-directory="),
 				before("-x"),
 			),
 			Terminal(
 				"MATE Terminal",
-				listOf("mate-terminal"),
+				listOf("mate-terminal").toPersistentList(),
 				joined("--working-directory="),
 				before("-x"),
 			),
-			Terminal("Tilix", listOf("tilix"), joined("--working-directory="), before("-x")),
+			Terminal(
+				"Tilix",
+				listOf("tilix").toPersistentList(),
+				joined("--working-directory="),
+				before("-x"),
+			),
 			Terminal(
 				"Terminator",
-				listOf("terminator"),
+				listOf("terminator").toPersistentList(),
 				joined("--working-directory="),
 				before("-x"),
 			),
 			Terminal(
 				"LXTerminal",
-				listOf("lxterminal"),
+				listOf("lxterminal").toPersistentList(),
 				joined("--working-directory="),
 				before("-e"),
 			),
 			Terminal(
 				"QTerminal",
-				listOf("qterminal"),
+				listOf("qterminal").toPersistentList(),
 				FolderArgs.separate("--workdir"),
 				before("-e"),
 			),
-			Terminal("st", listOf("st"), FolderArgs.separate("-d"), before("-e")),
-			Terminal("urxvt", listOf("urxvt"), FolderArgs.separate("-cd"), before("-e")),
-			Terminal("XTerm", listOf("xterm"), FolderArgs.None, before("-e")),
+			Terminal(
+				"st",
+				listOf("st").toPersistentList(),
+				FolderArgs.separate("-d"),
+				before("-e"),
+			),
+			Terminal(
+				"urxvt",
+				listOf("urxvt").toPersistentList(),
+				FolderArgs.separate("-cd"),
+				before("-e"),
+			),
+			Terminal("XTerm", listOf("xterm").toPersistentList(), FolderArgs.None, before("-e")),
 		)
 
 	/**
@@ -305,7 +363,7 @@ object KnownTerminals {
 			MacTerminal.of(BundleIdentifier("com.mitchellh.ghostty")) { bundle ->
 				Terminal(
 					"Ghostty",
-					listOf("open", "-nb", bundle, "--args"),
+					listOf("open", "-nb", bundle, "--args").toPersistentList(),
 					joined("--working-directory="),
 					before("-e"),
 				)
@@ -313,7 +371,7 @@ object KnownTerminals {
 			MacTerminal.of(BundleIdentifier("com.googlecode.iterm2")) { bundle ->
 				Terminal(
 					"iTerm",
-					listOf("open", "-b", bundle),
+					listOf("open", "-b", bundle).toPersistentList(),
 					FolderArgs.Positional,
 					ExecArg.Unsupported,
 				)
@@ -321,7 +379,7 @@ object KnownTerminals {
 			MacTerminal.of(BundleIdentifier("com.apple.Terminal")) { bundle ->
 				Terminal(
 					"Terminal",
-					listOf("open", "-b", bundle),
+					listOf("open", "-b", bundle).toPersistentList(),
 					FolderArgs.Positional,
 					ExecArg.Unsupported,
 				)
@@ -331,10 +389,15 @@ object KnownTerminals {
 	/** On Windows: Windows Terminal (`wt.exe -d`), and PowerShell in a console of its own where there is none. */
 	val windows: List<Terminal> =
 		listOf(
-			Terminal("Windows Terminal", listOf("wt.exe"), FolderArgs.separate("-d"), before()),
+			Terminal(
+				"Windows Terminal",
+				listOf("wt.exe").toPersistentList(),
+				FolderArgs.separate("-d"),
+				before(),
+			),
 			Terminal(
 				"PowerShell",
-				listOf("cmd.exe", "/c", "start", "", "powershell.exe", "-NoExit"),
+				listOf("cmd.exe", "/c", "start", "", "powershell.exe", "-NoExit").toPersistentList(),
 				FolderArgs.None,
 				before("-Command"),
 			),
@@ -347,7 +410,7 @@ object KnownTerminals {
 		return unix.firstOrNull { it.program.first() == name }?.let {
 			it.copy(
 				program =
-					listOf(program) + it.program.drop(1),
+					(listOf(program) + it.program.drop(1)).toPersistentList(),
 			)
 		}
 	}
@@ -395,10 +458,10 @@ data class TerminalOption(
  */
 data class TerminalOptions(
 	val preferred: String?,
-	val options: List<TerminalOption>,
+	val options: PersistentList<TerminalOption>,
 ) {
 	companion object {
-		val NONE = TerminalOptions(null, emptyList())
+		val NONE = TerminalOptions(null, persistentListOf())
 	}
 }
 
@@ -427,13 +490,17 @@ fun TerminalChoice.commandIn(
 			is TerminalChoice.CommandLines ->
 				return when {
 					command == null ->
-						inFolder?.let { TerminalCommand.Ready(it.filled(folder)) }
+						inFolder?.let { TerminalCommand.Ready(it.filled(folder).toPersistentList()) }
 							?: TerminalCommand.Failed(
 								"the terminal",
 								"No command line is set for opening a folder.",
 							)
 					else ->
-						running?.let { TerminalCommand.Ready(it.filled(folder, command)) }
+						running?.let {
+							TerminalCommand.Ready(
+								it.filled(folder, command).toPersistentList(),
+							)
+						}
 							?: TerminalCommand.Failed(
 								"the terminal",
 								"No command line is set for running a command.",
@@ -451,14 +518,16 @@ fun TerminalChoice.commandIn(
 			is TerminalChoice.Unreadable -> return TerminalCommand.Failed("the terminal", why)
 		}
 
-	return terminal.opening(folder, command)?.let(TerminalCommand::Ready)
+	return terminal.opening(folder, command)?.let {
+		TerminalCommand.Ready(it.toPersistentList())
+	}
 		?: TerminalCommand.Failed(terminal.name, "It can't run a command.")
 }
 
 /** The command a terminal is opened with, or why there is none. */
 sealed interface TerminalCommand {
 	data class Ready(
-		val words: List<String>,
+		val words: PersistentList<String>,
 	) : TerminalCommand
 
 	data class Failed(

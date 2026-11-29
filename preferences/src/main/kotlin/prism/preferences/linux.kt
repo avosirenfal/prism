@@ -1,6 +1,13 @@
+@file:UseSerializers(PersistentMapSerializer::class)
+
 package prism.preferences
 
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
+import prism.shared.PersistentMapSerializer
 
 /*
  * What is asked of Linux's desktop alone. Written to the preferences file on every platform, as every preference is,
@@ -18,7 +25,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class LinuxPreferences(
 	val newInstance: Boolean = true,
-	val newInstanceByType: Map<String, Boolean> = emptyMap(),
+	val newInstanceByType: PersistentMap<String, Boolean> = persistentMapOf(),
 ) {
 	/**
 	 * Whether a file of the type [lineage] begins with (then each type it is a kind of, nearest first) opens in a new
@@ -37,10 +44,12 @@ data class LinuxPreferences(
 
 		return copy(
 			newInstanceByType =
-				if (newInstance == newInstanceFor(lineage.drop(1)))
-					newInstanceByType - type
-				else
-					newInstanceByType + (type to newInstance),
+				(
+					if (newInstance == newInstanceFor(lineage.drop(1)))
+						newInstanceByType - type
+					else
+						newInstanceByType + (type to newInstance)
+				).toPersistentMap(),
 		)
 	}
 }

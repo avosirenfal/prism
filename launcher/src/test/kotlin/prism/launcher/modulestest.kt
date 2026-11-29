@@ -1,6 +1,7 @@
 package prism.launcher
 
 import java.time.Instant
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -18,7 +19,10 @@ class ModulesTest {
 	) : LauncherModule {
 		override val id = ModuleId("tried")
 		override val title = "Tried"
-		override val reach = Reach.AlsoBare(listOf(Prefix.Word("t"), Prefix.Sign(">")))
+		override val reach =
+			Reach.AlsoBare(
+				listOf(Prefix.Word("t"), Prefix.Sign(">")).toPersistentList(),
+			)
 
 		override fun bare(query: String): ModuleAnswer? =
 			query.takeIf { it.startsWith("fire") }?.let {
@@ -34,7 +38,7 @@ class ModulesTest {
 								"Shout",
 								ModuleAct.Copy(it.uppercase()),
 							),
-						),
+						).toPersistentList(),
 				)
 			}
 
@@ -51,7 +55,7 @@ class ModulesTest {
 				rows =
 					listOf(
 						ModuleRow("more", "$text more", "", "Word", ModuleAct.Put("$text more")),
-					),
+					).toPersistentList(),
 			)
 	}
 
@@ -208,7 +212,10 @@ class ModulesTest {
 			state(
 				Tried(
 					Strength.Certain,
-					BannerKey.Menu("More", listOf(ModuleChoice("Copy it", ModuleAct.Copy("it")))),
+					BannerKey.Menu(
+						"More",
+						listOf(ModuleChoice("Copy it", ModuleAct.Copy("it"))).toPersistentList(),
+					),
 				),
 				query = "fire",
 			).after(LauncherEvent.Answered).state
@@ -235,7 +242,7 @@ class ModulesTest {
 			object : LauncherModule {
 				override val id = ModuleId("other")
 				override val title = "Other"
-				override val reach = Reach.ByPrefix(listOf(Prefix.Sign("=")))
+				override val reach = Reach.ByPrefix(listOf(Prefix.Sign("=")).toPersistentList())
 
 				override fun bare(query: String): ModuleAnswer? = error("only by prefix")
 
@@ -248,7 +255,7 @@ class ModulesTest {
 			state(
 				Tried(),
 				object : LauncherModule by other {
-					override val reach = Reach.ByPrefix(listOf(Prefix.Word("o")))
+					override val reach = Reach.ByPrefix(listOf(Prefix.Word("o")).toPersistentList())
 				},
 				query = "x",
 			).shown,

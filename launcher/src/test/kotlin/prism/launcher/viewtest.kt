@@ -29,6 +29,8 @@ import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Surface
@@ -399,7 +401,9 @@ class LauncherViewTest {
 		launching { session, desktop, _, _ ->
 			desktop.installed =
 				(1..40).map { Programs.application("app%02d".format(it), "Program %02d".format(it)) }
-			session.send(LauncherEvent.ApplicationsRead(desktop.applications.all()))
+			session.send(
+				LauncherEvent.ApplicationsRead(desktop.applications.all().toPersistentList()),
+			)
 			waitForIdle()
 			assertEquals(
 				0,
@@ -516,7 +520,7 @@ class LauncherViewTest {
 							"~/Music",
 							"FLAC audio",
 						),
-					),
+					).toPersistentList(),
 					1284,
 				),
 			).state.let { step(it, LauncherEvent.Moved(1)).state }
@@ -536,7 +540,7 @@ class LauncherViewTest {
 		val own =
 			step(
 				step(first, LauncherEvent.Typed("prism")).state,
-				LauncherEvent.FilesArrived("prism", emptyList(), 0),
+				LauncherEvent.FilesArrived("prism", persistentListOf(), 0),
 			).state
 
 		val help =
@@ -559,7 +563,10 @@ class LauncherViewTest {
 				step(first, LauncherEvent.Typed("quarterly")).state,
 				LauncherEvent.FilesArrived(
 					"quarterly",
-					typed.entries.filterIsInstance<Entry.File>().take(1),
+					typed.entries
+						.filterIsInstance<Entry.File>()
+						.take(1)
+						.toPersistentList(),
 					1,
 				),
 			).state.let { found ->

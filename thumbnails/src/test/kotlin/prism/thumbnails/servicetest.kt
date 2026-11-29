@@ -11,6 +11,8 @@ import kotlin.io.path.writeBytes
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -95,7 +97,7 @@ class ThumbnailServiceTest {
 		ThumbnailSettings(
 			folder = root.toString(),
 			budget = budget,
-			thumbnailers = listOf(film),
+			thumbnailers = listOf(film).toPersistentList(),
 		)
 
 	/** What watches a cache's folders in a test: nothing, until the test says a name changed. */
@@ -229,7 +231,7 @@ class ThumbnailServiceTest {
 	fun aFileNothingMakesAPictureOfHasNoneAndNothingIsRemembered() =
 		runBlocking {
 			val notes = file("notes.txt")
-			val nothing = service(settings().copy(off = setOf("fake")))
+			val nothing = service(settings().copy(off = setOf("fake").toPersistentSet()))
 
 			assertEquals(Found.None, nothing.find(notes, 256))
 			assertEquals(Found.None, nothing.find(file("film.vid"), 256))
@@ -570,7 +572,7 @@ class ThumbnailServiceTest {
 		val set =
 			settings().copy(
 				size = ThumbnailSize.XLarge,
-				off = setOf("ffmpeg"),
+				off = setOf("ffmpeg").toPersistentSet(),
 				nearby = 40,
 			)
 

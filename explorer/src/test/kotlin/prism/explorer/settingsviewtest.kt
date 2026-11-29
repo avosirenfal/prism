@@ -24,6 +24,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -336,7 +337,7 @@ class SettingsViewTest {
 						TerminalOption("Ghostty", "ghostty", installed = true),
 						TerminalOption("foot", "foot", installed = true),
 						TerminalOption("kitty", "kitty", installed = false),
-					),
+					).toPersistentList(),
 				)
 
 			setContent {

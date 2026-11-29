@@ -43,6 +43,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 
 /*
  * A result's actions, as a menu over it: what Listary shows for the right arrow on a result, and Raycast in its
@@ -58,7 +61,7 @@ import kotlin.math.roundToInt
  */
 @Immutable
 class ActionMenu<A> private constructor(
-	val actions: List<A>,
+	val actions: PersistentList<A>,
 	val on: Int,
 ) {
 	/** The action the arrows are on: what Enter does. */
@@ -88,7 +91,7 @@ class ActionMenu<A> private constructor(
 	companion object {
 		/** A menu of [actions], the arrows on the first; none, of no actions. */
 		fun <A> of(actions: List<A>): ActionMenu<A>? =
-			actions.takeIf { it.isNotEmpty() }?.let { ActionMenu(it, 0) }
+			actions.takeIf { it.isNotEmpty() }?.let { ActionMenu(it.toPersistentList(), 0) }
 	}
 }
 
@@ -96,7 +99,7 @@ class ActionMenu<A> private constructor(
 @Immutable
 data class MenuLine(
 	val label: String,
-	val keys: List<String> = emptyList(),
+	val keys: PersistentList<String> = persistentListOf(),
 )
 
 /** The sizes of an actions menu. */

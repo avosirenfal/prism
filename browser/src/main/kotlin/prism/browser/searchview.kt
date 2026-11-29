@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import java.nio.file.Path
+import kotlinx.collections.immutable.toPersistentList
 import prism.index.query.Problem
 import prism.index.query.QueryHelp
 import prism.index.query.QueryText
@@ -184,7 +185,10 @@ internal fun SearchLayer(
 					ActionMenuLayer(anchor, { onEvent(BrowserEvent.MatchMenuClosed) }) {
 						ActionMenuPanel(
 							menu.actions.actions.mapIndexed { at, action ->
-								MenuLine(action.label, listOf("↵").takeIf { at == 0 }.orEmpty())
+								MenuLine(
+									action.label,
+									listOf("↵").takeIf { at == 0 }.orEmpty().toPersistentList(),
+								)
 							},
 							menu.actions.on,
 							{ onEvent(BrowserEvent.MatchActionChosen(it)) },

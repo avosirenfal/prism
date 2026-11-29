@@ -10,6 +10,8 @@ import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readLines
 import kotlin.io.path.readText
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 
 /*
  * Linux's graphics devices and libraries, as every distribution has them: the devices as the kernel lists them in sysfs,
@@ -47,7 +49,7 @@ class SysfsDevices(
 						it.resolve("subsystem").let { link -> !linksTo(link, "pci") }
 				}.map(::otherDevice)
 
-		return DevicesFound.Found(controllers + others)
+		return DevicesFound.Found((controllers + others).toPersistentList())
 	}
 
 	private fun pciDevice(device: Path): GraphicsDevice {
@@ -67,7 +69,7 @@ class SysfsDevices(
 			vendor,
 			device.name,
 			driver,
-			nodesOf(device, driver),
+			nodesOf(device, driver).toPersistentList(),
 			named = modelName != null,
 		)
 	}
@@ -81,7 +83,7 @@ class SysfsDevices(
 			Vendor.of(0, name),
 			device.name,
 			driver,
-			nodesOf(device, driver),
+			nodesOf(device, driver).toPersistentList(),
 			// Its driver's name, which OpenGL's renderer says better where it runs on it.
 			named = false,
 		)
@@ -183,7 +185,7 @@ class SysfsDevices(
  * `AD102 [GeForce RTX 4090]`).
  */
 class PciNames(
-	private val files: List<Path>,
+	private val files: PersistentList<Path>,
 ) {
 	/** [vendor]'s name and [model]'s, each where the list has it. */
 	fun of(vendor: Int, model: Int?): Pair<String?, String?> {
@@ -225,17 +227,19 @@ class PciNames(
 		/** The list where systems keep it: hwdata's, pciutils', and under each of the desktop's data folders. */
 		fun system(): PciNames =
 			PciNames(
-				listOf(
-					"/usr/share/hwdata/pci.ids",
-					"/usr/share/misc/pci.ids",
-					"/usr/share/pci.ids",
-				).map(Path::of) +
-					System
-						.getenv("XDG_DATA_DIRS")
-						.orEmpty()
-						.split(':')
-						.filter { it.isNotBlank() }
-						.map { Path.of(it, "hwdata", "pci.ids") },
+				(
+					listOf(
+						"/usr/share/hwdata/pci.ids",
+						"/usr/share/misc/pci.ids",
+						"/usr/share/pci.ids",
+					).map(Path::of) +
+						System
+							.getenv("XDG_DATA_DIRS")
+							.orEmpty()
+							.split(':')
+							.filter { it.isNotBlank() }
+							.map { Path.of(it, "hwdata", "pci.ids") }
+				).toPersistentList(),
 			)
 	}
 }

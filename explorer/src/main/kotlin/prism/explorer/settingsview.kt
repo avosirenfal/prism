@@ -56,6 +56,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import java.nio.file.Path
 import kotlin.math.roundToInt
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import prism.browser.Act
@@ -944,11 +946,13 @@ private fun FiltersSection(settings: Settings, onChange: (Settings) -> Unit) {
 							filtered(
 								filters.copy(
 									kinds =
-										if (it)
-											filters.kinds + shown
-										else
-											filters.kinds -
-												shown,
+										(
+											if (it)
+												filters.kinds + shown
+											else
+												filters.kinds -
+													shown
+										).toPersistentSet(),
 								),
 							)
 						}
@@ -1087,18 +1091,23 @@ private fun TerminalPage(
 	val groups =
 		listOf<OptionGroup<TerminalPick>>(
 			OptionGroup(
-				listOfNotNull<TerminalPick>(
-					TerminalPick.Automatic.takeIf {
-						terminals.preferred !=
-							null ||
-							pick == it
-					},
-				) +
-					installed.map { TerminalPick.Named(it.name) } +
-					TerminalPick.Custom,
+				(
+					listOfNotNull<TerminalPick>(
+						TerminalPick.Automatic.takeIf {
+							terminals.preferred !=
+								null ||
+								pick == it
+						},
+					) +
+						installed.map { TerminalPick.Named(it.name) } +
+						TerminalPick.Custom
+				).toPersistentList(),
 			),
 			OptionGroup(
-				missing.map<TerminalOption, TerminalPick> { TerminalPick.Named(it.name) },
+				missing
+					.map<TerminalOption, TerminalPick> {
+						TerminalPick.Named(it.name)
+					}.toPersistentList(),
 				heading = "Not installed",
 				faint = true,
 			),

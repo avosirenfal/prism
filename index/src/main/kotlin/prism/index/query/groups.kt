@@ -1,11 +1,14 @@
 package prism.index.query
 
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.toPersistentSet
+
 /**
  * `type:` groups: extensions that are one kind of thing, in lower case. A name is of a group where any of its
  * extensions is (`archive.tar.gz` is an archive by `gz`, and by `tar.gz` too).
  */
 enum class Group(
-	val extensions: Set<String>,
+	val extensions: PersistentSet<String>,
 ) {
 	Archive(
 		"7z",
@@ -223,7 +226,7 @@ enum class Group(
 	),
 	;
 
-	constructor(vararg extensions: String) : this(extensions.toSet())
+	constructor(vararg extensions: String) : this(extensions.toPersistentSet())
 
 	init {
 		require(

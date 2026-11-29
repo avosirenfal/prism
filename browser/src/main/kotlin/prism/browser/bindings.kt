@@ -9,6 +9,10 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import prism.preferences.Preferences
 import prism.preferences.Role
 import java.awt.event.KeyEvent as AwtKeys
@@ -653,11 +657,14 @@ class Bindings(
 
 	private val Bindable.inSearch: Boolean get() = (this as? Scoped)?.scope == Scope.Search
 
-	/** What the preferences say of these: each action whose chords are not its defaults. */
-	fun differences(): Map<String, List<String>> =
+	/** What the preferences say of these: each action whose chords are not its defaults, as the preferences keep it. */
+	fun differences(): PersistentMap<String, PersistentList<String>> =
 		chords.keys
 			.filter { of(it) != it.defaultsOn(keyboard) }
-			.associate { action -> action.key to of(action).map { it.toString() } }
+			.associate { action ->
+				action.key to
+					of(action).map { it.toString() }.toPersistentList()
+			}.toPersistentMap()
 
 	override fun equals(other: Any?): Boolean = other is Bindings && chords == other.chords
 

@@ -7,6 +7,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -93,7 +94,8 @@ class FfmpegTest {
 
 	@Test
 	fun whatItIsForIsWhatThatFfmpegReads() {
-		val ffmpeg = Ffmpeg(Path.of("/usr/bin/ffmpeg"), Ffmpeg.demuxersOf(six))
+		val ffmpeg =
+			Ffmpeg(Path.of("/usr/bin/ffmpeg"), Ffmpeg.demuxersOf(six).toPersistentSet())
 
 		assertEquals(Medium.Film, ffmpeg.mediumOf("mkv"))
 		assertEquals(Medium.Film, ffmpeg.mediumOf("mp4"))
@@ -112,7 +114,10 @@ class FfmpegTest {
 		assertFalse(ffmpeg.handles.byName("pdf"))
 
 		// One that reads nothing prism knows is for nothing.
-		assertEquals(Handles(), Ffmpeg(Path.of("/usr/bin/ffmpeg"), setOf("alsa")).handles)
+		assertEquals(
+			Handles(),
+			Ffmpeg(Path.of("/usr/bin/ffmpeg"), setOf("alsa").toPersistentSet()).handles,
+		)
 
 		// No extension is two kinds of thing at once.
 		val twice =
@@ -126,7 +131,7 @@ class FfmpegTest {
 
 	@Test
 	fun itsCommandsAreShownAsTheyAreRun() {
-		val ffmpeg = Ffmpeg(Path.of("/opt/ffmpeg/bin/ffmpeg"), setOf("mov"))
+		val ffmpeg = Ffmpeg(Path.of("/opt/ffmpeg/bin/ffmpeg"), setOf("mov").toPersistentSet())
 		val film = ffmpeg.commands.getValue(Medium.Film).written
 
 		assertEquals("/opt/ffmpeg/bin/ffmpeg", film.first())

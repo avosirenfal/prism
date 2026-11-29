@@ -28,6 +28,10 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -657,7 +661,9 @@ class RecentsTest {
 		// Of those the picker's filter of names admits; and none at all, for a picker of folders.
 		assertEquals(
 			listOf("pictures/shot.png"),
-			services(index).page(TypeFilter("Images", listOf("*.png", "*.jpg"))).newFiles(),
+			services(
+				index,
+			).page(TypeFilter("Images", listOf("*.png", "*.jpg").toPersistentList())).newFiles(),
 		)
 		assertEquals(emptyList<String>(), services(index).page(files = null).newFiles())
 		// With no index, there are none to show.
@@ -812,7 +818,7 @@ class RecentsTest {
 				),
 			).state
 
-		val empty = drawn(Choosing.OneFile(), asker, RecentPage(emptyList(), now))
+		val empty = drawn(Choosing.OneFile(), asker, RecentPage(persistentListOf(), now))
 
 		assertEquals(
 			listOf("New files", "Recent folders for this application", "Recent folders"),
@@ -830,8 +836,17 @@ class RecentsTest {
 		)
 
 		// One section collapsed, and every one: each its heading alone, saying how many it holds.
-		val one = step(picker, Answer.RecentsFolded(setOf(RecentSection.NewFiles))).state
-		val all = step(picker, Answer.RecentsFolded(RecentSection.entries.toSet())).state
+		val one =
+			step(
+				picker,
+				Answer.RecentsFolded(setOf(RecentSection.NewFiles).toPersistentSet()),
+			).state
+
+		val all =
+			step(
+				picker,
+				Answer.RecentsFolded(RecentSection.entries.toPersistentSet()),
+			).state
 
 		listOf(
 			"collapse-open-light" to Triple(picker, Palette.Light, 1100 to 760),
@@ -1054,7 +1069,11 @@ class RecentsTest {
 		assertTrue("\"application\"" in Files.readString(file))
 
 		// Another window, told what the preferences say: collapsed there too; and told otherwise, open again.
-		val other = step(open, Answer.RecentsFolded(setOf(RecentSection.Application))).state
+		val other =
+			step(
+				open,
+				Answer.RecentsFolded(setOf(RecentSection.Application).toPersistentSet()),
+			).state
 
 		assertEquals(
 			listOf(
@@ -1066,7 +1085,7 @@ class RecentsTest {
 		)
 		assertEquals(
 			open.headings(),
-			step(other, Answer.RecentsFolded(emptySet())).state.headings(),
+			step(other, Answer.RecentsFolded(persistentSetOf())).state.headings(),
 		)
 
 		// A picker another application asked for: its own folders are that section, and collapsed with it.
@@ -1083,7 +1102,7 @@ class RecentsTest {
 		val asked =
 			step(
 				drawn(Choosing.OneFile(), gimp, RecentPage(theirs.sections, theirs.read)),
-				Answer.RecentsFolded(setOf(RecentSection.Application)),
+				Answer.RecentsFolded(setOf(RecentSection.Application).toPersistentSet()),
 			).state
 
 		assertEquals(
@@ -1098,7 +1117,10 @@ class RecentsTest {
 		// Read while collapsed, a page arrives collapsed: the window knows before the page does.
 		val reading =
 			step(
-				step(open, Answer.RecentsFolded(setOf(RecentSection.NewFiles))).state,
+				step(
+					open,
+					Answer.RecentsFolded(setOf(RecentSection.NewFiles).toPersistentSet()),
+				).state,
 				BrowserEvent.Refreshed,
 			)
 
@@ -1121,7 +1143,10 @@ class RecentsTest {
 
 		assertTrue(
 			folder.rows ===
-				step(folder, Answer.RecentsFolded(setOf(RecentSection.NewFiles))).state.rows,
+				step(
+					folder,
+					Answer.RecentsFolded(setOf(RecentSection.NewFiles).toPersistentSet()),
+				).state.rows,
 		)
 	}
 
@@ -1137,7 +1162,10 @@ class RecentsTest {
 
 		val one =
 			step(
-				step(picker, Answer.RecentsFolded(setOf(RecentSection.NewFiles))).state,
+				step(
+					picker,
+					Answer.RecentsFolded(setOf(RecentSection.NewFiles).toPersistentSet()),
+				).state,
 				BrowserEvent.Clicked(recent("Pictures/Screenshots"), Click.Only),
 			).state
 
@@ -1270,7 +1298,7 @@ class RecentsTest {
 			step(picker(Choosing.Folder()), BrowserEvent.OpenedRecents).effects,
 		)
 
-		val images = TypeFilter("Images", listOf("*.png"))
+		val images = TypeFilter("Images", listOf("*.png").toPersistentList())
 
 		val filtering =
 			opened(
@@ -1325,11 +1353,19 @@ class RecentsTest {
 		assertEquals(setOf(new), clicked.choosing.rows)
 		assertTrue(clicked.accept.enabled)
 		assertEquals(
-			listOf(Effect.Finish(Outcome.Chosen(listOf(root.resolve("docs/new.txt"))))),
+			listOf(
+				Effect.Finish(
+					Outcome.Chosen(listOf(root.resolve("docs/new.txt")).toPersistentList()),
+				),
+			),
 			step(clicked, BrowserEvent.Accepted).effects,
 		)
 		assertEquals(
-			listOf(Effect.Finish(Outcome.Chosen(listOf(root.resolve("docs/new.txt"))))),
+			listOf(
+				Effect.Finish(
+					Outcome.Chosen(listOf(root.resolve("docs/new.txt")).toPersistentList()),
+				),
+			),
 			step(opening, BrowserEvent.Activated(new)).effects,
 		)
 
@@ -1346,7 +1382,7 @@ class RecentsTest {
 		val exploring = onPage(Choosing.Exploring())
 
 		assertEquals(
-			listOf(Effect.Open(listOf(root.resolve("docs/new.txt")))),
+			listOf(Effect.Open(listOf(root.resolve("docs/new.txt")).toPersistentList())),
 			step(exploring, BrowserEvent.Activated(new)).effects,
 		)
 		assertEquals(
@@ -1361,7 +1397,7 @@ class RecentsTest {
 		val menu =
 			contextMenuOf(
 				exploring,
-				Target.Rows(listOf(exploring.rows[new]!!)),
+				Target.Rows(listOf(exploring.rows[new]!!).toPersistentList()),
 				Bindings.of(Preferences()),
 			)
 
@@ -1372,7 +1408,7 @@ class RecentsTest {
 			items.single { it.label == "Show in folder" }.action,
 		)
 		assertEquals(
-			BrowserEvent.CopiedPaths(listOf(root.resolve("docs/new.txt"))),
+			BrowserEvent.CopiedPaths(listOf(root.resolve("docs/new.txt")).toPersistentList()),
 			items.single { it.label == "Copy path" }.action,
 		)
 
@@ -1382,8 +1418,11 @@ class RecentsTest {
 		assertEquals(listOf("new.txt"), revealed.chosenRows.map { it.name })
 		// In a folder, where every row is in the folder shown, there is no such entry.
 		assertFalse(
-			contextMenuOf(revealed, Target.Rows(revealed.chosenRows), Bindings.of(Preferences()))
-				.entries
+			contextMenuOf(
+				revealed,
+				Target.Rows(revealed.chosenRows.toPersistentList()),
+				Bindings.of(Preferences()),
+			).entries
 				.filterIsInstance<MenuEntry.Item<BrowserEvent>>()
 				.any { it.label == "Show in folder" },
 		)
@@ -1418,7 +1457,10 @@ class RecentsTest {
 
 			// In groups, and the most relevant folders put away: this is of the other sections and their headings.
 			services.preferences.update {
-				copy(recentsView = GROUPED, recentsCollapsed = setOf(RecentSection.Relevant))
+				copy(
+					recentsView = GROUPED,
+					recentsCollapsed = setOf(RecentSection.Relevant).toPersistentSet(),
+				)
 			}
 
 			setContent {
@@ -1549,7 +1591,7 @@ class RecentsTest {
 		// Answered with a file for Firefox: the file is its own, and every application's; its folder is no recent
 		// folder, and was gone to.
 		assertEquals(
-			Outcome.Chosen(listOf(root.resolve("docs/a.txt"))),
+			Outcome.Chosen(listOf(root.resolve("docs/a.txt")).toPersistentList()),
 			ended(asker, recents, BrowserEvent.Activated(RowId("a.txt"))),
 		)
 		assertEquals(

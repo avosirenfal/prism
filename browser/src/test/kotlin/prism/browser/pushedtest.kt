@@ -2,6 +2,7 @@ package prism.browser
 
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -83,7 +84,7 @@ class PushedTest {
 					)
 
 					// And one made by neither (a settings window's, of the same store): both are given it.
-					store.update { copy(aliases = mapOf("docs" to "ext:pdf")) }
+					store.update { copy(aliases = mapOf("docs" to "ext:pdf").toPersistentMap()) }
 
 					val docs = checkNotNull(AliasName.of("docs"))
 

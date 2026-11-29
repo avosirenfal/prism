@@ -38,6 +38,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import prism.browser.ComboBox
 import prism.browser.ContextMenuHost
 import prism.browser.ContextMenus
@@ -277,7 +279,7 @@ private fun MenuSection(settings: Settings, world: World, onChange: (Settings) -
 			settings.copy(
 				menus = menus.arranging(key, placed),
 				dragged =
-					settings.dragged + dragged,
+					(settings.dragged + dragged).toPersistentSet(),
 			),
 		)
 
@@ -389,7 +391,10 @@ private fun Seeing(
 			) {
 				Text("Preview for", style = type.muted)
 				ComboBox(
-					listOf(OptionGroup(listOf<Sample?>(null)), OptionGroup(samples)),
+					listOf(
+						OptionGroup(listOf<Sample?>(null).toPersistentList()),
+						OptionGroup(samples.toPersistentList()),
+					),
 					settings.seenFor,
 					{ it?.label ?: "All files" },
 					Modifier.width(200.dp),
@@ -406,12 +411,14 @@ private fun Seeing(
 				onChange(
 					settings.copy(
 						holding =
-							if (held in
-								settings.holding
-							)
-								settings.holding - held
-							else
-								settings.holding + held,
+							(
+								if (held in
+									settings.holding
+								)
+									settings.holding - held
+								else
+									settings.holding + held
+							).toPersistentSet(),
 					),
 				)
 			}

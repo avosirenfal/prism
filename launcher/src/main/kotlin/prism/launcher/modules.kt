@@ -1,6 +1,9 @@
 package prism.launcher
 
 import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 
 /*
  * The launcher's modules: what it finds besides applications and files, each a module that looks at what is typed.
@@ -71,12 +74,12 @@ sealed interface Reach {
 
 	/** By its prefixes alone. */
 	data class ByPrefix(
-		override val prefixes: List<Prefix>,
+		override val prefixes: PersistentList<Prefix>,
 	) : Reach
 
 	/** By its prefixes, and from anything typed that it recognises. */
 	data class AlsoBare(
-		override val prefixes: List<Prefix>,
+		override val prefixes: PersistentList<Prefix>,
 	) : Reach
 }
 
@@ -125,7 +128,7 @@ sealed interface BannerKey {
 	/** A menu of what can be done, as the right arrow shows a result's. */
 	data class Menu(
 		override val label: String,
-		val choices: List<ModuleChoice>,
+		val choices: PersistentList<ModuleChoice>,
 	) : BannerKey {
 		init {
 			require(choices.isNotEmpty()) { "a menu has something in it" }
@@ -154,7 +157,7 @@ data class Banner(
 	/** What kind of thing [title] is, said beside it: "UInt". */
 	val badge: String? = null,
 	/** What is to be said of how it came about: "Int overflow: …". */
-	val notes: List<String> = emptyList(),
+	val notes: PersistentList<String> = persistentListOf(),
 	val tone: Tone = Tone.Answer,
 	val key: BannerKey? = null,
 )
@@ -175,7 +178,7 @@ data class ModuleRow(
 data class ModuleAnswer(
 	val strength: Strength,
 	val banner: Banner? = null,
-	val rows: List<ModuleRow> = emptyList(),
+	val rows: PersistentList<ModuleRow> = persistentListOf(),
 ) {
 	init {
 		require(banner != null || rows.isNotEmpty()) { "an answer shows something" }
@@ -188,7 +191,7 @@ data class ModuleView(
 	/** What the field says while nothing is typed. */
 	val placeholder: String,
 	val banner: Banner? = null,
-	val rows: List<ModuleRow> = emptyList(),
+	val rows: PersistentList<ModuleRow> = persistentListOf(),
 )
 
 /** A module of the launcher's. */
@@ -212,7 +215,7 @@ interface LauncherModule {
  */
 @Immutable
 class Modules private constructor(
-	val all: List<LauncherModule>,
+	val all: PersistentList<LauncherModule>,
 ) {
 	private val byId: Map<ModuleId, LauncherModule> = all.associateBy { it.id }
 
@@ -261,9 +264,9 @@ class Modules private constructor(
 	override fun hashCode(): Int = all.hashCode()
 
 	companion object {
-		val NONE = Modules(emptyList())
+		val NONE = Modules(persistentListOf())
 
-		fun of(modules: List<LauncherModule>): Modules = Modules(modules)
+		fun of(modules: List<LauncherModule>): Modules = Modules(modules.toPersistentList())
 
 		/** The modules the launcher has. */
 		val STANDARD: Modules by lazy { of(listOf(CalculatorModule)) }

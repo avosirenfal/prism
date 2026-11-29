@@ -1,6 +1,8 @@
 package prism.explorer
 
 import java.nio.file.Path
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -95,7 +97,7 @@ class SettingsTest {
 
 		assertEquals(listOf(chord("F5")), given.bindings.of(Action.ToggleHidden))
 		assertEquals(listOf(chord("Ctrl+R")), given.bindings.of(Action.Refresh))
-		assertEquals(Took(chord("F5"), listOf(Action.Refresh)), given.took)
+		assertEquals(Took(chord("F5"), listOf(Action.Refresh).toPersistentList()), given.took)
 		assertNull(given.awaited)
 
 		// The place after the last adds a chord; a chord removed is gone.
@@ -212,7 +214,13 @@ class SettingsTest {
 
 		assertTrue(rebound.changed)
 		assertEquals(
-			elsewhere.copy(bindings = mapOf("Refresh" to listOf("F7", "Ctrl+R"))),
+			elsewhere.copy(
+				bindings =
+					mapOf("Refresh" to listOf("F7", "Ctrl+R"))
+						.mapValues {
+							it.value.toPersistentList()
+						}.toPersistentMap(),
+			),
 			rebound.over(elsewhere),
 		)
 

@@ -4,6 +4,12 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -341,7 +347,10 @@ class TextTest {
 
 		val chosen =
 			folder.then(
-				BrowserEvent.SearchedText(search, Target.Rows(listOf(folder.row("launcher")))),
+				BrowserEvent.SearchedText(
+					search,
+					Target.Rows(listOf(folder.row("launcher")).toPersistentList()),
+				),
 			)
 
 		fun BrowserState.files(): Set<String> =
@@ -438,7 +447,8 @@ class TextTest {
 		assertEquals("a" to "ab", a.query to ab.query)
 
 		// What the run overtaken found is of no run the window knows.
-		val late = step(second.state, Answer.TextFound(a, listOf(hit("x.txt", 1))))
+		val late =
+			step(second.state, Answer.TextFound(a, listOf(hit("x.txt", 1)).toPersistentList()))
 
 		assertEquals(
 			0,
@@ -447,8 +457,13 @@ class TextTest {
 		)
 
 		val found =
-			step(late.state, Answer.TextFound(ab, listOf(hit("x.txt", 1), hit("y.txt", 2))))
-		val more = step(found.state, Answer.TextFound(ab, listOf(hit("x.txt", 5))))
+			step(
+				late.state,
+				Answer.TextFound(ab, listOf(hit("x.txt", 1), hit("y.txt", 2)).toPersistentList()),
+			)
+
+		val more =
+			step(found.state, Answer.TextFound(ab, listOf(hit("x.txt", 5)).toPersistentList()))
 
 		// The lines of a file are under it, whenever they came; the cursor is on the first, and its file is asked for.
 		assertEquals(
@@ -492,7 +507,10 @@ class TextTest {
 		val found =
 			step(
 				opened.state,
-				Answer.TextFound(run, listOf(hit("x.txt", 1), hit("x.txt", 5), hit("y.txt", 2))),
+				Answer.TextFound(
+					run,
+					listOf(hit("x.txt", 1), hit("x.txt", 5), hit("y.txt", 2)).toPersistentList(),
+				),
 			).state
 
 		fun BrowserState.after(vararg events: BrowserEvent): BrowserState =
@@ -583,7 +601,10 @@ class TextTest {
 			val found =
 				step(
 					typed,
-					Answer.TextFound(typed.text!!.running!!, listOf(hit("a b.txt", 12, "the line"))),
+					Answer.TextFound(
+						typed.text!!.running!!,
+						listOf(hit("a b.txt", 12, "the line")).toPersistentList(),
+					),
 				).state
 
 			assertEquals(emptyList<Broken>(), actions.broken)
@@ -636,7 +657,12 @@ class TextTest {
 			}, event = BrowserEvent.TextOpened(TextRowId.File(root.resolve("a b.txt")))).words(),
 		)
 		// With no editor at all, the file's application, which is not told the line.
-		assertEquals(Effect.Open(listOf(root.resolve("a b.txt"))), opening({ null }))
+		assertEquals(
+			Effect.Open(listOf(root.resolve("a b.txt")).toPersistentList()),
+			opening({
+				null
+			}),
+		)
 	}
 
 	// ---- steps, one after another -------------------------------------------------------------------------------------
@@ -1009,7 +1035,9 @@ class TextTest {
 		assertEquals("“class” › “data class”", listed.inPlace!!.placed.title)
 
 		// Chosen, they are given to whatever is done to files, every one.
-		val menu = contextMenuOf(listed, Target.Rows(listed.rows.list), world = world)
+		val menu =
+			contextMenuOf(listed, Target.Rows(listed.rows.list.toPersistentList()), world = world)
+
 		val count =
 			menu.entries.filterIsInstance<MenuEntry.Item<BrowserEvent>>().single {
 				it.id ==
@@ -1061,7 +1089,13 @@ class TextTest {
 	fun whatARunOvertakenFoundIsDropped_AtWhicheverStepItWas() {
 		val opened = step(texting(), BrowserEvent.TextTyped("a"))
 		val first = opened.state.text!!.running!!
-		val found = step(opened.state, Answer.TextFound(first, listOf(hit("x.txt", 1)))).state
+
+		val found =
+			step(
+				opened.state,
+				Answer.TextFound(first, listOf(hit("x.txt", 1)).toPersistentList()),
+			).state
+
 		val ended = step(found, Answer.TextEnded(first, TextEnding.Done()))
 		val added = step(ended.state, BrowserEvent.TextStepAdded(ended.state.text!!.first))
 		val typed = step(added.state, BrowserEvent.TextTyped("b"))
@@ -1098,14 +1132,17 @@ class TextTest {
 			again.state.text!!.shown,
 			step(
 				again.state,
-				Answer.TextFound(second, listOf(hit("y.txt", 9))),
+				Answer.TextFound(second, listOf(hit("y.txt", 9)).toPersistentList()),
 			).state.text!!.shown,
 		)
 
 		// It ends, and the second is run again with what it now gives.
 		val onward =
 			step(
-				step(again.state, Answer.TextFound(rerun, listOf(hit("z.txt", 3)))).state,
+				step(
+					again.state,
+					Answer.TextFound(rerun, listOf(hit("z.txt", 3)).toPersistentList()),
+				).state,
 				Answer.TextEnded(rerun, TextEnding.Done()),
 			)
 
@@ -1248,8 +1285,14 @@ class TextTest {
 
 		// In the folder's own menu, with its key; and in a row's, where it looks in that row alone.
 		val space = contextMenuOf(folder, Target.Folder, bindings, world)
+
 		val row =
-			contextMenuOf(folder, Target.Rows(listOf(folder.row("launcher"))), bindings, world)
+			contextMenuOf(
+				folder,
+				Target.Rows(listOf(folder.row("launcher")).toPersistentList()),
+				bindings,
+				world,
+			)
 
 		fun Menu<BrowserEvent>.searching() =
 			entries.filterIsInstance<MenuEntry.Item<BrowserEvent>>().single {
@@ -1261,7 +1304,7 @@ class TextTest {
 		assertEquals(BrowserEvent.SearchedText(search, null), space.searching().action)
 		assertEquals(null, row.searching().keys)
 		assertEquals(
-			Target.Rows(listOf(folder.row("launcher"))),
+			Target.Rows(listOf(folder.row("launcher")).toPersistentList()),
 			(row.searching().action as BrowserEvent.SearchedText).target,
 		)
 		assertEquals(Searching(search), bindings.searching(Chord.parse("Ctrl+Shift+G")!!))
@@ -1276,12 +1319,12 @@ class TextTest {
 				menus =
 					prism.preferences.MenuSpec(
 						arranged =
-							mapOf(
+							persistentMapOf(
 								key to
-									listOf(
+									persistentListOf<prism.preferences.Placed>(
 										prism.preferences.Placed.Slot(
 											"text.search",
-											prism.preferences.Show.With(setOf(prism.preferences.Held.Shift)),
+											prism.preferences.Show.With(persistentSetOf(prism.preferences.Held.Shift)),
 										),
 									),
 							),
@@ -1413,7 +1456,10 @@ class TextTest {
 		)
 		// As `grep --color=always -Z` prints: the name and the number coloured too, and only the text's colour a mark.
 		assertEquals(
-			FileHit(root.resolve("a:b.txt"), Hit(7, "one two one", listOf(0..2, 8..10))),
+			FileHit(
+				root.resolve("a:b.txt"),
+				Hit(7, "one two one", listOf(0..2, 8..10).toPersistentList()),
+			),
 			nul.hit(
 				"$esc[35m$esc[Ka:b.txt$esc[m$esc[K\u0000$esc[32m$esc[K7$esc[m$esc[K" +
 					"$esc[36m$esc[K:$esc[m$esc[K" +
@@ -1439,12 +1485,18 @@ class TextTest {
 
 		// "héllo " is seven bytes and six characters.
 		assertEquals(
-			FileHit(root.resolve("a.txt"), Hit(3, "héllo wörld", listOf(6..10))),
+			FileHit(
+				root.resolve("a.txt"),
+				Hit(3, "héllo wörld", listOf(6..10).toPersistentList()),
+			),
 			reader.hit(match("""{"text":"héllo wörld\n"}""", 7, 13)),
 		)
 		// What is not UTF-8 is said in base 64: "caf\xe9 au lait".
 		assertEquals(
-			FileHit(root.resolve("a.txt"), Hit(3, "caf� au lait", listOf(5..6))),
+			FileHit(
+				root.resolve("a.txt"),
+				Hit(3, "caf� au lait", listOf(5..6).toPersistentList()),
+			),
 			reader.hit(match("""{"bytes":"Y2Fm6SBhdSBsYWl0"}""", 5, 7)),
 		)
 		assertEquals(
@@ -1461,7 +1513,10 @@ class TextTest {
 		val reader = HitReader(Printed.ObjectJson, root)
 
 		assertEquals(
-			FileHit(root.resolve("sub/a.srt"), Hit(125, "I'll be back", listOf(5..11))),
+			FileHit(
+				root.resolve("sub/a.srt"),
+				Hit(125, "I'll be back", listOf(5..11).toPersistentList()),
+			),
 			reader.hit(
 				"""{"path": "sub/a.srt", "at": 125, "text": "I'll be back", "marks": [[5, 12]]}""",
 			),
@@ -1485,7 +1540,7 @@ class TextTest {
 		assertEquals(LineRead.Empty, paths.read(" "))
 		// As `grep -n --color=always` prints a line of its standard input: its number among them, and the line.
 		assertEquals(
-			3L to Hit(3, "a TODO here", listOf(2..5)),
+			3L to Hit(3, "a TODO here", listOf(2..5).toPersistentList()),
 			lines.keptHit(
 				"$esc[32m$esc[K3$esc[m$esc[K$esc[36m$esc[K:$esc[m$esc[Ka $esc[01;31m$esc[KTODO$esc[m$esc[K here",
 			),
@@ -1493,7 +1548,7 @@ class TextTest {
 		assertEquals(LineRead.Unread, lines.kept("no number"))
 		// As `rg --json` says one, of a file it calls its standard input.
 		assertEquals(
-			7L to Hit(7, "a TODO here", listOf(2..5)),
+			7L to Hit(7, "a TODO here", listOf(2..5).toPersistentList()),
 			json.keptHit(
 				"""{"type":"match","data":{"path":{"text":"<stdin>"},""" +
 					""""lines":{"text":"a TODO here\n"},"line_number":7,"absolute_offset":0,""" +
@@ -1541,11 +1596,11 @@ class TextTest {
 		// Kept lines are the lines they were, by their numbers; a number of none given is no line.
 		assertEquals(
 			TextEnding.Done() to listOf(given[0], given[2]),
-			ran(TextRun(lines, scope, "x", emptySet(), given), kept),
+			ran(TextRun(lines, scope, "x", persistentSetOf(), given), kept),
 		)
 		assertEquals(
 			TextEnding.Done() to listOf(given[1]),
-			ran(TextRun(lines, scope, "x", emptySet(), given, without = true), kept),
+			ran(TextRun(lines, scope, "x", persistentSetOf(), given, without = true), kept),
 		)
 
 		// Of files: those it found nothing in, of those it was given.
@@ -1554,12 +1609,18 @@ class TextTest {
 		assertEquals(
 			TextEnding.Done() to
 				listOf(FileHit(root.resolve("a"), null), FileHit(root.resolve("c"), null)),
-			ran(TextRun(files, scope, "x", emptySet(), without = true), Ran(0, "b:1:found\n", "")),
+			ran(
+				TextRun(files, scope, "x", persistentSetOf(), without = true),
+				Ran(0, "b:1:found\n", ""),
+			),
 		)
 
 		// A command that failed found nothing because it failed: that is not every file being without.
 		val failed =
-			ran(TextRun(files, scope, "x", emptySet(), without = true), Ran(2, "", "bad pattern"))
+			ran(
+				TextRun(files, scope, "x", persistentSetOf(), without = true),
+				Ran(2, "", "bad pattern"),
+			)
 
 		assertEquals(TextEnding.Failed("bad pattern") to emptyList<FileHit>(), failed)
 		// And what it is, declared, is checked: lines are not kept by a list of files.
@@ -1597,12 +1658,12 @@ class TextTest {
 		assertEquals(Ink(AnsiColor.Rgb(1, 2, 3)), left)
 		assertEquals(
 			listOf(
-				InkedLine("a", listOf(Inked(0..0, Ink(AnsiColor.Indexed(2))))),
+				InkedLine("a", listOf(Inked(0..0, Ink(AnsiColor.Indexed(2)))).toPersistentList()),
 				InkedLine(
 					"b",
 					listOf(
 						Inked(0..0, Ink(AnsiColor.Indexed(2))),
-					),
+					).toPersistentList(),
 				),
 				InkedLine("c"),
 			),
@@ -1614,7 +1675,8 @@ class TextTest {
 
 	@Test
 	fun aLineTooLongToDrawIsShownInPart_AboutWhatWasFoundInIt() {
-		val short = InkedLine("val x = 1", listOf(Inked(4..4, Ink(bold = true))))
+		val short =
+			InkedLine("val x = 1", listOf(Inked(4..4, Ink(bold = true))).toPersistentList())
 
 		assertEquals(LineSight(short), short.sight(4))
 		assertEquals(4..4, short.sight(4).at(4..4))
@@ -1622,7 +1684,10 @@ class TextTest {
 		val long =
 			InkedLine(
 				"a".repeat(5000) + "needle" + "b".repeat(5000),
-				listOf(Inked(0..9, Ink(bold = true)), Inked(5000..5005, Ink(italic = true))),
+				listOf(
+					Inked(0..9, Ink(bold = true)),
+					Inked(5000..5005, Ink(italic = true)),
+				).toPersistentList(),
 			)
 
 		val part = long.sight(5000, most = 100)
@@ -1655,15 +1720,15 @@ class TextTest {
 	@Test
 	fun aLineIsShownFromItsFirstLetter_AndALongOneFromNearWhatMatched() {
 		assertEquals(
-			Hit(1, "val x = 1", listOf(4..4)),
-			Hit(1, "\t\tval x = 1", listOf(6..6)).excerpt(),
+			Hit(1, "val x = 1", listOf(4..4).toPersistentList()),
+			Hit(1, "\t\tval x = 1", listOf(6..6).toPersistentList()).excerpt(),
 		)
 
 		val long =
 			Hit(
 				1,
 				"a".repeat(500) + "needle" + "b".repeat(500),
-				listOf(500..505),
+				listOf(500..505).toPersistentList(),
 			).excerpt(100)
 
 		assertEquals(102, long.text.length)
@@ -1688,7 +1753,7 @@ class TextTest {
 	fun aCommandThatFindsTooMuchIsStopped_AndOneThatFailsSaysWhy() {
 		val search = texting().text!!.search
 		val scope = TextScope("here", root, listOf(root.resolve("a.txt")))
-		val run = TextRun(search, scope, "x", emptySet())
+		val run = TextRun(search, scope, "x", persistentSetOf())
 
 		fun ending(ran: Ran): Pair<TextEnding, Int> {
 			var count = 0
@@ -1719,7 +1784,7 @@ class TextTest {
 				),
 				scope,
 				"x",
-				emptySet(),
+				persistentSetOf(),
 			)
 
 		assertEquals(LineRead.Unread, misread.read("a.txt:1:x"))
@@ -1743,7 +1808,7 @@ class TextTest {
 		val listed =
 			ProcessCommands
 				.stream(
-					Invocation(listOf("sh", "-c", "tr '\\0' '\\n'"), root),
+					Invocation(listOf("sh", "-c", "tr '\\0' '\\n'").toPersistentList(), root),
 					{ it.write("${root.resolve("a b.txt")}\u0000/tmp/second\u0000".toByteArray()) },
 					Watch.NONE,
 				) {}
@@ -1754,7 +1819,7 @@ class TextTest {
 		val lines = ArrayList<String>()
 
 		ProcessCommands.stream(
-			Invocation(listOf("sh", "-c", "tr '\\0' '\\n'"), root),
+			Invocation(listOf("sh", "-c", "tr '\\0' '\\n'").toPersistentList(), root),
 			{ it.write("${root.resolve("a b.txt")}\u0000/tmp/second\u0000".toByteArray()) },
 			Watch.NONE,
 			lines::add,

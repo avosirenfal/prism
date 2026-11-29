@@ -15,6 +15,11 @@ import java.time.format.DateTimeParseException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -76,7 +81,7 @@ data class PlaceEntry(
 	/** What the command called it: its path, or its place in the tree, exactly as printed. */
 	val key: String,
 	/** Where it sits in the place: the names of the folders it is under, outermost first, then its own. */
-	val at: List<String>,
+	val at: PersistentList<String>,
 	/** The file on disk behind it, where there is one. */
 	val path: Path?,
 	val folder: Boolean,
@@ -86,7 +91,7 @@ data class PlaceEntry(
 
 /** Everything a place holds, as one listing of it gave: gone about without listing it again. A tree is equal only to itself. */
 class PlaceTree(
-	val entries: List<PlaceEntry>,
+	val entries: PersistentList<PlaceEntry>,
 ) {
 	private class Node(
 		val entry: PlaceEntry,
@@ -105,7 +110,14 @@ class PlaceTree(
 			else
 				groups.getOrPut(at) {
 					group(at.dropLast(1))
-					Node(PlaceEntry(at.joinToString("/", postfix = "/"), at, null, folder = true)).also {
+					Node(
+						PlaceEntry(
+							at.joinToString("/", postfix = "/"),
+							at.toPersistentList(),
+							null,
+							folder = true,
+						),
+					).also {
 						under.getOrPut(at.dropLast(1), ::LinkedHashMap)[it.entry.key] = it
 					}
 				}
@@ -205,9 +217,9 @@ sealed interface PlaceListing {
 /** A command to run: its words, the folder it runs in, and the values with names, which it is given as its environment. */
 @Immutable
 data class Invocation(
-	val words: List<String>,
+	val words: PersistentList<String>,
 	val folder: Path,
-	val environment: Map<String, String> = emptyMap(),
+	val environment: PersistentMap<String, String> = persistentMapOf(),
 )
 
 /** What a command that was waited for came to. */
@@ -538,7 +550,7 @@ fun listingOf(
 	home: Path,
 	watch: Watch = Watch.NONE,
 ): PlaceListing {
-	val filling = Filling(emptyList(), null, placed.values)
+	val filling = Filling(persistentListOf(), null, placed.values)
 	val folder =
 		placed.type.folder?.let {
 			it.fill(filling)?.let { text -> pathOf(text, home, home) }
@@ -553,10 +565,16 @@ fun listingOf(
 				"Its command uses a value this place wasn't opened with.",
 			)
 
-	val ran = commands.run(Invocation(words, folder, placed.values), watch)
+	val ran =
+		commands.run(
+			Invocation(words.toPersistentList(), folder, placed.values),
+			watch,
+		)
 
 	return if (ran.worked)
-		PlaceListing.Listed(PlaceTree(entriesOf(ran.output, placed.type, folder)))
+		PlaceListing.Listed(
+			PlaceTree(entriesOf(ran.output, placed.type, folder).toPersistentList()),
+		)
 	else
 		PlaceListing.Failed(ran.why)
 }
@@ -585,9 +603,11 @@ fun entriesOf(output: String, type: PlaceType, base: Path): List<PlaceEntry> {
 				PlaceEntry(
 					key = path.toString(),
 					at =
-						below?.map { it.toString() } ?: listOf(
-							path.fileName?.toString() ?: path.toString(),
-						),
+						(
+							below?.map { it.toString() } ?: listOf(
+								path.fileName?.toString() ?: path.toString(),
+							)
+						).toPersistentList(),
 					path = path,
 					folder = read?.isDirectory ?: false,
 					size = read?.size(),
@@ -661,7 +681,7 @@ private fun entryOf(
 
 	return PlaceEntry(
 		key = at,
-		at = names,
+		at = names.toPersistentList(),
 		path = real,
 		folder =
 			at.endsWith("/") || kind == "folder" ||

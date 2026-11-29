@@ -35,6 +35,9 @@ import androidx.compose.ui.unit.sp
 import java.net.URI
 import java.net.URISyntaxException
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
 import prism.window.DragKeys
 import prism.window.DragOver
@@ -204,7 +207,7 @@ fun dragPictureOf(
 /** What a drag of the browser's carries: files, or entries of a place. */
 sealed interface Dragged {
 	data class Files(
-		val paths: List<Path>,
+		val paths: PersistentList<Path>,
 	) : Dragged
 
 	data class Entries(
@@ -251,7 +254,7 @@ fun Modifier.filesDragged(
 							// Other programs are given their names.
 							Outgoing(
 								Dragged.Entries(out),
-								emptyList(),
+								persistentListOf(),
 								text =
 									out.entries.joinToString("\n") {
 										it.name
@@ -260,7 +263,11 @@ fun Modifier.filesDragged(
 							)
 						}
 					else
-						Outgoing(Dragged.Files(dragged), dragged, picture = shown())
+						Outgoing(
+							Dragged.Files(dragged.toPersistentList()),
+							dragged.toPersistentList(),
+							picture = shown(),
+						)
 
 				if (window != null && outgoing != null) {
 					start()
@@ -510,7 +517,12 @@ fun Modifier.folderDrop(
 			hint.over(spot, it)
 		},
 		onEntries = { onEvent(BrowserEvent.DroppedEntries(it, spot)) },
-		onDrop = { paths, transfer -> onEvent(BrowserEvent.Dropped(paths, spot, transfer)) },
+		onDrop = {
+			paths,
+			transfer,
+			->
+			onEvent(BrowserEvent.Dropped(paths.toPersistentList(), spot, transfer))
+		},
 	).then(
 		if (over)
 			Modifier.border(2.dp, palette.accent, RoundedCornerShape(Radius.medium))

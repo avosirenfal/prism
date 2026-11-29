@@ -3,6 +3,8 @@ package prism.index
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
@@ -230,15 +232,29 @@ class FoldersTest {
 		assertEquals(read("funny/**"), read("funny/**").aimed())
 		assertEquals(read("-funny/"), read("-funny/").aimed())
 		// A folder picker's `is:dir`, said after: the folders named so, where typed it would be those in them.
-		assertEquals(funnies, found(Query(aimed.terms + Term(Is(setOf(Flag.Dir))))))
+		assertEquals(
+			funnies,
+			found(
+				Query(
+					(
+						aimed.terms +
+							Term(Is(setOf(Flag.Dir).toPersistentSet()))
+					).toPersistentList(),
+				),
+			),
+		)
 		// A search within another (a pinned one): the terms of both, aimed together.
 		assertEquals(
 			setOf("funny/sub"),
-			found(Query(read("funny/").terms + read("sub/").terms)),
+			found(Query((read("funny/").terms + read("sub/").terms).toPersistentList())),
 		)
 		assertEquals(
 			setOf("funny/sub/c.jpg"),
-			found(Query(read("funny/").terms + read("sub/").terms + read(".jpg").terms)),
+			found(
+				Query(
+					(read("funny/").terms + read("sub/").terms + read(".jpg").terms).toPersistentList(),
+				),
+			),
 		)
 	}
 }

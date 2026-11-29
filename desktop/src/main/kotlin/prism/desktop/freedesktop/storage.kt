@@ -14,6 +14,11 @@ import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readBytes
 import kotlin.io.path.readText
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -97,11 +102,15 @@ class LinuxStorage(
 				.takeIf { it.isNotEmpty() }
 				?.let {
 					listOf(
-						Store(StoreKind.Network, emptyList(), it.sortedByDescending(Part::size)),
+						Store(
+							StoreKind.Network,
+							persistentListOf(),
+							it.sortedByDescending(Part::size).toPersistentList(),
+						),
 					)
 				}.orEmpty()
 
-		return Storage(booted(ordered(stores), drives) + shares)
+		return Storage((booted(ordered(stores), drives) + shares).toPersistentList())
 	}
 
 	/**
@@ -224,7 +233,7 @@ class LinuxStorage(
 	private data class Found(
 		val drive: Drive,
 		val dev: Dev?,
-		val partitions: List<Partition>,
+		val partitions: PersistentList<Partition>,
 	)
 
 	private data class Partition(
@@ -277,7 +286,7 @@ class LinuxStorage(
 					link = linkOf(name, dev),
 				),
 				dev,
-				partitions,
+				partitions.toPersistentList(),
 			)
 		}
 
@@ -350,8 +359,8 @@ class LinuxStorage(
 		/** Where it is first reached. */
 		val at: Path,
 		/** Where it is reached: its root, and each btrfs subvolume, each at every folder it is mounted at. */
-		val reached: List<Reached.Mounted>,
-		val leaves: Set<String>,
+		val reached: PersistentList<Reached.Mounted>,
+		val leaves: PersistentSet<String>,
 		val label: String?,
 	) {
 		fun part(space: Space?) =
@@ -392,7 +401,9 @@ class LinuxStorage(
 				}.sortedBy { it.at.nameCount }
 
 		return reached.firstOrNull()?.let { nearest ->
-			mounts.firstOrNull()?.let { Local(it, nearest.at, reached, leaves, label) }
+			mounts.firstOrNull()?.let {
+				Local(it, nearest.at, reached.toPersistentList(), leaves.toPersistentSet(), label)
+			}
 		}
 	}
 
@@ -460,7 +471,7 @@ class LinuxStorage(
 				mount.type,
 				mount.source,
 				space,
-				listOf(Reached.Mounted(mount.at.toString(), mount.at, null)),
+				listOf(Reached.Mounted(mount.at.toString(), mount.at, null)).toPersistentList(),
 				readOnly = readOnly(mount),
 			)
 	}
@@ -476,7 +487,7 @@ class LinuxStorage(
 	/** A ZFS pool, as a part, and the partitions and drives it is on. */
 	private class Pool(
 		val part: Part.Volume,
-		val leaves: Set<String>,
+		val leaves: PersistentSet<String>,
 	)
 
 	/**
@@ -532,8 +543,17 @@ class LinuxStorage(
 					measured(mounted.filter { poolOf(it.source) == pool && it.root == "/" })
 
 			Pool(
-				Part.Volume(pool, "zfs", pool, space, reached.sortedByDescending { it.holds ?: 0 }),
-				members[pool].orEmpty(),
+				Part.Volume(
+					pool,
+					"zfs",
+					pool,
+					space,
+					reached
+						.sortedByDescending {
+							it.holds ?: 0
+						}.toPersistentList(),
+				),
+				members[pool].orEmpty().toPersistentSet(),
 			)
 		}
 	}
@@ -694,7 +714,7 @@ class LinuxStorage(
 	/** A file system and the partitions and drives it is on. */
 	private class Placed(
 		val part: Part.Volume,
-		val leaves: Set<String>,
+		val leaves: PersistentSet<String>,
 	)
 
 	/**
@@ -750,15 +770,21 @@ class LinuxStorage(
 						StoreKind.Removable
 					else
 						StoreKind.Internal,
-					group.map { it.drive }.sortedBy { it.name },
-					volumes.sortedByDescending { it.size } + rest,
+					group.map { it.drive }.sortedBy { it.name }.toPersistentList(),
+					(volumes.sortedByDescending { it.size } + rest).toPersistentList(),
 				)
 			}
 
 		val elsewhere =
 			placed
 				.filter { drivesOf(it.leaves).isEmpty() }
-				.map { Store(StoreKind.Internal, emptyList(), listOf(it.part)) }
+				.map {
+					Store(
+						StoreKind.Internal,
+						persistentListOf(),
+						listOf(it.part).toPersistentList(),
+					)
+				}
 
 		return onDrives.filter { it.parts.isNotEmpty() } + elsewhere
 	}

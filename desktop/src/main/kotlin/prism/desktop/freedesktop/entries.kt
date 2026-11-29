@@ -3,6 +3,11 @@ package prism.desktop.freedesktop
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import prism.desktop.Application
 import prism.desktop.ApplicationAction
 import prism.desktop.MimeType
@@ -16,7 +21,7 @@ import prism.desktop.MimeType
 
 /** A key file read: each group's keys, in order. Localized keys (`Name[de]`) are kept as they are named. */
 class KeyFile(
-	val groups: Map<String, Map<String, String>>,
+	val groups: PersistentMap<String, PersistentMap<String, String>>,
 ) {
 	operator fun get(group: String): Map<String, String> = groups[group].orEmpty()
 
@@ -40,7 +45,7 @@ class KeyFile(
 				}
 			}
 
-			return KeyFile(groups)
+			return KeyFile(groups.mapValues { it.value.toPersistentMap() }.toPersistentMap())
 		}
 
 		fun read(file: Path): KeyFile? =
@@ -113,7 +118,7 @@ fun installedOf(id: String, file: Path, entry: KeyFile, xdg: Xdg): Installed? {
 		return null
 
 	val command = keys["Exec"]?.let(Exec::split)?.takeIf { it.isNotEmpty() } ?: return null
-	val said = Said(keys, xdg.languages)
+	val said = Said(keys.toPersistentMap(), xdg.languages.toPersistentList())
 
 	val actions =
 		itemsOf(keys["Actions"]).mapNotNull { action ->
@@ -121,10 +126,14 @@ fun installedOf(id: String, file: Path, entry: KeyFile, xdg: Xdg): Installed? {
 
 			ApplicationAction(
 				id = action,
-				name = Said(its, xdg.languages)["Name"] ?: return@mapNotNull null,
-				command =
-					its["Exec"]?.let(Exec::split)?.takeIf { it.isNotEmpty() }
+				name =
+					Said(its.toPersistentMap(), xdg.languages.toPersistentList())["Name"]
 						?: return@mapNotNull null,
+				command =
+					(
+						its["Exec"]?.let(Exec::split)?.takeIf { it.isNotEmpty() }
+							?: return@mapNotNull null
+					).toPersistentList(),
 				icon = its["Icon"]?.takeIf { it.isNotEmpty() },
 			)
 		}
@@ -140,15 +149,15 @@ fun installedOf(id: String, file: Path, entry: KeyFile, xdg: Xdg): Installed? {
 		Application(
 			id = id,
 			name = said["Name"] ?: id.removeSuffix(".desktop"),
-			types = itemsOf(keys["MimeType"]).map(::MimeType).toSet(),
-			command = command,
+			types = itemsOf(keys["MimeType"]).map(::MimeType).toPersistentSet(),
+			command = command.toPersistentList(),
 			inTerminal = keys["Terminal"] == "true",
 			icon = keys["Icon"]?.takeIf { it.isNotEmpty() },
 			source = file,
 			generic = said["GenericName"],
 			comment = said["Comment"],
-			keywords = itemsOf(said["Keywords"]),
-			actions = actions,
+			keywords = itemsOf(said["Keywords"]).toPersistentList(),
+			actions = actions.toPersistentList(),
 			wmClass = keys["StartupWMClass"]?.takeIf { it.isNotEmpty() },
 		),
 		shown = here && keys["NoDisplay"] != "true",
@@ -160,8 +169,8 @@ fun installedOf(id: String, file: Path, entry: KeyFile, xdg: Xdg): Installed? {
  * a key that says nothing is one that is not there.
  */
 private class Said(
-	private val keys: Map<String, String>,
-	private val languages: List<String>,
+	private val keys: PersistentMap<String, String>,
+	private val languages: PersistentList<String>,
 ) {
 	operator fun get(key: String): String? =
 		(languages.map { "$key[$it]" } + key).firstNotNullOfOrNull { name ->

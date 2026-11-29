@@ -5,6 +5,8 @@ import java.nio.file.Path
 import java.time.Instant
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -287,15 +289,15 @@ class PortalTest {
 
 		assertEquals(
 			listOf(
-				TypeFilter("Images", listOf("*.png", "*.jpg", "*.jpeg", "*.webp")),
-				TypeFilter("Text", listOf("*.txt")),
+				TypeFilter("Images", listOf("*.png", "*.jpg", "*.jpeg", "*.webp").toPersistentList()),
+				TypeFilter("Text", listOf("*.txt").toPersistentList()),
 				// Every file is the picker's own filter of every file.
-				TypeFilter("All files", emptyList()),
+				TypeFilter("All files", persistentListOf()),
 			),
 			// A filter nothing in which can be matched by name is left out, since it would show every file.
 			asking.filters,
 		)
-		assertEquals(TypeFilter("Text", listOf("*.txt")), asking.filter)
+		assertEquals(TypeFilter("Text", listOf("*.txt").toPersistentList()), asking.filter)
 
 		// One in use that is not among those offered is offered first; with none at all, every file.
 		val other = FileFilter("PNG", listOf(FilterRule(1u, "image/png")))
@@ -330,8 +332,8 @@ class PortalTest {
 
 		val chosen =
 			Answered(
-				Ended.Chosen(listOf(root.resolve("a.txt"))),
-				TypeFilter("Text", listOf("*.txt")),
+				Ended.Chosen(listOf(root.resolve("a.txt")).toPersistentList()),
+				TypeFilter("Text", listOf("*.txt").toPersistentList()),
 			)
 
 		assertEquals(
@@ -368,7 +370,7 @@ class PortalTest {
 			pickedOf(
 				request(asked),
 				asking,
-				Answered(Ended.Chosen(listOf(root)), TypeFilter.ALL_FILES),
+				Answered(Ended.Chosen(listOf(root).toPersistentList()), TypeFilter.ALL_FILES),
 				types,
 			)
 

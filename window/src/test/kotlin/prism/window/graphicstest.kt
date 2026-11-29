@@ -4,6 +4,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -31,7 +33,7 @@ class GraphicsTest {
 						Vendor(0x8086, "Intel"),
 						"0000:00:02.0",
 						null,
-						emptyList(),
+						persistentListOf(),
 						named = false,
 					),
 					GraphicsDevice(
@@ -39,11 +41,12 @@ class GraphicsTest {
 						Vendor(0x10de, "NVIDIA"),
 						"0000:01:00.0",
 						KernelDriver("nvidia", "550.78"),
-						listOf("dri/card1", "dri/renderD128", "nvidiactl", "nvidia0").map {
-							DeviceNode(root.resolve("dev/$it"), Access.Open)
-						},
+						listOf("dri/card1", "dri/renderD128", "nvidiactl", "nvidia0")
+							.map {
+								DeviceNode(root.resolve("dev/$it"), Access.Open)
+							}.toPersistentList(),
 					),
-				),
+				).toPersistentList(),
 			),
 			found,
 		)
@@ -137,7 +140,7 @@ class GraphicsTest {
 					listOf(
 						device(Vendor(0x8086, "Intel"), KernelDriver("i915", null)),
 						device(Vendor(0x10de, "NVIDIA"), KernelDriver("nvidia", "550.78")),
-					),
+					).toPersistentList(),
 				)
 			}
 
@@ -247,7 +250,7 @@ class GraphicsTest {
 			examine(
 				nvidia,
 				GraphicsDevices {
-					DevicesFound.Found(emptyList())
+					DevicesFound.Found(persistentListOf())
 				},
 				drawn = Drawn.FellBack(why),
 			).summary,
@@ -272,7 +275,13 @@ class GraphicsTest {
 				KernelDriver("nvidia", null),
 			).copy(name = "NVIDIA device 2203", named = false)
 
-		val report = examine(nvidia, GraphicsDevices { DevicesFound.Found(listOf(unnamed)) })
+		val report =
+			examine(
+				nvidia,
+				GraphicsDevices {
+					DevicesFound.Found(listOf(unnamed).toPersistentList())
+				},
+			)
 
 		assertEquals(
 			"NVIDIA GeForce RTX 3090 Ti",
@@ -304,7 +313,8 @@ class GraphicsTest {
 
 	@Test
 	fun withNothingMissingOpenGlOnTheCpuIsWhy() {
-		val report = examine(wayland, GraphicsDevices { DevicesFound.Found(emptyList()) })
+		val report =
+			examine(wayland, GraphicsDevices { DevicesFound.Found(persistentListOf()) })
 
 		assertEquals(Summary.Software(LLVMPIPE), report.summary)
 		assertEquals(
@@ -325,7 +335,7 @@ class GraphicsTest {
 
 	@Test
 	fun pciNamesGiveAMakersAndADevicesNames() {
-		val names = PciNames(listOf(root.resolve("missing.ids"), pciIds()))
+		val names = PciNames(listOf(root.resolve("missing.ids"), pciIds()).toPersistentList())
 
 		assertEquals("NVIDIA Corporation" to "GeForce RTX 4070", names.of(0x10de, 0x2786))
 		assertEquals("Intel Corporation" to null, names.of(0x8086, 0x46a6))
@@ -381,7 +391,7 @@ class GraphicsTest {
 				"Model: \t\t NVIDIA GeForce RTX 4070\nIRQ:   \t\t 180\nDevice Minor: \t 0\n",
 			)
 
-		return SysfsDevices(sys, dev, proc, PciNames(listOf(pciIds())))
+		return SysfsDevices(sys, dev, proc, PciNames(listOf(pciIds()).toPersistentList()))
 	}
 
 	private fun pci(
@@ -438,7 +448,7 @@ class GraphicsTest {
 		vendor: Vendor,
 		driver: KernelDriver?,
 		nodes: List<DeviceNode> = emptyList(),
-	) = GraphicsDevice(vendor.name, vendor, "0000:00:00.0", driver, nodes)
+	) = GraphicsDevice(vendor.name, vendor, "0000:00:00.0", driver, nodes.toPersistentList())
 
 	private companion object {
 		const val LLVMPIPE = "llvmpipe (LLVM 20.1.8, 256 bits)"

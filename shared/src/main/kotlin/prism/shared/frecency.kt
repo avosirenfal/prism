@@ -3,6 +3,10 @@ package prism.shared
 import java.time.Duration
 import java.time.Instant
 import kotlin.math.pow
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.plus
+import kotlinx.collections.immutable.toPersistentMap
 
 /*
  * How much things are used, and how lately, as one number each: every use adds one to a thing's weight, and the
@@ -39,7 +43,7 @@ data class Used(
 
 /** How much each of some things has been used, by its key. A value: a use makes another. */
 data class Uses<K>(
-	val uses: Map<K, Used> = emptyMap(),
+	val uses: PersistentMap<K, Used> = persistentMapOf(),
 ) {
 	/** How much [key] has been used, as of [now]; nothing, for one never used. */
 	fun weightOf(key: K, now: Instant): Double = uses[key]?.weightAt(now) ?: 0.0
@@ -90,7 +94,7 @@ data class Uses<K>(
 				.sortedByDescending { it.value.at }
 				.take(bound - kept.size)
 
-		return Uses((kept + tried).associate { it.key to it.value })
+		return Uses((kept + tried).associate { it.key to it.value }.toPersistentMap())
 	}
 
 	companion object {
@@ -116,8 +120,9 @@ data class Uses<K>(
 								if (weight == null || at == null || key == null)
 									null
 								else
-									key to Used(weight, Instant.ofEpochSecond(at))
-							}.toMap(),
+									Pair<K, Used>(key, Used(weight, Instant.ofEpochSecond(at)))
+							}.toMap()
+							.toPersistentMap(),
 					)
 				},
 				written = { kept ->

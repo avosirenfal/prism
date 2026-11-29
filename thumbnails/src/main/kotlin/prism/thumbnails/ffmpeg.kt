@@ -6,6 +6,9 @@ import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentSet
 import prism.platform.Os
 
 /*
@@ -44,14 +47,14 @@ enum class Medium {
 data class FfmpegFormat(
 	val demuxer: String,
 	val medium: Medium,
-	val extensions: Set<String>,
-	val types: Set<String> = emptySet(),
+	val extensions: PersistentSet<String>,
+	val types: PersistentSet<String> = persistentSetOf(),
 )
 
 /** An ffmpeg found: the [program], and the formats it says it reads ([demuxers]). */
 data class Ffmpeg(
 	val program: Path,
-	val demuxers: Set<String>,
+	val demuxers: PersistentSet<String>,
 ) {
 	/** The formats prism knows that this ffmpeg reads. */
 	val formats: List<FfmpegFormat> get() = FORMATS.filter { it.demuxer in demuxers }
@@ -59,8 +62,8 @@ data class Ffmpeg(
 	/** The files it is for. */
 	val handles: Handles by lazy {
 		Handles(
-			formats.flatMap { it.extensions }.toSet(),
-			formats.flatMap { it.types }.toSet(),
+			formats.flatMap { it.extensions }.toPersistentSet(),
+			formats.flatMap { it.types }.toPersistentSet(),
 		)
 	}
 
@@ -267,7 +270,7 @@ data class Ffmpeg(
 				is Ran.Ended ->
 					demuxersOf(ran.out.toString(Charsets.UTF_8))
 						.takeIf { ran.exit == 0 && it.isNotEmpty() }
-						?.let { Ffmpeg(program, it) }
+						?.let { Ffmpeg(program, it.toPersistentSet()) }
 				is Ran.Missing, is Ran.Killed -> null
 			}
 		}
@@ -295,13 +298,28 @@ data class Ffmpeg(
 		}
 
 		private fun films(demuxer: String, types: Set<String>, vararg extensions: String) =
-			FfmpegFormat(demuxer, Medium.Film, extensions.toSet(), types)
+			FfmpegFormat(
+				demuxer,
+				Medium.Film,
+				extensions.toPersistentSet(),
+				types.toPersistentSet(),
+			)
 
 		private fun pictures(demuxer: String, types: Set<String>, vararg extensions: String) =
-			FfmpegFormat(demuxer, Medium.Picture, extensions.toSet(), types)
+			FfmpegFormat(
+				demuxer,
+				Medium.Picture,
+				extensions.toPersistentSet(),
+				types.toPersistentSet(),
+			)
 
 		private fun sounds(demuxer: String, types: Set<String>, vararg extensions: String) =
-			FfmpegFormat(demuxer, Medium.Sound, extensions.toSet(), types)
+			FfmpegFormat(
+				demuxer,
+				Medium.Sound,
+				extensions.toPersistentSet(),
+				types.toPersistentSet(),
+			)
 
 		/**
 		 * What prism knows of ffmpeg's formats: each by the name `ffmpeg -formats` lists it under, with the files that

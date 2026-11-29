@@ -1,9 +1,14 @@
+@file:UseSerializers(PersistentListSerializer::class)
+
 package prism.preferences
 
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
@@ -17,6 +22,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import prism.shared.PersistentListSerializer
 
 /*
  * The sidebar's quick access: prism's own places (what is recent, the system's drives, the home folder, its
@@ -185,7 +191,7 @@ sealed interface QuickItem {
  */
 @Serializable(with = QuickAccessSerializer::class)
 class QuickAccess private constructor(
-	val items: List<QuickItem>,
+	val items: PersistentList<QuickItem>,
 	val filesystems: ShownIn,
 ) {
 	/** The folders pinned, in order. */
@@ -199,7 +205,8 @@ class QuickAccess private constructor(
 		}
 
 	/** These, with [move] made. */
-	fun moved(move: Moved): QuickAccess = QuickAccess(items.moved(move), filesystems)
+	fun moved(move: Moved): QuickAccess =
+		QuickAccess(items.moved(move).toPersistentList(), filesystems)
 
 	/** These, with the entry at [index] moved [by] places (up, for a negative [by]), as far as it can go. */
 	fun moved(index: Int, by: Int): QuickAccess =
@@ -208,18 +215,25 @@ class QuickAccess private constructor(
 	/** These, with the entry at [index] shown in the windows for [role], or not. */
 	fun showing(index: Int, role: Role, shown: Boolean): QuickAccess =
 		QuickAccess(
-			items.mapIndexed { at, item ->
-				if (at == index)
-					item.showing(item.shown.with(role, shown))
-				else
-					item
-			},
+			items
+				.mapIndexed { at, item ->
+					if (at == index)
+						item.showing(item.shown.with(role, shown))
+					else
+						item
+				}.toPersistentList(),
 			filesystems,
 		)
 
 	/** These, with every entry shown in the windows for [role], or none. */
 	fun showingAll(role: Role, shown: Boolean): QuickAccess =
-		QuickAccess(items.map { it.showing(it.shown.with(role, shown)) }, filesystems)
+		QuickAccess(
+			items
+				.map {
+					it.showing(it.shown.with(role, shown))
+				}.toPersistentList(),
+			filesystems,
+		)
 
 	/** These, with [place] shown in the windows for [role], or not. */
 	fun showing(place: Builtin, role: Role, shown: Boolean): QuickAccess =
@@ -249,18 +263,25 @@ class QuickAccess private constructor(
 	 */
 	fun unpinning(path: Path, role: Role): QuickAccess =
 		QuickAccess(
-			items.mapNotNull { item ->
-				if (item is QuickItem.Pinned && item.path == path)
-					item.showing(item.shown.with(role, false)).takeUnless { it.shown.nowhere }
-				else
-					item
-			},
+			items
+				.mapNotNull { item ->
+					if (item is QuickItem.Pinned && item.path == path)
+						item.showing(item.shown.with(role, false)).takeUnless { it.shown.nowhere }
+					else
+						item
+				}.toPersistentList(),
 			filesystems,
 		)
 
 	/** These, without [path] pinned at all. */
 	fun removing(path: Path): QuickAccess =
-		QuickAccess(items.filterNot { it is QuickItem.Pinned && it.path == path }, filesystems)
+		QuickAccess(
+			items
+				.filterNot {
+					it is QuickItem.Pinned && it.path == path
+				}.toPersistentList(),
+			filesystems,
+		)
 
 	override fun equals(other: Any?): Boolean =
 		other is QuickAccess && other.items == items && other.filesystems == filesystems
@@ -303,7 +324,7 @@ class QuickAccess private constructor(
 							placed + QuickItem.Own(missing)
 						else
 							placed.take(before) + QuickItem.Own(missing) + placed.drop(before)
-					},
+					}.toPersistentList(),
 				filesystems,
 			)
 		}

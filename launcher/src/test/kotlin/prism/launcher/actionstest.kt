@@ -2,6 +2,10 @@ package prism.launcher
 
 import java.nio.file.Path
 import java.time.Instant
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -32,7 +36,7 @@ class LauncherActionsTest {
 		LauncherState(installed = Installed.of(Programs.all), now = now)
 			.after(
 				LauncherEvent.Typed(query),
-				LauncherEvent.FilesArrived(query, files, files.size),
+				LauncherEvent.FilesArrived(query, files.toPersistentList(), files.size),
 			).state
 
 	private fun LauncherState.after(vararg events: LauncherEvent) =
@@ -163,7 +167,7 @@ class LauncherActionsTest {
 		// What comes back from work under way leaves it open.
 		assertEquals(
 			down.menu,
-			down.after(LauncherEvent.FilesArrived("fire", emptyList(), 0)).state.menu,
+			down.after(LauncherEvent.FilesArrived("fire", persistentListOf(), 0)).state.menu,
 		)
 
 		// A right click on another result: its menu, and the arrows on it.
@@ -225,7 +229,7 @@ class LauncherActionsTest {
 			done("Hide from launcher").state.after(
 				LauncherEvent.Acted(said),
 				LauncherEvent.PreferencesChanged(
-					LauncherPreferences(hidden = setOf(Programs.firefox.id)),
+					LauncherPreferences(hidden = setOf(Programs.firefox.id).toPersistentSet()),
 				),
 			)
 
@@ -386,7 +390,11 @@ class LauncherActionsTest {
 		)
 
 		// What is installed read again, the windows open are those they were.
-		val reread = one.after(LauncherEvent.ApplicationsRead(Programs.all.reversed())).state
+		val reread =
+			one
+				.after(
+					LauncherEvent.ApplicationsRead(Programs.all.reversed().toPersistentList()),
+				).state
 
 		assertEquals(listOf(shell), (reread.entries.first() as Entry.App).windows)
 	}

@@ -8,6 +8,10 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import prism.parsing.Span
 import prism.parsing.Spanned
 import prism.parsing.end
@@ -47,7 +51,7 @@ data class Problem(
 data class ReadTerm(
 	val syntax: TermSyntax,
 	val meaning: Term?,
-	val problems: List<Problem>,
+	val problems: PersistentList<Problem>,
 ) {
 	/** The term searched for: what it means, unless something about it is invalid. */
 	val searched: Term? get() =
@@ -65,12 +69,14 @@ data class ReadTerm(
  */
 data class ReadQuery(
 	val syntax: QuerySyntax,
-	val terms: List<ReadTerm>,
+	val terms: PersistentList<ReadTerm>,
 ) {
 	val text: String get() = syntax.text
 
 	/** What is searched for: every term that can be, an alias's terms among them as the query's own. */
-	val query: Query by lazy { Query(terms.mapNotNull { it.searched }).flattened() }
+	val query: Query by lazy {
+		Query(terms.mapNotNull { it.searched }.toPersistentList()).flattened()
+	}
 
 	/** Every term's problems, in the order of where they are in the text. */
 	val problems: List<Problem> get() =
@@ -96,7 +102,13 @@ object QueryText {
 	): ReadQuery {
 		val syntax = QueryGrammar.read(text)
 
-		return ReadQuery(syntax, syntax.terms.map { Reading(text, aliases, folders).of(it) })
+		return ReadQuery(
+			syntax,
+			syntax.terms
+				.map {
+					Reading(text, aliases, folders?.toPersistentSet()).of(it)
+				}.toPersistentList(),
+		)
 	}
 
 	/**
@@ -130,7 +142,7 @@ object QueryText {
 private class Reading(
 	private val text: String,
 	private val aliases: AliasSource,
-	private val folders: Set<String>?,
+	private val folders: PersistentSet<String>?,
 ) {
 	private val problems = ArrayList<Problem>()
 
@@ -160,7 +172,7 @@ private class Reading(
 			test?.let {
 				Term(it, negated = term.negation != null)
 			},
-			problems.toList(),
+			problems.toPersistentList(),
 		)
 	}
 
@@ -583,7 +595,11 @@ private class Reading(
 		val names = Flag.entries.associateBy { it.name.lowercase() }
 
 		if (!content.text.startsWith("{"))
-			return oneOf(content, names, "is: accepts")?.let { Test.Is(setOf(it)) }
+			return oneOf(
+				content,
+				names,
+				"is: accepts",
+			)?.let { Test.Is(setOf(it).toPersistentSet()) }
 
 		// `is:{file,symlink}`: each name between the braces, each with where it is.
 		val closed = content.text.endsWith("}") && content.text.length > 1
@@ -619,7 +635,7 @@ private class Reading(
 		return if (flags.isEmpty())
 			null
 		else
-			Test.Is(flags.toSet())
+			Test.Is(flags.toPersistentSet())
 	}
 
 	/** When [value], what `recent:` or `new:` ([name]) was given, counts from. */

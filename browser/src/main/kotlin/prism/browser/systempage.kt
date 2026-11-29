@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.toPersistentList
 import prism.desktop.Boot
 import prism.desktop.Bus
 import prism.desktop.Drive
@@ -139,9 +140,10 @@ internal fun SystemPane(
 	val shown =
 		storage?.let {
 			Storage(
-				it.stores.filter { store ->
-					store.kind == system.shows
-				},
+				it.stores
+					.filter { store ->
+						store.kind == system.shows
+					}.toPersistentList(),
 			).narrowed(query)
 		}
 
@@ -233,15 +235,16 @@ internal fun Storage.narrowed(query: String): Storage {
 		}
 
 	return Storage(
-		stores.mapNotNull { store ->
-			if (has(titleOf(store), descriptionOf(store)))
-				store
-			else
-				store.parts
-					.filter { it.has() }
-					.takeIf { it.isNotEmpty() }
-					?.let { store.copy(parts = it) }
-		},
+		stores
+			.mapNotNull { store ->
+				if (has(titleOf(store), descriptionOf(store)))
+					store
+				else
+					store.parts
+						.filter { it.has() }
+						.takeIf { it.isNotEmpty() }
+						?.let { store.copy(parts = it.toPersistentList()) }
+			}.toPersistentList(),
 	)
 }
 
@@ -482,7 +485,7 @@ private fun devlinksOf(store: Store): Menu<BrowserEvent>? {
 						"Copy device path"
 					else
 						"Copy device path of $name",
-					BrowserEvent.CopiedPaths(listOf(FilePath.of(link))),
+					BrowserEvent.CopiedPaths(listOf(FilePath.of(link)).toPersistentList()),
 				)
 		}
 	}

@@ -1,6 +1,10 @@
 package prism.browser
 
 import java.nio.file.Path
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import prism.index.query.QueryText
 
 /*
@@ -72,7 +76,11 @@ internal fun BrowserState.searchingText(search: TextSearch, target: Target?): St
 				if (scope.paths.none())
 					Step(this)
 				else
-					shown(Location.Text(search, scope), History(history.back + at, emptyList()), null)
+					shown(
+						Location.Text(search, scope),
+						History((history.back + at).toPersistentList(), persistentListOf()),
+						null,
+					)
 			}
 	}
 
@@ -90,7 +98,7 @@ internal fun BrowserState.textReran(): Step = texting { it.from(0) }
 private fun BrowserState.texted(changed: Pair<Location.Text, List<Effect>>): Step {
 	val (pointed, asks) = changed.first.pointing()
 
-	return Step(copy(at = pointed), changed.second + asks)
+	return Step(copy(at = pointed), (changed.second + asks).toPersistentList())
 }
 
 /** The text search shown changed by [change], and its steps run on from the first that is then to be run. */
@@ -124,14 +132,15 @@ private fun Location.Text.from(index: Int): Pair<Location.Text, List<Effect>> {
 
 	return copy(
 		stages =
-			stages.mapIndexed { at, stage ->
-				if (at >=
-					index
-				)
-					stage.copy(done = null)
-				else
-					stage
-			},
+			stages
+				.mapIndexed { at, stage ->
+					if (at >=
+						index
+					)
+						stage.copy(done = null)
+					else
+						stage
+				}.toPersistentList(),
 		under = under.takeIf { overtaken == null },
 	) to listOfNotNull(Effect.FindText(null).takeIf { overtaken?.run != null })
 }
@@ -144,14 +153,15 @@ private fun Location.Text.inputOf(index: Int): TextFlow? =
 private fun Location.Text.done(index: Int, done: StepDone): Location.Text =
 	copy(
 		stages =
-			stages.mapIndexed { at, stage ->
-				if (at ==
-					index
-				)
-					stage.copy(done = done)
-				else
-					stage
-			},
+			stages
+				.mapIndexed { at, stage ->
+					if (at ==
+						index
+					)
+						stage.copy(done = done)
+					else
+						stage
+				}.toPersistentList(),
 		under = under.takeIf { it?.index != index },
 	).let {
 		if (index == stages.size - 1)
@@ -267,9 +277,14 @@ private fun Location.Text.previewOf(id: TextRowId): PreviewAsk? {
 		null -> PreviewAsk(id.path, null, folder, position)
 		else ->
 			command
-				.fill(Filling(listOf(Thing.file(id.path)), folder, values))
-				?.singleOrNull()
-				?.let { PreviewAsk(id.path, it, folder, position) }
+				.fill(
+					Filling(
+						listOf(Thing.file(id.path)).toPersistentList(),
+						folder,
+						values.toPersistentMap(),
+					),
+				)?.singleOrNull()
+				?.let { PreviewAsk(id.path, it.toPersistentList(), folder, position) }
 	}
 }
 
@@ -285,14 +300,15 @@ internal fun BrowserState.textTyped(typed: String): Step =
 		val stepped =
 			it.copy(
 				stages =
-					it.stages.mapIndexed { at, each ->
-						if (at ==
-							it.at
-						)
-							each.copy(step = step)
-						else
-							each
-					},
+					it.stages
+						.mapIndexed { at, each ->
+							if (at ==
+								it.at
+							)
+								each.copy(step = step)
+							else
+								each
+						}.toPersistentList(),
 			)
 
 		val old = stage.step
@@ -341,10 +357,12 @@ internal fun BrowserState.textOptioned(name: String): Step =
 			it.stepped(
 				step.copy(
 					on =
-						if (name in step.on)
-							step.on - name
-						else
-							step.on + name,
+						(
+							if (name in step.on)
+								step.on - name
+							else
+								step.on + name
+						).toPersistentSet(),
 				),
 			)
 	}
@@ -353,14 +371,15 @@ internal fun BrowserState.textOptioned(name: String): Step =
 private fun Location.Text.stepped(step: TextStep): Pair<Location.Text, List<Effect>> =
 	copy(
 		stages =
-			stages.mapIndexed { index, each ->
-				if (index ==
-					at
-				)
-					each.copy(step = step)
-				else
-					each
-			},
+			stages
+				.mapIndexed { index, each ->
+					if (index ==
+						at
+					)
+						each.copy(step = step)
+					else
+						each
+				}.toPersistentList(),
 	).from(at)
 
 /**
@@ -391,7 +410,8 @@ internal fun BrowserState.textStepAdded(search: TextSearch?): Step =
 			last == step -> it.copy(at = it.stages.size - 1) to emptyList()
 			search?.takes == Takes.Lines && it.lined(it.stages.size) == null -> it to emptyList()
 			else ->
-				it.copy(stages = it.stages + Stage(step), at = it.stages.size) to emptyList()
+				it.copy(stages = (it.stages + Stage(step)).toPersistentList(), at = it.stages.size) to
+					emptyList()
 		}
 	}
 
@@ -428,7 +448,7 @@ internal fun BrowserState.textStepRemoved(index: Int): Step =
 		else
 			it.from(index).let { (stale, stops) ->
 				stale.copy(
-					stages = stale.stages.filterIndexed { at, _ -> at != index },
+					stages = stale.stages.filterIndexed { at, _ -> at != index }.toPersistentList(),
 					at =
 						if (it.at >= index)
 							it.at - 1
@@ -468,10 +488,12 @@ internal fun BrowserState.textFolded(path: Path, folded: Boolean?): Step =
 		// A path is its names, one after another, to whatever adds or takes away several: one is added, here.
 		it.copy(
 			folded =
-				if (away)
-					it.folded.plusElement(path)
-				else
-					it.folded.minusElement(path),
+				(
+					if (away)
+						it.folded.plusElement(path)
+					else
+						it.folded.minusElement(path)
+				).toPersistentSet(),
 			cursor =
 				it.cursor?.let { at ->
 					if (away &&
@@ -488,11 +510,13 @@ internal fun BrowserState.textFoldedAll(folded: Boolean): Step =
 	texting {
 		it.copy(
 			folded =
-				if (folded)
-					it.shown.hits.groups
-						.mapTo(HashSet()) { group -> group.path }
-				else
-					emptySet(),
+				(
+					if (folded)
+						it.shown.hits.groups
+							.mapTo(HashSet()) { group -> group.path }
+					else
+						emptySet()
+				).toPersistentSet(),
 			cursor = it.cursor?.let { at -> if (folded) TextRowId.File(at.path) else at },
 		) to emptyList()
 	}
@@ -626,7 +650,12 @@ internal fun BrowserState.textListed(): Step {
 	return if (paths.isEmpty())
 		Step(this)
 	else
-		Step(this, listOf(Effect.ListFound(FoundAsk(text.said, paths))))
+		Step(
+			this,
+			listOf(
+				Effect.ListFound(FoundAsk(text.said, paths.toPersistentList())),
+			).toPersistentList(),
+		)
 }
 
 /** What its steps look for, one after another: what a listing of the files it found is called. */
@@ -656,11 +685,11 @@ internal fun BrowserState.foundListed(
 					finding,
 					within =
 						Location.Place(
-							Placed(FOUND_FILES, mapOf(FoundAsk.TITLE to ask.title)),
+							Placed(FOUND_FILES, mapOf(FoundAsk.TITLE to ask.title).toPersistentMap()),
 							tree = tree,
 						),
 				),
-				History(history.back + at, emptyList()),
+				History((history.back + at).toPersistentList(), persistentListOf()),
 				null,
 			)
 		else -> notice(Notice.Failed("Couldn't list the files found", "They couldn't be read."))
@@ -725,8 +754,8 @@ fun BrowserState.textSubject(row: TextRowId, at: Long? = null): Subject? =
 	text?.let {
 		Subject(
 			On.Files,
-			listOf(Thing.file(row.path)),
-			Where.Text(it.search, it.valuesOf(row, at)),
+			listOf(Thing.file(row.path)).toPersistentList(),
+			Where.Text(it.search, it.valuesOf(row, at).toPersistentMap()),
 		)
 	}
 
@@ -743,7 +772,10 @@ internal fun BrowserState.textOpened(row: TextRowId?, at: Long?): Step {
 	val label = "the editor"
 
 	if (opener == null)
-		return Step(this, listOf(Effect.Open(listOf(id.path))))
+		return Step(
+			this,
+			listOf(Effect.Open(listOf(id.path).toPersistentList())).toPersistentList(),
+		)
 
 	val filling = subject.filling()
 	val folder = id.path.parent ?: home
@@ -769,9 +801,14 @@ internal fun BrowserState.textOpened(row: TextRowId?, at: Long?): Step {
 			this,
 			listOf(
 				Effect.Launch(
-					Job(label, listOf(Invocation(words, folder, filling.values))),
+					Job(
+						label,
+						listOf(
+							Invocation(words.toPersistentList(), folder, filling.values),
+						).toPersistentList(),
+					),
 					terminal = opener.terminal,
 				),
-			),
+			).toPersistentList(),
 		)
 }

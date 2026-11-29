@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import prism.browser.Bindings
@@ -124,7 +126,12 @@ data class LauncherSettings(
 					edited
 				else
 					current.launcher,
-			aliases = aliasing.written?.takeIf { it != base.aliases } ?: current.aliases,
+			aliases =
+				(
+					aliasing.written?.takeIf {
+						it != base.aliases
+					} ?: current.aliases
+				).toPersistentMap(),
 			excluding = excluding.kept.takeIf { it != base.excluding } ?: current.excluding,
 		)
 
@@ -383,10 +390,12 @@ private fun ApplicationsPage(
 								settings.set {
 									copy(
 										hidden =
-											if (shown)
-												this.hidden - application.id
-											else
-												this.hidden + application.id,
+											(
+												if (shown)
+													this.hidden - application.id
+												else
+													this.hidden + application.id
+											).toPersistentSet(),
 									)
 								},
 							)

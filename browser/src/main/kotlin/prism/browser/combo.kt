@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import kotlinx.collections.immutable.PersistentList
 import prism.window.WindowLocals
 
 /*
@@ -65,7 +66,7 @@ import prism.window.WindowLocals
  */
 @Immutable
 data class OptionGroup<T>(
-	val options: List<T>,
+	val options: PersistentList<T>,
 	val heading: String? = null,
 	val faint: Boolean = false,
 )

@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import java.nio.file.Path
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -170,8 +172,10 @@ class WindowTest {
 					if (window.video != Video.Wayland) {
 						SystemClipboard.put(
 							ClipOffer(
-								mapOf("text/uri-list" to "file:///tmp/a".encodeToByteArray()) +
-									ClipOffer.text("/tmp/a").types,
+								(
+									mapOf("text/uri-list" to "file:///tmp/a".encodeToByteArray()) +
+										ClipOffer.text("/tmp/a").types
+								).toPersistentMap(),
 							),
 						)
 						copied = SystemClipboard.read("text/uri-list")?.decodeToString()
@@ -183,7 +187,10 @@ class WindowTest {
 
 		assertEquals(1, clicks)
 		assertEquals("héllo", typed)
-		assertEquals(Dropped.Files(listOf(Path.of("/tmp/a file.txt"))), gotten)
+		assertEquals(
+			Dropped.Files(listOf(Path.of("/tmp/a file.txt")).toPersistentList()),
+			gotten,
+		)
 		if (copied != null || System.getenv("WAYLAND_DISPLAY") == null)
 			assertEquals("file:///tmp/a", copied)
 	}

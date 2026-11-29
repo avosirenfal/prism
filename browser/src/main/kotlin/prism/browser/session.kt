@@ -8,6 +8,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -229,10 +233,11 @@ class Session(
 				.collect { hidden ->
 					inputs.send(
 						Answer.RecentsHid(
-							hidden.mapTo(HashSet()) {
-								java.nio.file.Path
-									.of(it)
-							},
+							hidden
+								.mapTo(HashSet()) {
+									java.nio.file.Path
+										.of(it)
+								}.toPersistentSet(),
 						),
 					)
 				}
@@ -378,7 +383,7 @@ class Session(
 					}
 
 				if (hits.isNotEmpty())
-					inputs.trySend(Answer.TextFound(run, hits))
+					inputs.trySend(Answer.TextFound(run, hits.toPersistentList()))
 			}
 
 			val sending =
@@ -500,7 +505,14 @@ class Session(
 					// where it is no longer one among them, they are left as they are.
 					services.preferences.update {
 						copy(
-							aliases = aliasAdded(aliases, effect.name, effect.query) ?: aliases,
+							aliases =
+								(
+									aliasAdded(
+										aliases,
+										effect.name,
+										effect.query,
+									) ?: aliases
+								).toPersistentMap(),
 						)
 					}
 				}
@@ -628,15 +640,26 @@ private fun refusedOf(asking: Effect.Asking, why: String): Answer? =
 		Effect.ReadTrash -> Answer.TrashRead(Listing.Unreadable(why))
 		is Effect.Open ->
 			Answer.Opened(
-				Opening(listOf(Launched.Failed(countOf(asking.paths), why)), emptyList()),
+				Opening(
+					persistentListOf(Launched.Failed(countOf(asking.paths), why)),
+					persistentListOf(),
+				),
 			)
 		is Effect.Terminal -> Answer.Started(Launched.Failed("a terminal", why))
 		is Effect.ListPlace -> Answer.Listed(asking.placed, PlaceListing.Failed(why))
 		is Effect.Run -> Answer.Ran(asking.job, why)
 		is Effect.Launch -> Answer.Started(Launched.Failed(asking.job.label, why))
 		// With no folder to bring them out into, nothing is opened: the action is let go.
-		is Effect.Scratch -> Answer.Ran(Job(asking.pending.action.label, emptyList()), why)
-		is Effect.Temp -> Answer.Ran(Job(asking.carried.pending.action.label, emptyList()), why)
+		is Effect.Scratch ->
+			Answer.Ran(
+				Job(asking.pending.action.label, persistentListOf()),
+				why,
+			)
+		is Effect.Temp ->
+			Answer.Ran(
+				Job(asking.carried.pending.action.label, persistentListOf()),
+				why,
+			)
 		is Effect.Preview -> Answer.Previewed(asking.ask, Preview.Unshown(why))
 		is Effect.FilterText -> Answer.TextFiltered(asking.ask, Reading.Wrong(why))
 		is Effect.ListFound -> null

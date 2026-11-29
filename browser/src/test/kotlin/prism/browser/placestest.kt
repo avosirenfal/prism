@@ -6,6 +6,8 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -103,7 +105,7 @@ class PlacesTest {
 			if (names.isEmpty())
 				Target.Folder
 			else
-				Target.Rows(names.map { row(it) }),
+				Target.Rows(names.map { row(it) }.toPersistentList()),
 			world = world,
 		)
 
@@ -150,7 +152,7 @@ class PlacesTest {
 		PlaceType(
 			id = "t",
 			title = null,
-			takes = emptyList(),
+			takes = persistentListOf(),
 			window = false,
 			list = (Command.read(listOf("true"), emptySet()) as Reading.Right).value,
 			folder = null,
@@ -167,7 +169,10 @@ class PlacesTest {
 		root.resolve("a/b/one.txt").writeText("1")
 		root.resolve("two.txt").writeText("22")
 
-		val flat = PlaceTree(entriesOf("a/b/one.txt\ntwo.txt\n", type(PlaceRead.Paths), root))
+		val flat =
+			PlaceTree(
+				entriesOf("a/b/one.txt\ntwo.txt\n", type(PlaceRead.Paths), root).toPersistentList(),
+			)
 
 		assertEquals(listOf("one.txt", "two.txt"), flat.rows(emptyList()).map { it.name })
 		assertEquals(
@@ -190,7 +195,7 @@ class PlacesTest {
 					"a/b/one.txt\u0000two.txt\u0000",
 					type(PlaceRead.Paths, tree = true, nul = true),
 					root,
-				),
+				).toPersistentList(),
 			)
 
 		val top = tree.rows(emptyList())
@@ -215,7 +220,7 @@ class PlacesTest {
 					"src/\tsize=0\ttime=2026-01-02 03:04\nsrc/main.c\tsize=1834\ttime=20260102.030405\nloose/deep/x\n",
 					type(PlaceRead.Names),
 					root,
-				),
+				).toPersistentList(),
 			)
 
 		val top = tree.rows(emptyList())
@@ -255,7 +260,7 @@ class PlacesTest {
 					""".trimIndent(),
 					type(PlaceRead.Entries),
 					root,
-				),
+				).toPersistentList(),
 			)
 
 		val top = tree.rows(emptyList()).associateBy { it.name }
@@ -384,7 +389,7 @@ class PlacesTest {
 			// A step of the path across the top goes there too.
 			assertEquals(
 				emptyList<String>(),
-				deep.then(BrowserEvent.WentWithin(emptyList())).place?.within,
+				deep.then(BrowserEvent.WentWithin(persistentListOf())).place?.within,
 			)
 		}
 	}
@@ -455,14 +460,21 @@ class PlacesTest {
 		archives()
 
 		val top = exploring().viewing("code.zip")
-		val copied = top.then(BrowserEvent.CopiedFiles(listOf(top.row("with space").id)))
+
+		val copied =
+			top.then(
+				BrowserEvent.CopiedFiles(listOf(top.row("with space").id).toPersistentList()),
+			)
 
 		assertNotNull(services.carried.get())
 		exploring(root.resolve("out")).then(BrowserEvent.Pasted())
 		assertEquals("spaced", root.resolve("out/with space/my file.txt").readText())
 
 		// Files copied afterwards are what a paste means from then on.
-		val files = exploring().then(BrowserEvent.CopiedFiles(listOf(RowId("README.md"))))
+		val files =
+			exploring().then(
+				BrowserEvent.CopiedFiles(listOf(RowId("README.md")).toPersistentList()),
+			)
 
 		assertNull(services.carried.get())
 		files.then(BrowserEvent.Pasted(root.resolve("other")))
@@ -492,14 +504,20 @@ class PlacesTest {
 
 		val job = (extracting.effects.single() as Effect.Run).job
 
-		assertEquals(After.Open(listOf(made.resolve("main.c"))), job.after)
-		assertEquals(Delivery(scratch, made, listOf("src/main.c" to "main.c")), job.bring)
+		assertEquals(After.Open(listOf(made.resolve("main.c")).toPersistentList()), job.after)
+		assertEquals(
+			Delivery(scratch, made, listOf("src/main.c" to "main.c").toPersistentList()),
+			job.bring,
+		)
 
 		val ran = step(extracting.state, services.answer(Effect.Run(job)))
 
 		assertEquals("int main;", made.resolve("main.c").readText())
 		assertFalse(made.resolve("src").exists())
-		assertEquals(listOf<Effect>(Effect.Open(listOf(made.resolve("main.c")))), ran.effects)
+		assertEquals(
+			listOf<Effect>(Effect.Open(listOf(made.resolve("main.c")).toPersistentList())),
+			ran.effects,
+		)
 	}
 
 	@Test
@@ -537,12 +555,18 @@ class PlacesTest {
 
 			val added =
 				top.then(
-					BrowserEvent.Dropped(listOf(root.resolve("new.txt")), DropSpot.Here, Transfer.Copy),
+					BrowserEvent.Dropped(
+						listOf(root.resolve("new.txt")).toPersistentList(),
+						DropSpot.Here,
+						Transfer.Copy,
+					),
 				)
 
 			assertTrue("new.txt" in added.names(), archive)
 
-			exploring().then(BrowserEvent.CopiedFiles(listOf(RowId("more.txt"))))
+			exploring().then(
+				BrowserEvent.CopiedFiles(listOf(RowId("more.txt")).toPersistentList()),
+			)
 			assertTrue("Paste" in added.menu().labels())
 			assertTrue("more.txt" in added.then(BrowserEvent.Pasted()).names(), archive)
 		}
@@ -747,7 +771,7 @@ class PlacesTest {
 					listOf(
 						"a/b/c.txt" to "c.txt",
 						"a/b/deep/" to "deep",
-					),
+					).toPersistentList(),
 				),
 			),
 		)
@@ -765,11 +789,13 @@ class PlacesTest {
 		assertTrue(all.resolve("top.txt").exists())
 		// What was not made is said, and nothing outside the folder the command worked in is ever taken.
 		assertTrue(
-			"wasn't found" in delivered(Delivery(from, into, listOf("missing" to "missing")))!!,
+			"wasn't found" in
+				delivered(Delivery(from, into, listOf("missing" to "missing").toPersistentList()))!!,
 		)
 		root.resolve("secret").writeText("s")
 		assertTrue(
-			"wasn't found" in delivered(Delivery(from, into, listOf("../secret" to "secret")))!!,
+			"wasn't found" in
+				delivered(Delivery(from, into, listOf("../secret" to "secret").toPersistentList()))!!,
 		)
 		assertFalse(into.resolve("secret").exists())
 	}
@@ -973,7 +999,7 @@ class PlacesTest {
 			renderedPng(1000, 640) {
 				FileBrowser(folder.then(BrowserEvent.Clicked(zip.id, Click.Only)))
 				MenuPopup(
-					contextMenuOf(folder, Target.Rows(listOf(zip)), bindings, world),
+					contextMenuOf(folder, Target.Rows(listOf(zip).toPersistentList()), bindings, world),
 					MenuAnchor.At(
 						androidx.compose.ui.unit
 							.IntOffset(420, 120),
@@ -988,7 +1014,12 @@ class PlacesTest {
 			renderedPng(1000, 640, Palette.Dark) {
 				FileBrowser(chosen)
 				MenuPopup(
-					contextMenuOf(chosen, Target.Rows(chosen.chosenRows), bindings, world),
+					contextMenuOf(
+						chosen,
+						Target.Rows(chosen.chosenRows.toPersistentList()),
+						bindings,
+						world,
+					),
 					MenuAnchor.At(
 						androidx.compose.ui.unit
 							.IntOffset(420, 150),

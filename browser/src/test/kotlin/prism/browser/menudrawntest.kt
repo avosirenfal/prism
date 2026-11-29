@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.IntOffset
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeBytes
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import prism.browser.Fixtures.picker
@@ -84,7 +85,7 @@ class MenuDrawnTest {
 		drawn(
 			"menu-file",
 			exploring,
-			contextMenuOf(exploring, Target.Rows(file)) to IntOffset(900, 300),
+			contextMenuOf(exploring, Target.Rows(file.toPersistentList())) to IntOffset(900, 300),
 		)
 	}
 

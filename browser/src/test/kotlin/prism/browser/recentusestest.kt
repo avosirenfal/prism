@@ -8,6 +8,9 @@ import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -208,7 +211,7 @@ class RecentUsesTest {
 						home.resolve("Projects/prism") to Used(14.0, ago(days = 1)),
 						home.resolve("Music") to Used(2.0, ago(days = 5)),
 						home.resolve("Gone") to Used(30.0, ago(days = 1)),
-					),
+					).toPersistentMap(),
 				),
 		)
 
@@ -329,8 +332,16 @@ class RecentUsesTest {
 	private fun BrowserState.names(): List<String> = rows.list.map { it.name }
 
 	private fun BrowserState.menu(name: String): List<String> =
-		contextMenuOf(this, Target.Rows(rows.list.filter { it.name == name }.take(1)))
-			.entries
+		contextMenuOf(
+			this,
+			Target.Rows(
+				rows.list
+					.filter {
+						it.name == name
+					}.take(1)
+					.toPersistentList(),
+			),
+		).entries
 			.filterIsInstance<MenuEntry.Item<BrowserEvent>>()
 			.map { it.label }
 
@@ -353,18 +364,28 @@ class RecentUsesTest {
 				),
 			).state
 
-		val hid = step(chosen, BrowserEvent.RecentHid(listOf(downloads), hidden = true))
+		val hid =
+			step(
+				chosen,
+				BrowserEvent.RecentHid(listOf(downloads).toPersistentList(), hidden = true),
+			)
 
 		assertEquals(0, hid.state.names().count { it == "Downloads" })
 		assertEquals(emptySet<RowId>(), hid.state.choosing.rows)
 		assertEquals(picker.entryCount - 3, hid.state.entryCount)
-		assertEquals(listOf<Effect>(Effect.HideRecent(listOf(downloads), true)), hid.effects)
+		assertEquals(
+			listOf<Effect>(Effect.HideRecent(listOf(downloads).toPersistentList(), true)),
+			hid.effects,
+		)
 
 		// A section left with nothing has no heading.
 		val all =
 			step(
 				hid.state,
-				BrowserEvent.RecentHid(listOf(home.resolve("Pictures/Screenshots")), hidden = true),
+				BrowserEvent.RecentHid(
+					listOf(home.resolve("Pictures/Screenshots")).toPersistentList(),
+					hidden = true,
+				),
 			).state
 
 		assertFalse(
@@ -380,7 +401,7 @@ class RecentUsesTest {
 		hid.settled(Services(Fixtures.Memory, preferences = preferences))
 		assertEquals(setOf(downloads.toString()), preferences.preferences.value.recentsHidden)
 
-		val other = step(picker, Answer.RecentsHid(setOf(downloads))).state
+		val other = step(picker, Answer.RecentsHid(setOf(downloads).toPersistentSet())).state
 
 		assertEquals(0, other.names().count { it == "Downloads" })
 
@@ -414,7 +435,11 @@ class RecentUsesTest {
 		// Nothing hidden: nothing to show.
 		assertFalse(explorer.recentsHides)
 
-		val hid = step(explorer, BrowserEvent.RecentHid(listOf(downloads), hidden = true)).state
+		val hid =
+			step(
+				explorer,
+				BrowserEvent.RecentHid(listOf(downloads).toPersistentList(), hidden = true),
+			).state
 
 		assertTrue(hid.recentsHides)
 		assertEquals(0, hid.names().count { it == "Downloads" })
@@ -437,9 +462,16 @@ class RecentUsesTest {
 		assertTrue("Hide from recent" in showing.menu("Music"))
 
 		// Put back: no longer hidden, here and in the preferences, and nothing is left to show.
-		val back = step(showing, BrowserEvent.RecentHid(listOf(downloads), hidden = false))
+		val back =
+			step(
+				showing,
+				BrowserEvent.RecentHid(listOf(downloads).toPersistentList(), hidden = false),
+			)
 
-		assertEquals(listOf<Effect>(Effect.HideRecent(listOf(downloads), false)), back.effects)
+		assertEquals(
+			listOf<Effect>(Effect.HideRecent(listOf(downloads).toPersistentList(), false)),
+			back.effects,
+		)
 		assertEquals(
 			emptySet<RowId>(),
 			(back.state.listing as Listing.Recent).shown(back.state.arrangement).dimmed,
@@ -448,11 +480,16 @@ class RecentUsesTest {
 		assertEquals(explorer.names(), back.state.names())
 
 		// What a window shows of the hidden is its own: it is not kept, and another window does not show them.
-		assertFalse(step(explorer, Answer.RecentsHid(setOf(downloads))).state.recentsShowHidden)
+		assertFalse(
+			step(
+				explorer,
+				Answer.RecentsHid(setOf(downloads).toPersistentSet()),
+			).state.recentsShowHidden,
+		)
 		// Anywhere but on the page, nothing is hidden from a listing.
 		assertEquals(
 			RecentArranged.NONE,
-			picker().copy(recentsHidden = setOf(downloads)).arrangement.recent,
+			picker().copy(recentsHidden = setOf(downloads).toPersistentSet()).arrangement.recent,
 		)
 	}
 
@@ -465,14 +502,19 @@ class RecentUsesTest {
 		val some =
 			step(
 				picker,
-				Answer.RecentsFolded(setOf(RecentSection.NewFiles, RecentSection.Folders)),
+				Answer.RecentsFolded(
+					setOf(RecentSection.NewFiles, RecentSection.Folders).toPersistentSet(),
+				),
 			).state
 
 		val hid =
 			step(
 				explorer,
 				BrowserEvent.RecentHid(
-					listOf(home.resolve("Downloads"), home.resolve("Pictures/cat.png")),
+					listOf(
+						home.resolve("Downloads"),
+						home.resolve("Pictures/cat.png"),
+					).toPersistentList(),
 					hidden = true,
 				),
 			).state

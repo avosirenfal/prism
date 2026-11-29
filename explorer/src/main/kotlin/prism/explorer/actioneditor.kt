@@ -48,6 +48,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -365,12 +368,13 @@ private fun CommandBody(
 							{ typed ->
 								onChange(
 									CommandForm.Words(
-										command.words.mapIndexed { index, was ->
-											if (index == at)
-												typed
-											else
-												was
-										},
+										command.words
+											.mapIndexed { index, was ->
+												if (index == at)
+													typed
+												else
+													was
+											}.toPersistentList(),
 									),
 								)
 							},
@@ -384,7 +388,15 @@ private fun CommandBody(
 							Modifier.testTag("$tag-remove:$at"),
 						) {
 							onChange(
-								CommandForm.Words(command.words.filterIndexed { index, _ -> index != at }),
+								CommandForm.Words(
+									command.words
+										.filterIndexed {
+											index,
+											_,
+											->
+											index != at
+										}.toPersistentList(),
+								),
 							)
 						}
 					}
@@ -395,7 +407,7 @@ private fun CommandBody(
 					enabled = true,
 					Modifier.testTag("$tag-add"),
 					glyph = Glyph.Plus,
-				) { onChange(CommandForm.Words(command.words + "")) }
+				) { onChange(CommandForm.Words((command.words + "").toPersistentList())) }
 			}
 	}
 }
@@ -604,7 +616,10 @@ private fun ConditionsEditor(
 		},
 	) { onChange(form.copy(target = it)) }
 	Headed("Views") {
-		ScenesPicker(form.within, scenes) { onChange(form.copy(within = it)) }
+		ScenesPicker(
+			form.within,
+			scenes,
+		) { onChange(form.copy(within = it.toPersistentList())) }
 	}
 	Fields(
 		1f to {
@@ -1256,26 +1271,29 @@ internal fun ActionEditor(
 								typed {
 									copy(
 										asks =
-											asks +
-												AskForm(
-													name,
-													folder,
-													if (folder)
-														"Choose a folder"
-													else
-														"Enter a value",
-												),
+											(
+												asks +
+													AskForm(
+														name,
+														folder,
+														if (folder)
+															"Choose a folder"
+														else
+															"Enter a value",
+													)
+											).toPersistentList(),
 										ways =
-											ways.mapIndexed { index, way ->
-												if (index == at)
-													way.copy(command = way.command.with("{$name}"))
-												else
-													way
-											},
+											ways
+												.mapIndexed { index, way ->
+													if (index == at)
+														way.copy(command = way.command.with("{$name}"))
+													else
+														way
+												}.toPersistentList(),
 									)
 								}
 							},
-						) { typed { copy(ways = it) } }
+						) { typed { copy(ways = it.toPersistentList()) } }
 						ExampleSaid(example)
 						if (form.asks.isNotEmpty())
 							Headed(
@@ -1287,12 +1305,13 @@ internal fun ActionEditor(
 										typed {
 											copy(
 												asks =
-													asks.mapIndexed { index, was ->
-														if (index == at)
-															to
-														else
-															was
-													},
+													asks
+														.mapIndexed { index, was ->
+															if (index == at)
+																to
+															else
+																was
+														}.toPersistentList(),
 											)
 										}
 
@@ -1332,7 +1351,7 @@ internal fun ActionEditor(
 											Modifier.testTag("ask-remove:$at"),
 										) {
 											typed {
-												copy(asks = asks.filterIndexed { index, _ -> index != at })
+												copy(asks = asks.filterIndexed { index, _ -> index != at }.toPersistentList())
 											}
 										}
 									}
@@ -1381,7 +1400,7 @@ internal fun ActionEditor(
 								"show-with:$name",
 								hint = "{path}",
 								mono = true,
-							) { typed { copy(placeWith = placeWith + (name to it)) } }
+							) { typed { copy(placeWith = (placeWith + (name to it)).toPersistentMap()) } }
 						}
 						Choice("Open it in", Opens.entries, form.opens, "opens", Opens::label) {
 							typed { copy(opens = it) }
@@ -1408,7 +1427,7 @@ internal fun ActionEditor(
 								"given:${question.name}",
 								hint = "Empty: ask",
 								mono = true,
-							) { typed { copy(given = given + (question.name to it)) } }
+							) { typed { copy(given = (given + (question.name to it)).toPersistentMap()) } }
 						}
 						Typed("Then select", form.choose, "then-choose", hint = "{stem}", mono = true) {
 							typed { copy(choose = it) }
@@ -1630,7 +1649,7 @@ internal fun SearchEditor(
 						"{folder}" to "Folder the command runs in",
 					),
 					reads = true,
-				) { typed { copy(ways = it) } }
+				) { typed { copy(ways = it.toPersistentList()) } }
 				ExampleSaid(example)
 				Headed(
 					"Query",
@@ -1700,12 +1719,13 @@ internal fun SearchEditor(
 							typed {
 								copy(
 									options =
-										options.mapIndexed { index, was ->
-											if (index == at)
-												to
-											else
-												was
-										},
+										options
+											.mapIndexed { index, was ->
+												if (index == at)
+													to
+												else
+													was
+											}.toPersistentList(),
 								)
 							}
 
@@ -1747,7 +1767,16 @@ internal fun SearchEditor(
 								Modifier.testTag("option-remove:$at"),
 							) {
 								typed {
-									copy(options = options.filterIndexed { index, _ -> index != at })
+									copy(
+										options =
+											options
+												.filterIndexed {
+													index,
+													_,
+													->
+													index != at
+												}.toPersistentList(),
+									)
 								}
 							}
 						}
@@ -1758,7 +1787,7 @@ internal fun SearchEditor(
 						enabled = true,
 						Modifier.testTag("option-add"),
 						glyph = Glyph.Plus,
-					) { typed { copy(options = options + OptionForm()) } }
+					) { typed { copy(options = (options + OptionForm()).toPersistentList()) } }
 				}
 			}
 			SearchTab.Shows -> {
@@ -1773,7 +1802,7 @@ internal fun SearchEditor(
 						enabled = true,
 						Modifier.testTag("preview-way-add"),
 						glyph = Glyph.Plus,
-					) { typed { copy(previews = listOf(WayForm())) } }
+					) { typed { copy(previews = listOf(WayForm()).toPersistentList()) } }
 				else
 					WaysEditor(
 						form.previews,
@@ -1782,7 +1811,7 @@ internal fun SearchEditor(
 						ofLine,
 						label = "Preview command",
 						least = 0,
-					) { typed { copy(previews = it) } }
+					) { typed { copy(previews = it.toPersistentList()) } }
 				CheckBox(
 					"Open results with a custom command",
 					form.opening,
@@ -1932,7 +1961,7 @@ private fun ActionTrial(
 			Headed("{$name}") {
 				Field(
 					trial.answers[name].orEmpty(),
-					{ trying(trial.copy(answers = trial.answers + (name to it))) },
+					{ trying(trial.copy(answers = (trial.answers + (name to it)).toPersistentMap())) },
 					Modifier.fillMaxWidth().testTag("trial-answer:$name"),
 					style = type.mono,
 				)
@@ -2022,10 +2051,12 @@ private fun SearchTrial(
 				trying(
 					trial.copy(
 						on =
-							if (on)
-								trial.on + option.name
-							else
-								trial.on - option.name,
+							(
+								if (on)
+									trial.on + option.name
+								else
+									trial.on - option.name
+							).toPersistentSet(),
 					),
 				)
 			}

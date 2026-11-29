@@ -6,6 +6,8 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.DynamicContainer.dynamicContainer
@@ -321,7 +323,11 @@ class EntriesTest {
 										((open.deed as Deed.Show).what as Showing.Place).place,
 									)
 
-								val placed = Placed(type, mapOf("archive" to work.resolve(kind.file).toString()))
+								val placed =
+									Placed(
+										type,
+										mapOf("archive" to work.resolve(kind.file).toString()).toPersistentMap(),
+									)
 
 								val inside =
 									opened(work)
@@ -445,7 +451,12 @@ class EntriesTest {
 							val services = Services(JvmDisk(), home = work, temps = Temps(work.resolve("tmp")))
 							val actions = Actions.read(listOf(Actions.SHIPPED)) { it in kind.programs }
 							val type = actions.places.getValue("archive." + kind.file.substringAfter('.'))
-							val placed = Placed(type, mapOf("archive" to work.resolve(kind.file).toString()))
+
+							val placed =
+								Placed(
+									type,
+									mapOf("archive" to work.resolve(kind.file).toString()).toPersistentMap(),
+								)
 
 							fun BrowserState.then(input: Input) = step(this, input).settled(services)
 
@@ -488,10 +499,16 @@ class EntriesTest {
 
 							val row = inside.rows.list.single { it.name == chosen }
 							val removing = actions.actions.single { it.id == type.id + ".remove" }
+
 							val removed =
 								inside
-									.then(BrowserEvent.Did(removing, inside.subjectOf(Target.Rows(listOf(row)))))
-									.then(BrowserEvent.Confirmed)
+									.then(
+										BrowserEvent.Did(
+											removing,
+											inside.subjectOf(Target.Rows(listOf(row).toPersistentList())),
+										),
+									).then(BrowserEvent.Confirmed)
+
 							val gone = (within + chosen).joinToString("/")
 							val expected = before.filterNot { it == gone || it.startsWith("$gone/") }.toSet()
 

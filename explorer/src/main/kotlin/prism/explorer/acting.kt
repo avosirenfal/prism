@@ -1,5 +1,14 @@
 package prism.explorer
 
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -40,7 +49,7 @@ data class EditorForm(
 		wordsOf(command)
 			.takeIf {
 				it.isNotEmpty()
-			}?.let { OpenSpec(it, terminal) }
+			}?.let { OpenSpec(it.toPersistentList(), terminal) }
 
 	companion object {
 		fun of(spec: OpenSpec?): EditorForm =
@@ -53,11 +62,11 @@ data class EditorForm(
  * turned off, and the editor. The user's [places] are here to read the rest with, and are not changed.
  */
 data class Acting(
-	val actions: List<JsonElement> = emptyList(),
-	val searches: List<JsonElement> = emptyList(),
-	val disabled: Set<String> = emptySet(),
+	val actions: PersistentList<JsonElement> = persistentListOf(),
+	val searches: PersistentList<JsonElement> = persistentListOf(),
+	val disabled: PersistentSet<String> = persistentSetOf(),
 	val editor: EditorForm = EditorForm(),
-	val places: List<JsonElement> = emptyList(),
+	val places: PersistentList<JsonElement> = persistentListOf(),
 ) {
 	/** These as a file of actions, to be read after prism's own. */
 	val file: ActionsFile get() = ActionsFile(actions, places, searches, editor.spec())
@@ -66,10 +75,12 @@ data class Acting(
 	fun enabling(id: String, on: Boolean): Acting =
 		copy(
 			disabled =
-				if (on)
-					disabled - id
-				else
-					disabled + id,
+				(
+					if (on)
+						disabled - id
+					else
+						disabled + id
+				).toPersistentSet(),
 		)
 
 	companion object {
@@ -111,7 +122,7 @@ sealed class ScriptKind<S : Declared>(
 		override fun written(acting: Acting): List<JsonElement> = acting.actions
 
 		override fun writing(acting: Acting, written: List<JsonElement>): Acting =
-			acting.copy(actions = written)
+			acting.copy(actions = written.toPersistentList())
 	}
 
 	data object Search : ScriptKind<TextSearchSpec>(
@@ -124,7 +135,7 @@ sealed class ScriptKind<S : Declared>(
 		override fun written(acting: Acting): List<JsonElement> = acting.searches
 
 		override fun writing(acting: Acting, written: List<JsonElement>): Acting =
-			acting.copy(searches = written)
+			acting.copy(searches = written.toPersistentList())
 	}
 
 	/**
@@ -191,30 +202,32 @@ sealed class ScriptKind<S : Declared>(
 
 		return Catalog(
 			this,
-			(shipped.keys + mine.keys).map { id ->
-				val theirs = shipped[id]
-				val ours = mine[id]
+			(shipped.keys + mine.keys)
+				.map { id ->
+					val theirs = shipped[id]
+					val ours = mine[id]
 
-				val source =
-					when {
-						ours == null -> Source.Shipped(theirs!!)
-						theirs == null -> Source.Own(ours)
-						else -> Source.Changed(theirs, ours)
-					}
+					val source =
+						when {
+							ours == null -> Source.Shipped(theirs!!)
+							theirs == null -> Source.Own(ours)
+							else -> Source.Changed(theirs, ours)
+						}
 
-				Entry(
-					source,
-					id !in acting.disabled,
-					wrong[id]?.let(Trouble::Wrong)
-						?: everything.lacking(source.spec, installed)?.let(Trouble::Missing),
-				)
-			},
-			own.mapIndexedNotNull { at, spec ->
-				(spec as? Spec.Unread)?.let { Unread(at, it.id, it.why) }
-			},
+					Entry(
+						source,
+						id !in acting.disabled,
+						wrong[id]?.let(Trouble::Wrong)
+							?: everything.lacking(source.spec, installed)?.let(Trouble::Missing),
+					)
+				}.toPersistentList(),
+			own
+				.mapIndexedNotNull { at, spec ->
+					(spec as? Spec.Unread)?.let { Unread(at, it.id, it.why) }
+				}.toPersistentList(),
 			Scenes(
-				everything.places.keys.toList(),
-				read.searches.associate { it.id to it.label },
+				everything.places.keys.toPersistentList(),
+				read.searches.associate { it.id to it.label }.toPersistentMap(),
 			),
 		)
 	}
@@ -347,9 +360,9 @@ sealed interface Scene {
 /** The windows there are for something to be offered in, beside a folder and a search's results, and what each is called. */
 data class Scenes(
 	/** The places declared, by their ids. */
-	val places: List<String> = emptyList(),
+	val places: PersistentList<String> = persistentListOf(),
 	/** The text searches, each id with its name: an action can be for the lines one found. */
-	val searches: Map<String, String> = emptyMap(),
+	val searches: PersistentMap<String, String> = persistentMapOf(),
 ) {
 	/** Every window that can be named, the two every prism has first. */
 	val words: List<String> get() = listOf(FOLDER, RESULTS) + places + searches.keys
@@ -391,8 +404,8 @@ data class Scenes(
 /** Everything of one kind there is, in the order the menus have them, and what of the user's did not read. */
 data class Catalog<S : Declared>(
 	val kind: ScriptKind<S>,
-	val entries: List<Entry<S>>,
-	val unread: List<Unread>,
+	val entries: PersistentList<Entry<S>>,
+	val unread: PersistentList<Unread>,
 	val scenes: Scenes,
 ) {
 	operator fun get(id: String): Entry<S>? = entries.firstOrNull { it.id == id }
@@ -417,7 +430,7 @@ data class Catalog<S : Declared>(
 
 		return ordered(shown.flatMap { it.scenes }.distinct())
 			.filter { narrowing.scene == null || it == narrowing.scene }
-			.map { scene -> Group(scene, shown.filter { scene in it.scenes }) }
+			.map { scene -> Group(scene, shown.filter { scene in it.scenes }.toPersistentList()) }
 	}
 
 	private fun ordered(scenes: List<Scene>): List<Scene> {
@@ -430,7 +443,7 @@ data class Catalog<S : Declared>(
 /** The entries shown that are offered in [scene]. */
 data class Group<out S : Declared>(
 	val scene: Scene,
-	val entries: List<Entry<S>>,
+	val entries: PersistentList<Entry<S>>,
 )
 
 /**
@@ -442,8 +455,8 @@ data class Narrowing(
 	val words: String = "",
 	val scene: Scene? = null,
 	val named: String = "",
-	val marks: Set<Mark> = emptySet(),
-	val folded: Set<Scene> = emptySet(),
+	val marks: PersistentSet<Mark> = persistentSetOf(),
+	val folded: PersistentSet<Scene> = persistentSetOf(),
 ) {
 	/** Whether anything narrows what is shown. */
 	val narrowed: Boolean get() =
@@ -522,8 +535,8 @@ private val WHICH = Regex("""\{which:([^{}]+)\}""")
 
 /** Everything written, prism's and the user's together: what one thing is read against where it names another. */
 private class Written(
-	val actions: Map<String, ActionSpec>,
-	val places: Map<String, PlaceSpec>,
+	val actions: PersistentMap<String, ActionSpec>,
+	val places: PersistentMap<String, PlaceSpec>,
 ) {
 	/**
 	 * The programs [spec] cannot be run for want of, as words: "unzip, or 7z" where either would do; null where it can
@@ -573,8 +586,8 @@ private class Written(
 					.associate { id(it.value) to it.value }
 
 			return Written(
-				read(ActionsFile::actionSpecs) { it.id },
-				read(ActionsFile::placeSpecs) { it.id },
+				read(ActionsFile::actionSpecs) { it.id }.toPersistentMap(),
+				read(ActionsFile::placeSpecs) { it.id }.toPersistentMap(),
 			)
 		}
 	}
@@ -606,7 +619,7 @@ fun <S : Declared> copyOf(spec: S, taken: Set<String>): S =
  * anywhere where none), and the extensions it is to be for, as typed ([ext], any file where blank).
  */
 data class Retarget(
-	val within: List<String> = emptyList(),
+	val within: PersistentList<String> = persistentListOf(),
 	val ext: String = "",
 ) {
 	/** [spec], offered where this says and for what it says; the rest of its conditions as they were. */
@@ -621,7 +634,12 @@ data class Retarget(
 
 	companion object {
 		fun of(spec: Declared): Retarget =
-			Retarget(spec.conditions.within.orEmpty(), typedOf(spec.conditions.ext))
+			Retarget(
+				spec.conditions.within
+					.orEmpty()
+					.toPersistentList(),
+				typedOf(spec.conditions.ext),
+			)
 	}
 }
 

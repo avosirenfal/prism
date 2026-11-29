@@ -1,6 +1,9 @@
 package prism.desktop
 
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 
 /*
  * The machine's storage, as the System page shows it: what holds files, and how full it is.
@@ -78,14 +81,16 @@ sealed interface Reached {
 		override val name: String,
 		override val at: Path,
 		override val holds: Long?,
-		val also: List<Path> = emptyList(),
+		val also: PersistentList<Path> = persistentListOf(),
 	) : Reached {
 		override val mounts: List<Path> get() = listOf(at) + also
 
 		companion object {
 			/** What is mounted at [folders], the first of them first; null where there are none. */
 			fun of(name: String, folders: List<Path>, holds: Long?): Mounted? =
-				folders.firstOrNull()?.let { Mounted(name, it, holds, folders.drop(1)) }
+				folders.firstOrNull()?.let {
+					Mounted(name, it, holds, folders.drop(1).toPersistentList())
+				}
 		}
 	}
 
@@ -124,7 +129,7 @@ sealed interface Part {
 		val type: String,
 		val source: String,
 		val space: Space?,
-		val reached: List<Reached>,
+		val reached: PersistentList<Reached>,
 		val readOnly: Boolean = false,
 	) : Part {
 		override val size: Long get() = space?.total ?: 0
@@ -183,8 +188,8 @@ enum class Boot {
  */
 data class Store(
 	val kind: StoreKind,
-	val drives: List<Drive>,
-	val parts: List<Part>,
+	val drives: PersistentList<Drive>,
+	val parts: PersistentList<Part>,
 	val boot: Boot? = null,
 ) {
 	/** What it is known by from one read to the next: its drives' names, or what is on it where it has no drives. */
@@ -221,7 +226,7 @@ data class Store(
 
 /** The machine's stores: the one the system is on first, then the others in the machine, removable ones, the network's. */
 data class Storage(
-	val stores: List<Store>,
+	val stores: PersistentList<Store>,
 )
 
 /** What reads the machine's storage, as its platform keeps it. */

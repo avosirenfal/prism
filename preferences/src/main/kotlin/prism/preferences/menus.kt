@@ -1,12 +1,18 @@
+@file:UseSerializers(PersistentSetSerializer::class)
+
 package prism.preferences
 
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import prism.shared.PersistentSetSerializer
 
 /*
  * How the context menus are arranged: each menu's entries in order, with lines between groups of them, and when each
@@ -54,7 +60,7 @@ sealed interface Show {
 
 	/** Shown where every one of [keys] is held, whatever else is too. */
 	data class With(
-		val keys: Set<Held>,
+		val keys: PersistentSet<Held>,
 	) : Show {
 		init {
 			require(keys.isNotEmpty()) { "an entry shown with keys held needs a key" }
@@ -65,7 +71,11 @@ sealed interface Show {
 
 	companion object {
 		/** Shown only with [keys] held; always, where there are none. */
-		fun with(keys: Set<Held>): Show = if (keys.isEmpty()) Always else With(keys)
+		fun with(keys: Set<Held>): Show =
+			if (keys.isEmpty())
+				Always
+			else
+				With(keys.toPersistentSet())
 	}
 }
 

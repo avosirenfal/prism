@@ -2,6 +2,7 @@ package prism.launcher
 
 import java.nio.file.Path
 import java.time.Clock
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -148,7 +149,13 @@ class LauncherSession(
 		// since the daemon started is there a moment later.
 		scope.launch(services.io) {
 			services.desktop.applications.reread()
-			send(LauncherEvent.ApplicationsRead(services.desktop.applications.all()))
+			send(
+				LauncherEvent.ApplicationsRead(
+					services.desktop.applications
+						.all()
+						.toPersistentList(),
+				),
+			)
 		}
 	}
 
@@ -236,7 +243,7 @@ class LauncherSession(
 
 							LauncherEvent.FilesArrived(
 								text,
-								List(minOf(most, found.size)) { fileOf(found, it) },
+								List(minOf(most, found.size)) { fileOf(found, it) }.toPersistentList(),
 								found.size,
 							)
 						} catch (stopped: CancellationException) {
@@ -303,7 +310,7 @@ class LauncherSession(
 		fun failed(why: String) =
 			LauncherNotice.Failed("Couldn't move “$name” to the trash. $why")
 
-		return when (val result = disk.make(Change.Trash(listOf(path)))) {
+		return when (val result = disk.make(Change.Trash(listOf(path).toPersistentList()))) {
 			is ChangeResult.Done -> LauncherNotice.Done("Moved “$name” to the trash.")
 			is ChangeResult.Failed -> failed(result.why)
 			is ChangeResult.Trashed ->

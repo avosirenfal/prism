@@ -1,6 +1,8 @@
 package prism.explorer
 
 import java.nio.file.Path
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import prism.desktop.Application
 import prism.desktop.Applications
 import prism.desktop.Desktop
@@ -21,8 +23,8 @@ class FakeDesktop(
 		Application(
 			"editor.desktop",
 			"Editor",
-			setOf(MimeType.TEXT),
-			listOf("editor", "%F"),
+			setOf(MimeType.TEXT).toPersistentSet(),
+			listOf("editor", "%F").toPersistentList(),
 			false,
 		)
 

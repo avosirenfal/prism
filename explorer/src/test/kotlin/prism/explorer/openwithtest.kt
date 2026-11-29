@@ -1,6 +1,9 @@
 package prism.explorer
 
 import java.nio.file.Path
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -16,7 +19,13 @@ class OpenWithTest {
 	private val jpeg = MimeType("image/jpeg")
 
 	private fun application(name: String, types: Set<MimeType>) =
-		Application("$name.desktop", name, types, listOf(name.lowercase(), "%F"), false)
+		Application(
+			"$name.desktop",
+			name,
+			types.toPersistentSet(),
+			listOf(name.lowercase(), "%F").toPersistentList(),
+			false,
+		)
 
 	private val viewer = application("Viewer", setOf(png, jpeg))
 	private val painter = application("Painter", setOf(png))
@@ -52,7 +61,12 @@ class OpenWithTest {
 
 	@Test
 	fun whatOpensEveryTypeIsRecommendedAndTheRestFollow() {
-		val one = chooserOf(Choice.Open(listOf(Path.of("a.png")), png), applications, types)
+		val one =
+			chooserOf(
+				Choice.Open(listOf(Path.of("a.png")).toPersistentList(), png),
+				applications,
+				types,
+			)
 
 		assertEquals(listOf(viewer, painter), one.recommended)
 		assertEquals(listOf(editor), one.others)
@@ -62,7 +76,7 @@ class OpenWithTest {
 		// Of a PNG and a JPEG, only what opens both.
 		val two =
 			chooserOf(
-				Choice.Open(listOf(Path.of("a.png"), Path.of("b.jpg")), null),
+				Choice.Open(listOf(Path.of("a.png"), Path.of("b.jpg")).toPersistentList(), null),
 				applications,
 				types,
 			)
@@ -76,14 +90,16 @@ class OpenWithTest {
 
 	@Test
 	fun onLinuxFilesOpenInANewWindowAsTheirTypeSays_AndNowhereElseIsThatAsked() {
-		val linux = LinuxPreferences(newInstanceByType = mapOf("image/jpeg" to false))
+		val linux =
+			LinuxPreferences(newInstanceByType = mapOf("image/jpeg" to false).toPersistentMap())
 
 		fun opening(vararg names: String, linux: LinuxPreferences?) =
 			chooserOf(
 				Choice.Open(
-					names.map {
-						Path.of(it)
-					},
+					names
+						.map {
+							Path.of(it)
+						}.toPersistentList(),
 					null,
 				),
 				applications,

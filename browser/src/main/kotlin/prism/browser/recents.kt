@@ -7,6 +7,15 @@ import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
 import kotlin.math.pow
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import prism.preferences.RecentSection
 import prism.preferences.Relevance
 import prism.shared.Format
@@ -72,7 +81,7 @@ data class Recent(
  */
 @Immutable
 class RecentList private constructor(
-	val entries: List<Recent>,
+	val entries: PersistentList<Recent>,
 ) {
 	val paths: List<Path> get() = entries.map { it.path }
 
@@ -85,7 +94,7 @@ class RecentList private constructor(
 
 	/** These, without what [gone] says is not there any more. */
 	fun without(gone: (Path) -> Boolean): RecentList =
-		RecentList(entries.filterNot { gone(it.path) })
+		RecentList(entries.filterNot { gone(it.path) }.toPersistentList())
 
 	override fun equals(other: Any?): Boolean =
 		other is RecentList && other.entries == entries
@@ -98,7 +107,7 @@ class RecentList private constructor(
 		/** How many a list keeps of each kind. */
 		const val MOST = 30
 
-		val NONE = RecentList(emptyList())
+		val NONE = RecentList(persistentListOf())
 
 		/**
 		 * [entries] as a list: the latest use of each, the latest first, the first [MOST] of each kind of them (to
@@ -113,7 +122,8 @@ class RecentList private constructor(
 					.groupBy { it.picked }
 					.values
 					.flatMap { it.take(MOST) }
-					.sortedByDescending { it.at },
+					.sortedByDescending { it.at }
+					.toPersistentList(),
 			)
 	}
 }
@@ -126,7 +136,7 @@ class RecentList private constructor(
 @Immutable
 data class Recently(
 	val all: RecentList = RecentList.NONE,
-	val apps: Map<AppKey, RecentList> = emptyMap(),
+	val apps: PersistentMap<AppKey, RecentList> = persistentMapOf(),
 ) {
 	/** What [app] was answered with; nothing, for nobody. */
 	fun of(app: AppKey?): RecentList = app?.let(apps::get) ?: RecentList.NONE
@@ -143,12 +153,16 @@ data class Recently(
 		else
 			Recently(
 				all.used(paths, at, picked),
-				app?.let { capped(apps + (it to of(it).used(paths, at, picked))) } ?: apps,
+				(
+					app?.let {
+						capped(apps + (it to of(it).used(paths, at, picked)))
+					} ?: apps
+				).toPersistentMap(),
 			)
 
 	/** These, without what [gone] says is not there any more. */
 	fun without(gone: (Path) -> Boolean): Recently =
-		Recently(all.without(gone), apps.mapValues { it.value.without(gone) })
+		Recently(all.without(gone), apps.mapValues { it.value.without(gone) }.toPersistentMap())
 
 	companion object {
 		/** How many applications' lists are kept: those used latest. */
@@ -419,7 +433,8 @@ val RecentFormat: Format<Recently> =
 				uses
 					.mapNotNull { (app, recent) -> app?.let { it to recent } }
 					.groupBy({ it.first }, { it.second })
-					.mapValues { RecentList.of(it.value) },
+					.mapValues { RecentList.of(it.value) }
+					.toPersistentMap(),
 			)
 		},
 		written = { kept ->
@@ -502,8 +517,8 @@ internal fun picksOf(choosing: Choosing): Set<Picked> =
  */
 @Immutable
 data class RecentArranged(
-	val folded: Set<RecentSection> = emptySet(),
-	val hidden: Set<Path> = emptySet(),
+	val folded: PersistentSet<RecentSection> = persistentSetOf(),
+	val hidden: PersistentSet<Path> = persistentSetOf(),
 	val showsHidden: Boolean = false,
 	val tabbed: Boolean = false,
 	val tab: RecentSection? = null,
@@ -570,9 +585,9 @@ data class Candidate(
  */
 @Immutable
 class RecentPage(
-	val sections: List<Section>,
+	val sections: PersistentList<Section>,
 	val read: Instant,
-	val candidates: List<Candidate> = emptyList(),
+	val candidates: PersistentList<Candidate> = persistentListOf(),
 ) {
 	/** What a section holds: which of the page's it is, whoever the page is for. */
 	enum class Kind(
@@ -659,12 +674,12 @@ class RecentPage(
 	sealed interface Grouping {
 		/** Every section under its heading: the [headings], each where it is drawn among the rows. */
 		data class Groups(
-			val headings: List<Heading>,
+			val headings: PersistentList<Heading>,
 		) : Grouping
 
 		/** A tab for each section with anything to show; the [chosen] one's entries are the rows, and no other's. */
 		data class Tabs(
-			val tabs: List<Tab>,
+			val tabs: PersistentList<Tab>,
 			val chosen: Kind,
 		) : Grouping
 	}
@@ -680,8 +695,8 @@ class RecentPage(
 	class Shown(
 		val rows: Rows,
 		val grouping: Grouping,
-		val dimmed: Set<RowId>,
-		val marks: Map<RowId, Mark>,
+		val dimmed: PersistentSet<RowId>,
+		val marks: PersistentMap<RowId, Mark>,
 	) {
 		/** Every section's heading, in a list; none, in tabs. */
 		val headings: List<Heading> get() = (grouping as? Grouping.Groups)?.headings.orEmpty()
@@ -717,7 +732,10 @@ class RecentPage(
 		val (open, grouping) =
 			if (recent.tabbed && chosen != null) {
 				listOf(chosen) to
-					Grouping.Tabs(parts.map { Tab(it.kind, it.entries.size) }, chosen.kind)
+					Grouping.Tabs(
+						parts.map { Tab(it.kind, it.entries.size) }.toPersistentList(),
+						chosen.kind,
+					)
 			} else {
 				val collapsed = parts.map { it.kind.section in recent.folded }
 				// Each heading over the first row after the open sections before it.
@@ -732,9 +750,10 @@ class RecentPage(
 
 				parts.filterIndexed { index, _ -> !collapsed[index] } to
 					Grouping.Groups(
-						parts.mapIndexed { index, part ->
-							Heading(part.kind, part.entries.size, collapsed[index], before[index])
-						},
+						parts
+							.mapIndexed { index, part ->
+								Heading(part.kind, part.entries.size, collapsed[index], before[index])
+							}.toPersistentList(),
 					)
 			}
 
@@ -743,8 +762,12 @@ class RecentPage(
 		return Shown(
 			Rows(entries.map { it.first }),
 			grouping,
-			entries.filter { it.first.path in recent.hidden }.mapTo(HashSet()) { it.first.id },
-			entries.associate { (row, mark) -> row.id to mark },
+			entries
+				.filter {
+					it.first.path in recent.hidden
+				}.mapTo(HashSet()) { it.first.id }
+				.toPersistentSet(),
+			entries.associate { (row, mark) -> row.id to mark }.toPersistentMap(),
 		)
 	}
 
@@ -773,7 +796,7 @@ class RecentPage(
 	@Immutable
 	class Part(
 		val kind: Kind,
-		val entries: List<Pair<Row, Mark>>,
+		val entries: PersistentList<Pair<Row, Mark>>,
 	)
 
 	/**
@@ -783,7 +806,7 @@ class RecentPage(
 	@Immutable
 	class Section private constructor(
 		val kind: Kind,
-		val entries: List<Entry>,
+		val entries: PersistentList<Entry>,
 	) {
 		/**
 		 * What of it [arrangement] shows: the first [most] of its entries it admits, in its order, without those
@@ -804,9 +827,10 @@ class RecentPage(
 
 			return Part(
 				kind,
-				admitted.map { (row, at) ->
-					row to Mark(kind, at, stale = !kind.scored && at < fresh)
-				},
+				admitted
+					.map { (row, at) ->
+						row to Mark(kind, at, stale = !kind.scored && at < fresh)
+					}.toPersistentList(),
 			)
 		}
 
@@ -826,7 +850,7 @@ class RecentPage(
 								given.sortedByDescending { it.second }
 						).map { (row, at) ->
 							Entry(row.path?.let { row.copy(id = RowId.Recent(it, kind.section)) } ?: row, at)
-						},
+						}.toPersistentList(),
 					)
 				}
 		}
@@ -919,9 +943,9 @@ class RecentPage(
 				)
 
 			return RecentPage(
-				sections,
+				sections.toPersistentList(),
 				now,
-				candidatesOf(sections, recent, asker, picks, now, row),
+				candidatesOf(sections, recent, asker, picks, now, row).toPersistentList(),
 			)
 		}
 

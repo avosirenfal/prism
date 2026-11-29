@@ -3,6 +3,8 @@ package prism.app
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import prism.browser.AppKey
 import prism.browser.Choosing
 import prism.browser.Recents
@@ -61,7 +63,7 @@ fun askingOf(
 		title = asked.title.ifBlank { titleOf(choosing) },
 		choosing = choosing,
 		folder = folder,
-		filters = filters.map { it.first },
+		filters = filters.map { it.first }.toPersistentList(),
 		filter = filter,
 		acceptLabel = asked.acceptLabel ?: "Save here".takeIf { asked is Asked.SavingMany },
 		parent = (request.parent as? Parent.X11)?.window,
@@ -154,8 +156,8 @@ internal fun typeFilterOf(filter: FileFilter, types: FileTypes): TypeFilter? {
 	return when {
 		patterns.isEmpty() -> null
 		// Every file: what the picker's own filter of every file is, by no patterns.
-		"*" in patterns -> TypeFilter(filter.name, emptyList())
-		else -> TypeFilter(filter.name, patterns)
+		"*" in patterns -> TypeFilter(filter.name, persistentListOf())
+		else -> TypeFilter(filter.name, patterns.toPersistentList())
 	}
 }
 

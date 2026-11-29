@@ -22,6 +22,8 @@ import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -164,7 +166,7 @@ class ThumbnailingTest {
 				budget = Budget(1L shl 30, 50_000),
 				size = ThumbnailSize.XLarge,
 				nearby = 300,
-				off = setOf("ffmpeg"),
+				off = setOf("ffmpeg").toPersistentSet(),
 			),
 			edited.written.thumbnailing,
 		)
@@ -205,11 +207,14 @@ class ThumbnailingTest {
 			)
 
 		val ffmpeg =
-			Ffmpeg(Path.of("/usr/bin/ffmpeg"), setOf("matroska", "mov", "avi", "mp3", "png_pipe"))
+			Ffmpeg(
+				Path.of("/usr/bin/ffmpeg"),
+				setOf("matroska", "mov", "avi", "mp3", "png_pipe").toPersistentSet(),
+			)
 
 		val edits =
 			ThumbnailEdits(
-				ThumbnailSettings(thumbnailers = listOf(pdf)),
+				ThumbnailSettings(thumbnailers = listOf(pdf).toPersistentList()),
 			).switched("pdf", on = false)
 
 		val thumbnailers = edits.thumbnailers(ffmpeg)
@@ -388,7 +393,7 @@ class ThumbnailingTest {
 				ThumbnailFacts.Found.Installed(
 					Ffmpeg(
 						Path.of("/usr/bin/ffmpeg"),
-						setOf("matroska", "mov", "avi", "mp3", "png_pipe", "jpeg_pipe"),
+						setOf("matroska", "mov", "avi", "mp3", "png_pipe", "jpeg_pipe").toPersistentSet(),
 					),
 				),
 		)
@@ -479,7 +484,7 @@ class ThumbnailingTest {
 				ThumbnailSettings(
 					budget = Budget(8L shl 30, 100_000),
 					nearby = 300,
-					off = setOf("ffmpeg"),
+					off = setOf("ffmpeg").toPersistentSet(),
 				),
 				settings.written.thumbnailing,
 			)

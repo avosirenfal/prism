@@ -1,16 +1,37 @@
+@file:UseSerializers(
+	PersistentListSerializer::class,
+	PersistentMapSerializer::class,
+	PersistentSetSerializer::class,
+)
+
 package prism.preferences
 
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.minus
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.plus
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonElement
 import prism.desktop.TerminalChoice
+import prism.shared.PersistentListSerializer
+import prism.shared.PersistentMapSerializer
+import prism.shared.PersistentSetSerializer
 import prism.shared.ScrollDirection
 import prism.thumbnails.ThumbnailSettings
 
@@ -43,7 +64,7 @@ data class Preferences(
 	 * they are shown (`Ctrl+Shift+F`, `Alt+Left`, `Mouse Back`). An action not named here has its default chords; one
 	 * named with none has none.
 	 */
-	val bindings: Map<String, List<String>> = emptyMap(),
+	val bindings: PersistentMap<String, PersistentList<String>> = persistentMapOf(),
 	/**
 	 * The bindings of a picker's window that differ from the defaults, written as [bindings] are; null where pickers
 	 * have no keys of their own, and an explorer's are theirs too.
@@ -59,11 +80,11 @@ data class Preferences(
 	 * The user's own actions, each as it is written (actions.kt): what the context menus offer beyond prism's own. Each
 	 * is read on its own, so that one written wrong does not lose the rest.
 	 */
-	val actions: List<JsonElement> = emptyList(),
+	val actions: PersistentList<JsonElement> = persistentListOf(),
 	/** The user's own places: what a window shows that is not a folder, as a command lists it. */
-	val places: List<JsonElement> = emptyList(),
+	val places: PersistentList<JsonElement> = persistentListOf(),
 	/** The user's own text searches: commands that find lines in the files a window shows (docs/text.md). */
-	val textSearches: List<JsonElement> = emptyList(),
+	val textSearches: PersistentList<JsonElement> = persistentListOf(),
 	/**
 	 * What opens a file at a line, from a text search: the user's editor. Where none is said, the editor the
 	 * environment names (`VISUAL`, then `EDITOR`), in the terminal; and where it names none, the file's application.
@@ -73,7 +94,7 @@ data class Preferences(
 	 * The ids of the actions and text searches turned off, prism's own among them: offered in no menu and done by no
 	 * key, as though they were not written, and kept as they are written, to be turned on again.
 	 */
-	val disabled: Set<String> = emptySet(),
+	val disabled: PersistentSet<String> = persistentSetOf(),
 	/** What of the menus is left out. */
 	val menu: MenuSpec = MenuSpec(),
 	/**
@@ -113,9 +134,9 @@ data class Preferences(
 	 * typed. Whatever searches reads them (the explorer, pickers, the launcher, `prism search`), each on its own, so
 	 * that one written wrong does not lose the rest.
 	 */
-	val aliases: Map<String, String> = emptyMap(),
+	val aliases: PersistentMap<String, String> = persistentMapOf(),
 	/** The sections of the Recents page shown as their headings alone, in every window. */
-	val recentsCollapsed: Set<RecentSection> = emptySet(),
+	val recentsCollapsed: PersistentSet<RecentSection> = persistentSetOf(),
 	/** How the Recents page is shown (as tabs, or as groups) and how its most relevant folders are found. */
 	val recentsView: RecentsView = RecentsView(),
 	/** What is asked of Linux's desktop alone: whether files open in a new window of their application's. */
@@ -126,7 +147,7 @@ data class Preferences(
 	 * The files and folders, by their paths, the Recents page leaves out, in every window: still kept and counted
 	 * as any other is, and only not shown.
 	 */
-	val recentsHidden: Set<String> = emptySet(),
+	val recentsHidden: PersistentSet<String> = persistentSetOf(),
 	/** Which windows show their sidebar: the explorer's, the pickers', each as the user last left theirs. */
 	val sidebarShown: ShownIn = ShownIn.EVERYWHERE,
 	/** What the index leaves out, and what it holds that searches leave out. */
@@ -153,20 +174,24 @@ data class Preferences(
 	fun folding(section: RecentSection, collapsed: Boolean): Preferences =
 		copy(
 			recentsCollapsed =
-				if (collapsed)
-					recentsCollapsed + section
-				else
-					recentsCollapsed - section,
+				(
+					if (collapsed)
+						recentsCollapsed + section
+					else
+						recentsCollapsed - section
+				).toPersistentSet(),
 		)
 
 	/** These, with [paths] left out of the Recents page ([hidden]), or shown on it again. */
 	fun hidingRecent(paths: Collection<String>, hidden: Boolean): Preferences =
 		copy(
 			recentsHidden =
-				if (hidden)
-					recentsHidden + paths
-				else
-					recentsHidden - paths.toSet(),
+				(
+					if (hidden)
+						recentsHidden + paths
+					else
+						recentsHidden - paths.toSet()
+				).toPersistentSet(),
 		)
 
 	/** These, with [action]'s chords set to [chords], or put back to its defaults where [chords] is null. */
@@ -176,7 +201,7 @@ data class Preferences(
 				if (chords == null)
 					bindings - action
 				else
-					bindings + (action to chords),
+					bindings + (action to chords.toPersistentList()),
 		)
 
 	companion object {

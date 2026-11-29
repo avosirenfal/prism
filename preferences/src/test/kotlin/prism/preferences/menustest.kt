@@ -4,6 +4,7 @@ import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -26,8 +27,8 @@ class MenusTest {
 			listOf(
 				Placed.Slot("builtin.undo"),
 				Placed.Separator,
-				Placed.Slot("builtin.refresh", Show.With(setOf(Held.Shift))),
-				Placed.Slot("builtin.pin", Show.With(setOf(Held.Alt, Held.Ctrl))),
+				Placed.Slot("builtin.refresh", Show.With(setOf(Held.Shift).toPersistentSet())),
+				Placed.Slot("builtin.pin", Show.With(setOf(Held.Alt, Held.Ctrl).toPersistentSet())),
 				Placed.Slot("archive.extract", Show.Never),
 				Placed.Slot("submenu:Compress"),
 			)
@@ -45,7 +46,7 @@ class MenusTest {
 		)
 		// Written by hand, keys in any case and any order, and a long dash for a line.
 		assertEquals(
-			Placed.Slot("builtin.pin", Show.With(setOf(Held.Ctrl, Held.Alt))),
+			Placed.Slot("builtin.pin", Show.With(setOf(Held.Ctrl, Held.Alt).toPersistentSet())),
 			PlacedSerializer.placedOf("builtin.pin with alt+CTRL"),
 		)
 		assertEquals(Placed.Separator, PlacedSerializer.placedOf("—"))

@@ -3,6 +3,10 @@ package prism.launcher
 import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -133,7 +137,7 @@ class LauncherStateTest {
 		val hidden =
 			state().after(
 				LauncherEvent.PreferencesChanged(
-					LauncherPreferences(hidden = setOf(Programs.firefox.id)),
+					LauncherPreferences(hidden = setOf(Programs.firefox.id).toPersistentSet()),
 				),
 				LauncherEvent.Typed("fire"),
 			)
@@ -175,7 +179,7 @@ class LauncherStateTest {
 				.after(
 					LauncherEvent.FilesArrived(
 						"prism set",
-						listOf(file("/home/u/prism settings.txt")),
+						listOf(file("/home/u/prism settings.txt")).toPersistentList(),
 						1,
 					),
 				).state
@@ -328,8 +332,8 @@ class LauncherStateTest {
 			step(shown.state, LauncherEvent.Closed).effects,
 		)
 		assertEquals(
-			FilesFound.Found("?", emptyList(), 0),
-			step(shown.state, LauncherEvent.FilesArrived("?", emptyList(), 0)).state.files,
+			FilesFound.Found("?", persistentListOf(), 0),
+			step(shown.state, LauncherEvent.FilesArrived("?", persistentListOf(), 0)).state.files,
 		)
 	}
 
@@ -361,7 +365,7 @@ class LauncherStateTest {
 			typed.state.after(
 				LauncherEvent.FilesArrived(
 					"report",
-					listOf(file("/home/a/Documents/report.pdf")),
+					listOf(file("/home/a/Documents/report.pdf")).toPersistentList(),
 					40,
 				),
 			)
@@ -375,7 +379,11 @@ class LauncherStateTest {
 		val stale =
 			found.state.after(
 				LauncherEvent.Typed("fire"),
-				LauncherEvent.FilesArrived("report", listOf(file("/home/a/old.pdf")), 1),
+				LauncherEvent.FilesArrived(
+					"report",
+					listOf(file("/home/a/old.pdf")).toPersistentList(),
+					1,
+				),
 			)
 
 		assertEquals(listOf("report.pdf"), stale.state.titles("Files"))
@@ -390,7 +398,7 @@ class LauncherStateTest {
 			emptyList<String>(),
 			stale.state
 				.after(
-					LauncherEvent.FilesArrived("fire", emptyList(), 0),
+					LauncherEvent.FilesArrived("fire", persistentListOf(), 0),
 				).state
 				.titles("Files"),
 		)
@@ -444,7 +452,7 @@ class LauncherStateTest {
 			shown
 				.after(
 					LauncherEvent.MovedTo(last = true),
-					LauncherEvent.ApplicationsRead(listOf(Programs.firefox)),
+					LauncherEvent.ApplicationsRead(listOf(Programs.firefox).toPersistentList()),
 					LauncherEvent.Moved(-1),
 				).state.highlighted,
 		)
@@ -461,7 +469,11 @@ class LauncherStateTest {
 			step(
 				on,
 				LauncherEvent.ApplicationsRead(
-					Programs.all.filterNot { Entry.App(it) == shown.entries.first() }.reversed(),
+					Programs.all
+						.filterNot {
+							Entry.App(it) == shown.entries.first()
+						}.reversed()
+						.toPersistentList(),
 				),
 			).state
 
@@ -472,7 +484,12 @@ class LauncherStateTest {
 		val gone =
 			step(
 				on,
-				LauncherEvent.ApplicationsRead(Programs.all.filterNot { Entry.App(it) == entry }),
+				LauncherEvent.ApplicationsRead(
+					Programs.all
+						.filterNot {
+							Entry.App(it) == entry
+						}.toPersistentList(),
+				),
 			).state
 
 		assertEquals(0, gone.highlighted)
@@ -576,7 +593,11 @@ class LauncherStateTest {
 	fun aResultIsShownInItsFolderAndItsPathCopied() {
 		val found =
 			state("report").after(
-				LauncherEvent.FilesArrived("report", listOf(file("/home/a/Documents/report.pdf")), 1),
+				LauncherEvent.FilesArrived(
+					"report",
+					listOf(file("/home/a/Documents/report.pdf")).toPersistentList(),
+					1,
+				),
 			)
 
 		val path = Path.of("/home/a/Documents/report.pdf")

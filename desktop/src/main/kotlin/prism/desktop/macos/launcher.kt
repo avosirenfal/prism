@@ -5,6 +5,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
+import kotlinx.collections.immutable.toPersistentList
 import prism.desktop.Application
 import prism.desktop.BundleIdentifier
 import prism.desktop.KnownTerminals
@@ -96,7 +97,10 @@ class OpenLauncher(
 	override fun terminals(): TerminalOptions =
 		TerminalOptions(
 			preferred()?.name,
-			KnownTerminals.mac.map { TerminalOption(it.name, it.name, installed(it.bundle)) },
+			KnownTerminals.mac
+				.map {
+					TerminalOption(it.name, it.name, installed(it.bundle))
+				}.toPersistentList(),
 		)
 
 	override fun terminalCommand(

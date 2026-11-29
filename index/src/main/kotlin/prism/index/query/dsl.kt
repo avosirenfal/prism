@@ -1,5 +1,8 @@
 package prism.index.query
 
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
+
 /*
  * The Kotlin DSL: queries written in Kotlin, term by term, as the search language writes them in text. Each function
  * makes the test its term would parse to, so a query built here is the query its text will parse to:
@@ -25,7 +28,7 @@ fun query(build: QueryBuilder.() -> Unit): Query = QueryBuilder().apply(build).b
 class QueryBuilder internal constructor() {
 	private val terms = mutableListOf<Term>()
 
-	internal fun built() = Query(terms.toList())
+	internal fun built() = Query(terms.toPersistentList())
 
 	/** [this] as a term. */
 	operator fun Test.unaryPlus() {
@@ -111,7 +114,7 @@ class QueryBuilder internal constructor() {
 	fun type(group: Group) = Test.Type(group)
 
 	/** `is:flag`, or `is:{a,b}` for several. */
-	fun isA(vararg flags: Flag) = Test.Is(flags.toSet())
+	fun isA(vararg flags: Flag) = Test.Is(flags.toPersistentSet())
 
 	/** `recent:when`. */
 	fun recent(since: Since) = Test.Recent(since)
@@ -142,22 +145,32 @@ object PathPatterns {
 		val last = pieces.last()
 
 		return when {
-			under -> PathPattern(base, levelsOf(pieces.dropLast(1)), PathPattern.Last.Under)
+			under ->
+				PathPattern(
+					base,
+					levelsOf(pieces.dropLast(1)).toPersistentList(),
+					PathPattern.Last.Under,
+				)
 			// Everything under, said in so many words: kept as the level it is, which tells it from a folder named
 			// (`a/`), though both are all there is under `a`.
 			last == "**" ->
 				PathPattern(
 					base,
-					levelsOf(pieces.dropLast(1)) + Segment.AnyLevels,
+					(levelsOf(pieces.dropLast(1)) + Segment.AnyLevels).toPersistentList(),
 					PathPattern.Last.Under,
 				)
 			last.startsWith("**") ->
 				PathPattern(
 					base,
-					levelsOf(pieces.dropLast(1)) + Segment.AnyLevels,
+					(levelsOf(pieces.dropLast(1)) + Segment.AnyLevels).toPersistentList(),
 					entryOf(last.substring(1), anchors),
 				)
-			else -> PathPattern(base, levelsOf(pieces.dropLast(1)), entryOf(last, anchors))
+			else ->
+				PathPattern(
+					base,
+					levelsOf(pieces.dropLast(1)).toPersistentList(),
+					entryOf(last, anchors),
+				)
 		}
 	}
 

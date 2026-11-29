@@ -1,5 +1,6 @@
 package prism.app
 
+import kotlinx.collections.immutable.toPersistentList
 import prism.cli.Args
 import prism.cli.Outcome
 import prism.client.Caller
@@ -20,7 +21,7 @@ import prism.launcher.DmenuAnswer
 /** [options] and the lines of [input], as the launcher shows them. */
 internal fun dmenuOf(options: DmenuOptions, input: String): Dmenu =
 	Dmenu(
-		Dmenu.linesOf(input),
+		Dmenu.linesOf(input).toPersistentList(),
 		placeholder = options.placeholder ?: Dmenu.PLACEHOLDER,
 		query = options.query,
 		section = options.section,

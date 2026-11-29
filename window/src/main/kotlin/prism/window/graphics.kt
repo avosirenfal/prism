@@ -1,6 +1,8 @@
 package prism.window
 
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import org.lwjgl.system.Platform
 
 /*
@@ -95,7 +97,7 @@ data class GraphicsDevice(
 	val vendor: Vendor,
 	val slot: String,
 	val driver: KernelDriver?,
-	val nodes: List<DeviceNode>,
+	val nodes: PersistentList<DeviceNode>,
 	/** Whether [name] is the device's own, as the system lists it, rather than its maker's and a number. */
 	val named: Boolean = true,
 )
@@ -103,7 +105,7 @@ data class GraphicsDevice(
 /** The graphics devices the system says are there; or why they are not known. */
 sealed interface DevicesFound {
 	data class Found(
-		val devices: List<GraphicsDevice>,
+		val devices: PersistentList<GraphicsDevice>,
 	) : DevicesFound
 
 	data class Unknown(
@@ -207,7 +209,7 @@ val Verdict.holdsBack: Boolean get() = reach != null
 /** A device, examined: the libraries its driver draws through, as they load or do not, and its verdict. */
 data class Examined(
 	val device: GraphicsDevice,
-	val libraries: List<Library>,
+	val libraries: PersistentList<Library>,
 	val verdict: Verdict,
 )
 
@@ -261,7 +263,7 @@ data class GraphicsReport(
 	val drawn: Drawn,
 	val loader: Library?,
 	val devices: DevicesFound,
-	val examined: List<Examined>,
+	val examined: PersistentList<Examined>,
 	val searchPath: SearchPath,
 ) {
 	/** Why prism's windows are drawn as they are, in one. */
@@ -380,7 +382,7 @@ object Graphics {
 					else
 						device
 
-				Examined(shown, drawnThrough, verdict)
+				Examined(shown, drawnThrough.toPersistentList(), verdict)
 			}
 
 		return GraphicsReport(
@@ -388,7 +390,7 @@ object Graphics {
 			drawn,
 			needs.loader(rendering.api)?.let { Library(it, libraries.load(it)) },
 			found,
-			examined,
+			examined.toPersistentList(),
 			searchPath,
 		)
 	}

@@ -52,6 +52,9 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -101,7 +104,7 @@ import prism.preferences.TimePrecision
 
 /** The kinds of event a table shows: those in [only], or every kind where it is empty. */
 internal data class KindFilter(
-	val only: Set<ActKind> = emptySet(),
+	val only: PersistentSet<ActKind> = persistentSetOf(),
 ) {
 	/** Whether events of [kind] are shown. */
 	fun admits(kind: ActKind): Boolean = only.isEmpty() || kind in only
@@ -112,10 +115,12 @@ internal data class KindFilter(
 	/** This, with [kind] picked or no longer. */
 	fun toggled(kind: ActKind): KindFilter =
 		KindFilter(
-			if (kind in only)
-				only - kind
-			else
-				only + kind,
+			(
+				if (kind in only)
+					only - kind
+				else
+					only + kind
+			).toPersistentSet(),
 		)
 }
 

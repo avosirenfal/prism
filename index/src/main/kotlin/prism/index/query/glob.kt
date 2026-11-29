@@ -1,5 +1,7 @@
 package prism.index.query
 
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import prism.parsing.Parser
 import prism.parsing.before
 import prism.parsing.end
@@ -16,7 +18,7 @@ import prism.parsing.map
  * A glob is made by [parse], so a glob that is held is one that was valid as written.
  */
 data class Glob(
-	val parts: List<Part>,
+	val parts: PersistentList<Part>,
 ) {
 	sealed interface Part {
 		/** A part that is no choice between others: what a glob is made of once its choices are read out ([readings]). */
@@ -39,7 +41,7 @@ data class Glob(
 
 		/** `[...]`: one character of [spans], or with [negated], one character of none of them. */
 		data class Class(
-			val spans: List<Chars>,
+			val spans: PersistentList<Chars>,
 			val negated: Boolean,
 		) : Flat {
 			init {
@@ -52,7 +54,7 @@ data class Glob(
 
 		/** `{a,b}`: one of [alternatives]. */
 		data class Choice(
-			val alternatives: List<Glob>,
+			val alternatives: PersistentList<Glob>,
 		) : Part {
 			init {
 				require(alternatives.isNotEmpty()) { "a choice has at least one alternative" }
@@ -96,8 +98,8 @@ data class Glob(
 	 */
 	data class Reading(
 		val glob: Glob,
-		val unclosed: List<Int>,
-		val backwards: List<Range>,
+		val unclosed: PersistentList<Int>,
+		val backwards: PersistentList<Range>,
 	)
 
 	/** Where something is in a glob's text: from [start] up to [end], [end] not included. */
@@ -120,7 +122,7 @@ data class Glob(
 		 */
 		fun read(text: String): Reading =
 			Parser(text, lenient = true).let {
-				Reading(it.whole(), it.unclosed.toList(), it.backwards.toList())
+				Reading(it.whole(), it.unclosed.toPersistentList(), it.backwards.toPersistentList())
 			}
 
 		/** Whether [text] has a character that makes it a glob (`*`, `?`, `[`, `{`) that no `\` comes before. */
@@ -241,7 +243,7 @@ data class Glob(
 			if (literal.isNotEmpty())
 				parts += Part.Text(literal.toString())
 
-			return Glob(parts)
+			return Glob(parts.toPersistentList())
 		}
 
 		private fun choice(): Part.Choice {
@@ -257,10 +259,10 @@ data class Glob(
 					require(lenient) { "“$text” has a “{” at ${opened + 1} that is never closed" }
 					unclosed += opened
 
-					return Part.Choice(alternatives)
+					return Part.Choice(alternatives.toPersistentList())
 				}
 				if (text[at++] == '}')
-					return Part.Choice(alternatives)
+					return Part.Choice(alternatives.toPersistentList())
 			}
 		}
 
@@ -303,11 +305,11 @@ data class Glob(
 				return if (spans.isEmpty())
 					null
 				else
-					Part.Class(spans, negated)
+					Part.Class(spans.toPersistentList(), negated)
 			}
 			at++
 
-			return Part.Class(spans, negated)
+			return Part.Class(spans.toPersistentList(), negated)
 		}
 
 		/** One character of a class, which `\` may escape. */
