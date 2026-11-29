@@ -90,7 +90,7 @@ private data class Lifted(
  */
 @Composable
 fun <T> ReorderableColumn(
-	items: List<T>,
+	items: PersistentList<T>,
 	key: (T) -> Any,
 	moving: Moving,
 	onMove: (Moved) -> Unit,

@@ -24,6 +24,7 @@ import prism.platform.Dev
 import prism.platform.KernelDev
 import prism.platform.Os
 import prism.shared.Guarded
+import prism.shared.Value
 
 /*
  * What the index leaves out, as the user says it (docs/daemon.md): rules, each of which names entries and says what
@@ -53,6 +54,7 @@ enum class Exclusion {
 }
 
 /** What a rule names: the folder at a path, or what a query finds. */
+@Value
 sealed interface Naming {
 	/** The query that finds the entries named themselves: all under each is the rule's too. */
 	val itself: Query

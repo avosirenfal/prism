@@ -5,6 +5,7 @@ import java.nio.file.Path
 import kotlin.io.path.writeText
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -130,11 +131,15 @@ class NewWindowTest {
 				.setExecutable(true)
 
 		val started = ArrayList<List<String>>()
+
 		val launcher =
-			DetachedLauncher(Xdg(mapOf("PATH" to bin.toString()), root)) { command, _, _ ->
+			DetachedLauncher(
+				Xdg(mapOf("PATH" to bin.toString()).toPersistentMap(), root),
+			) { command, _, _ ->
 				started += command
 				Launched.Started(command.last())
 			}
+
 		val file = root.resolve("notes.txt")
 		// What `%U` gives: the file as a URI.
 		val given = file.toUri().toString()

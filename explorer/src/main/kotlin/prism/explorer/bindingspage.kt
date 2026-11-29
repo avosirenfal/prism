@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import prism.browser.Act
 import prism.browser.Bindable
 import prism.browser.ButtonRow
@@ -221,7 +223,7 @@ private fun ColumnScope.Bindings(
 				items(actions, key = { it.key }) { action ->
 					BindingRow(
 						action,
-						rebinding.bindings.of(action),
+						rebinding.bindings.of(action).toPersistentList(),
 						rebinding.awaited?.takeIf { it.action == action },
 						change,
 					)
@@ -248,7 +250,7 @@ private fun ColumnScope.Bindings(
 				Act("Reset all", "reset-all", rebinding.changed > 0) {
 					onChange(rebinding.resetAll())
 				},
-			),
+			).toPersistentList(),
 	)
 }
 
@@ -378,7 +380,7 @@ private fun FindShortcut(chord: Chord?, onPressed: (Chord) -> Unit, onClose: () 
 @Composable
 private fun BindingRow(
 	action: Bindable,
-	chords: List<Chord>,
+	chords: PersistentList<Chord>,
 	awaited: Slot?,
 	change: Changer<Rebinding>,
 ) {

@@ -73,6 +73,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.delay
 import prism.index.query.QueryText
 
@@ -302,15 +305,15 @@ private fun TextHeader(
 		if (search != null && search.options.isNotEmpty())
 			Toggles(
 				search.options,
-				search.options.filterTo(LinkedHashSet()) { it.name in text.on },
+				search.options.filterTo(LinkedHashSet()) { it.name in text.on }.toPersistentSet(),
 				{ it.label },
 				tag = "text-option",
 			) { onEvent(BrowserEvent.TextOptioned(it.name)) }
 		// A step after the first can be turned about, to give what it finds nothing in.
 		if (step is TextStep.Search && text.at > 0)
 			Toggles(
-				listOf(WITHOUT),
-				if (step.without) setOf(WITHOUT) else emptySet(),
+				listOf(WITHOUT).toPersistentList(),
+				(if (step.without) setOf(WITHOUT) else emptySet()).toPersistentSet(),
 				{ it },
 				tag = "text-without",
 			) { onEvent(BrowserEvent.TextWithout) }
@@ -1066,11 +1069,19 @@ private fun TextPreview(
 
 				if (find != null) {
 					CompositionLocalProvider(LocalType provides LocalTypes.current.general) {
-						FindBar(find, found, stops, onEvent)
+						FindBar(find, found.toPersistentList(), stops, onEvent)
 					}
 					Divider()
 				}
-				PreviewLines(text, path, preview, line, found, find?.current(found), menus)
+				PreviewLines(
+					text,
+					path,
+					preview,
+					line,
+					found.toPersistentList(),
+					find?.current(found),
+					menus,
+				)
 			}
 		}
 	}
@@ -1084,7 +1095,7 @@ private fun TextPreview(
 @Composable
 private fun FindBar(
 	find: PreviewFind,
-	found: List<Occurrence>,
+	found: PersistentList<Occurrence>,
 	stops: Stops,
 	onEvent: (BrowserEvent) -> Unit,
 ) {
@@ -1178,7 +1189,7 @@ private fun PreviewLines(
 	path: Path,
 	preview: Preview.Shown,
 	wanted: Long?,
-	found: List<Occurrence>,
+	found: PersistentList<Occurrence>,
 	current: Occurrence?,
 	menus: ContextMenus<BrowserEvent>,
 ) {

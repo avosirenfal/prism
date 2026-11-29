@@ -36,6 +36,7 @@ import prism.preferences.TerminalChoiceSerializer
 import prism.preferences.Typography
 import prism.preferences.WhenSpec
 import prism.shared.ScrollDirection
+import prism.shared.Value
 
 /*
  * The preferences as their window edits them, as one immutable value: how windows look, the terminal, and every
@@ -67,6 +68,7 @@ enum class Page(
  * its last, for one more ([New]). A place is named by the chord that is in it, so there is none past an action's last
  * to name.
  */
+@Value
 sealed interface Slot {
 	val action: Bindable
 
@@ -139,6 +141,7 @@ enum class Taking {
  * What the bindings page does with a chord pressed, and with it which actions it shows ([finding]): one of these,
  * and so never a chord awaited and a shortcut looked for at once, nor a chord refused with no place waiting for one.
  */
+@Value
 sealed interface Hearing {
 	val finding: Finding
 

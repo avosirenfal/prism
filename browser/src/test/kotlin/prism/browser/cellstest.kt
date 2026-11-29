@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -32,7 +33,7 @@ class CellsTest {
 				BrowserTheme {
 					Box(Modifier.width(40.dp)) {
 						CellText(
-							figuresOf("1,234,567 bytes"),
+							figuresOf("1,234,567 bytes").toPersistentList(),
 							LocalType.current.body.tabular(),
 							"1,234,567 bytes",
 							Modifier.testTag("size"),

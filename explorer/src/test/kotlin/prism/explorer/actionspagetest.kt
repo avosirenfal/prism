@@ -361,8 +361,8 @@ class ActionsPageTest {
 					ActionSpec(
 						"to-png",
 						"To PNG",
-						WhenSpec(ext = listOf("jpg", "webp"), count = "one"),
-						run = listOf("magick", "{path}", "{stem}.png"),
+						WhenSpec(ext = listOf("jpg", "webp").toPersistentList(), count = "one"),
+						run = listOf("magick", "{path}", "{stem}.png").toPersistentList(),
 						how = prism.preferences.HowSpec(watched = true),
 						then = prism.preferences.ThenSpec(reread = true),
 					),
@@ -551,7 +551,16 @@ class ActionsPageTest {
 						TextSearchSpec(
 							"find-words",
 							"Find words",
-							run = listOf("xargs", "-0", "grep", "-Hn", "-e", "{query}", "--"),
+							run =
+								listOf(
+									"xargs",
+									"-0",
+									"grep",
+									"-Hn",
+									"-e",
+									"{query}",
+									"--",
+								).toPersistentList(),
 						),
 					),
 					edited.searches,

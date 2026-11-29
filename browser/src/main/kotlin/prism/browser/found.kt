@@ -39,7 +39,9 @@ import prism.preferences.ColumnId
 import prism.preferences.Excluded
 import prism.preferences.Excluding
 import prism.preferences.Order
+import prism.shared.Handle
 import prism.shared.Published
+import prism.shared.Value
 import prism.index.Kind as EntryKind
 
 /*
@@ -82,6 +84,7 @@ data class IndexReading(
  * Where the index a prism searches comes from, as the preferences' Indexing page says it, and the [file] it is kept
  * in or read from (none, for an index kept in memory alone).
  */
+@Value
 sealed interface IndexSource {
 	val file: Path?
 
@@ -115,6 +118,7 @@ sealed interface IndexSource {
 /** The reading of the index there is now, for whatever shows it; null while the index is as the disk is. */
 val LocalIndexReading = staticCompositionLocalOf<IndexReading?> { null }
 
+@Handle
 interface Finder {
 	/** The reading of the whole index now in hand; null while there is none, and for an index nothing keeps current. */
 	fun reading(): IndexReading? = null

@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import kotlinx.collections.immutable.toPersistentList
 import prism.browser.Act
 import prism.browser.ButtonRow
 import prism.browser.Card
@@ -68,13 +69,13 @@ internal fun FailedView(
 		DialogFoot {
 			ButtonRow(
 				primary = onAgain?.let { Act("Open again", "failed-again", onClick = it) } ?: close,
-				secondary = listOfNotNull(close.takeIf { onAgain != null }),
+				secondary = listOfNotNull(close.takeIf { onAgain != null }).toPersistentList(),
 				aside =
 					listOf(
 						Act("Copy", "failed-copy") {
 							onCopy("${window.what}: ${window.failure.summary}\n\n${window.failure.trace}")
 						},
-					),
+					).toPersistentList(),
 			)
 		}
 	}

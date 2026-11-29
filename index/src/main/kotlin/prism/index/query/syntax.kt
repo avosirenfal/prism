@@ -26,6 +26,7 @@ import prism.parsing.pure
 import prism.parsing.some
 import prism.parsing.spanned
 import prism.parsing.then
+import prism.shared.Value
 
 /*
  * A query's text as it was written: a tree of what each part of it is, every node with its span, so that what is
@@ -66,6 +67,7 @@ data class TermSyntax(
 )
 
 /** What a term is. */
+@Value
 sealed interface BodySyntax {
 	val span: Span
 
@@ -110,6 +112,7 @@ sealed interface BodySyntax {
  * kind of value it can have, so what gives a modifier its meaning never has to ask whether it was given the right
  * one. The value is null where nothing follows the colon yet.
  */
+@Value
 sealed interface ModifierSyntax {
 	val value: ValueSyntax?
 
@@ -165,6 +168,7 @@ enum class Anchor {
 }
 
 /** Words, as written. */
+@Value
 sealed interface TextSyntax {
 	val span: Span
 
@@ -201,10 +205,12 @@ data class RegexSyntax(
 )
 
 /** A modifier's value. */
+@Value
 sealed interface ValueSyntax {
 	val span: Span
 
 	/** What `ext:` takes: words, or a regex. */
+	@Value
 	sealed interface OfExt : ValueSyntax
 
 	/** Words, bare or quoted. */

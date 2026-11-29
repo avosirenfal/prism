@@ -73,6 +73,8 @@ import prism.launcher.platformWindows
 import prism.preferences.PreferenceStore
 import prism.preferences.Role
 import prism.preferences.preferences
+import prism.shared.Handle
+import prism.shared.Value
 
 /*
  * The explorer: the browser as a file manager, in as many windows as the user opens. What it has open is one immutable
@@ -94,6 +96,7 @@ value class WindowId(
 )
 
 /** A window the explorer has open, told apart from the others by [id]. */
+@Value
 sealed interface ExplorerWindow {
 	val id: WindowId
 
@@ -246,6 +249,7 @@ data class Answered(
 )
 
 /** What an application is chosen for. */
+@Value
 sealed interface Choice {
 	/** [paths] opened with it; [type], where they are all of one, the type it can be made the default for. */
 	data class Open(
@@ -267,6 +271,7 @@ sealed interface Choice {
  * told to [report], with what the window was, before it is shown.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@Handle
 class Explorer(
 	private val disk: Disk,
 	finder: Finder?,

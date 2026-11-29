@@ -170,6 +170,7 @@ class OnDisk<T>(
  * One with no file ([inMemory]) is the same thing, kept nowhere: what a test is given, and a window run with nothing
  * to keep.
  */
+@Handle
 class Stored<T> private constructor(
 	private val disk: OnDisk<T>?,
 	first: T,

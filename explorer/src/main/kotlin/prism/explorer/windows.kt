@@ -37,6 +37,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
@@ -110,7 +112,7 @@ const val LAUNCHER_NAME = "prism-launcher"
  * launcher's, or none at all): a daemon is no application to switch to.
  */
 @Composable
-private fun InTheDock(windows: List<ExplorerWindow>) {
+private fun InTheDock(windows: PersistentList<ExplorerWindow>) {
 	if (Os.current != Os.MacOS)
 		return
 
@@ -164,7 +166,7 @@ private fun EveryWindow(explorer: Explorer, palette: Palette, alwaysDecorated: B
 	val windows by explorer.windows.collectAsState()
 	val preferences by explorer.preferences.preferences.collectAsState()
 
-	InTheDock(windows)
+	InTheDock(windows.toPersistentList())
 
 	// How far a reading of the whole index has got, looked at twice a second: said in every window that searches it
 	// and on the Indexing page, and nothing at all while there is none.
@@ -452,7 +454,7 @@ private fun LauncherSettingsWindow(
 	Box(Modifier.fillMaxSize().mouseChords { chords.tryEmit(it) }) {
 		LauncherSettingsView(
 			settings,
-			applications,
+			applications.toPersistentList(),
 			onChange = {
 				edits = edits.changed(settings, it)
 				settings = it

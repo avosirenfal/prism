@@ -30,6 +30,7 @@ import org.lwjgl.sdl.SDLProperties.SDL_GetGlobalProperties
 import org.lwjgl.sdl.SDLProperties.SDL_GetPointerProperty
 import org.lwjgl.sdl.SDLVideo.SDL_PROP_GLOBAL_VIDEO_WAYLAND_WL_DISPLAY_POINTER
 import org.lwjgl.sdl.SDL_Event
+import prism.shared.Handle
 import prism.shared.Published
 import prism.shared.ScrollDirection
 
@@ -80,6 +81,7 @@ fun application(
 }
 
 /** One application's windows, and the loop that runs them. */
+@Handle
 internal class Application(
 	val sdl: Sdl,
 ) {

@@ -69,6 +69,7 @@ import prism.preferences.QuickItem
 import prism.preferences.ShownIn
 import prism.preferences.preferences
 import prism.shared.Guarded
+import prism.shared.Value
 
 /*
  * The one place the picker meets a real file system: a [Disk] reads a folder into rows, with every row's text worked
@@ -735,6 +736,7 @@ fun freeLinkName(folder: Path, name: String): String =
 	).first { !Files.exists(folder.resolve(it), LinkOption.NOFOLLOW_LINKS) }
 
 /** What came of work on the disk: what it gave, or why it was not done, in the words a person reads. */
+@Value
 private sealed interface Tried<out T> {
 	data class Did<T>(
 		val value: T,

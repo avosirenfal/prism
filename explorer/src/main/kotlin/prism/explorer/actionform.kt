@@ -25,6 +25,7 @@ import prism.preferences.TextSearchSpec
 import prism.preferences.ThenSpec
 import prism.preferences.WaySpec
 import prism.preferences.WhenSpec
+import prism.shared.Value
 
 /*
  * An action and a text search as their windows edit them: every part as it is typed, so that what is half typed (a
@@ -44,6 +45,7 @@ import prism.preferences.WhenSpec
  * words, each in a field of its own, which is how a word with quotes and lines in it (a script) is read without
  * a layer of quoting over it. Either way it is the same words.
  */
+@Value
 sealed interface CommandForm {
 	val words: List<String>
 
@@ -97,7 +99,7 @@ data class WayForm(
 	fun spec(): WaySpec =
 		WaySpec(
 			listed(programs).orEmpty().toPersistentList(),
-			run = command.words,
+			run = command.words.toPersistentList(),
 			read = read?.word,
 			nul = nul,
 		)
@@ -160,7 +162,7 @@ data class WhenForm(
 	fun spec(unsaid: On?): WhenSpec {
 		val not =
 			(kept.not ?: WhenSpec())
-				.copy(ext = listed(notExt))
+				.copy(ext = listed(notExt)?.toPersistentList())
 				.takeIf { it != WhenSpec() }
 
 		return kept.copy(
@@ -169,12 +171,12 @@ data class WhenForm(
 			within = within.takeIf { it.isNotEmpty() },
 			count = count?.word,
 			kind = kind?.word,
-			ext = listed(ext),
-			names = listed(names),
-			types = listed(types),
-			under = listed(under),
-			inside = listed(inside),
-			programs = listed(programs),
+			ext = listed(ext)?.toPersistentList(),
+			names = listed(names)?.toPersistentList(),
+			types = listed(types)?.toPersistentList(),
+			under = listed(under)?.toPersistentList(),
+			inside = listed(inside)?.toPersistentList(),
+			programs = listed(programs)?.toPersistentList(),
 			elsewhere = elsewhere,
 			real = real,
 			not = not,
@@ -328,7 +330,7 @@ data class ActionForm(
 					}.takeIf { does == Does.Like }
 					.orEmpty()
 					.toPersistentMap(),
-			run = one.takeIf { does == Does.Run },
+			run = one.takeIf { does == Does.Run }?.toPersistentList(),
 			ways =
 				ways
 					.takeIf { does == Does.Run && one == null }
@@ -492,7 +494,7 @@ data class SearchForm(
 			// Each said only where it is not what is meant unsaid, or was said.
 			query = query.word.takeIf { query != QueryUse.Typed || kept?.query != null },
 			options = options.associate { it.name.trim() to it.spec() }.toPersistentMap(),
-			run = one,
+			run = one?.toPersistentList(),
 			ways =
 				ways
 					.takeIf { one == null }
@@ -507,7 +509,7 @@ data class SearchForm(
 					positions != Positions.Lines ||
 						kept?.positions != null
 				},
-			preview = shown,
+			preview = shown?.toPersistentList(),
 			previews =
 				previews
 					.takeIf { shown == null }

@@ -1251,7 +1251,7 @@ class RecentsTest {
 		val opening = step(picker, BrowserEvent.OpenedRecents)
 
 		assertEquals(
-			listOf(Effect.ReadRecents(asker, TypeFilter.ALL_FILES, opensFiles)),
+			listOf(Effect.ReadRecents(asker, TypeFilter.ALL_FILES, opensFiles.toPersistentSet())),
 			opening.effects,
 		)
 		assertEquals(Location.Recents, opening.state.at)
@@ -1277,7 +1277,7 @@ class RecentsTest {
 
 		assertEquals(Location.Recents, back.state.at)
 		assertEquals(
-			listOf(Effect.ReadRecents(asker, TypeFilter.ALL_FILES, opensFiles)),
+			listOf(Effect.ReadRecents(asker, TypeFilter.ALL_FILES, opensFiles.toPersistentSet())),
 			back.effects,
 		)
 
@@ -1286,7 +1286,7 @@ class RecentsTest {
 			val rereading = step(shown, again)
 
 			assertEquals(
-				listOf(Effect.ReadRecents(asker, TypeFilter.ALL_FILES, opensFiles)),
+				listOf(Effect.ReadRecents(asker, TypeFilter.ALL_FILES, opensFiles.toPersistentSet())),
 				rereading.effects,
 			)
 			assertEquals(shown.rows.list, rereading.state.rows.list)
@@ -1310,7 +1310,7 @@ class RecentsTest {
 			).settled(JvmDisk())
 
 		assertEquals(
-			listOf(Effect.ReadRecents(null, images, opensFiles)),
+			listOf(Effect.ReadRecents(null, images, opensFiles.toPersistentSet())),
 			step(
 				step(filtering, BrowserEvent.OpenedRecents).settled(services),
 				BrowserEvent.Filtered(images),

@@ -25,6 +25,7 @@ import kotlinx.serialization.encoding.Encoder
 import prism.shared.PersistentListSerializer
 import prism.shared.PersistentMapSerializer
 import prism.shared.PersistentSetSerializer
+import prism.shared.Value
 
 /*
  * How a listing looks, and what it leaves out. What a window lists is of a kind ([ListingKind]): a folder, a search's
@@ -176,6 +177,7 @@ class Columns internal constructor(
  * (`archive`, as the place's command names its type). Each offers its own columns, and has its own default look.
  */
 @Serializable(with = ListingKindSerializer::class)
+@Value
 sealed interface ListingKind {
 	/** How it is named in the preferences file. */
 	val key: String

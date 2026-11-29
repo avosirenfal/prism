@@ -4,6 +4,7 @@ import java.nio.file.Path
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prism.shared.Value
 
 /*
  * Terminals, as a file manager opens one: in a folder ("Open terminal here"), or running a command there. Every
@@ -525,6 +526,7 @@ fun TerminalChoice.commandIn(
 }
 
 /** The command a terminal is opened with, or why there is none. */
+@Value
 sealed interface TerminalCommand {
 	data class Ready(
 		val words: PersistentList<String>,

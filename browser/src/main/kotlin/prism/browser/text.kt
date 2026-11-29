@@ -878,7 +878,7 @@ class TextRows(
 				1 + lines
 	}
 
-	private val listed: List<Listed> =
+	private val listed: PersistentList<Listed> =
 		hits.groups.let { groups ->
 			val starts =
 				groups.runningFold(0) { at, group ->
@@ -888,9 +888,10 @@ class TextRows(
 							.let { it ?: 0 }
 				}
 
-			groups.mapIndexed { at, group ->
-				Listed(group.path, group.hits, group.path in folded, starts[at])
-			}
+			groups
+				.mapIndexed { at, group ->
+					Listed(group.path, group.hits, group.path in folded, starts[at])
+				}.toPersistentList()
 		}
 
 	private val byPath: Map<Path, Listed> by lazy { listed.associateBy { it.path } }
@@ -1046,7 +1047,7 @@ class TextRun(
 	val scope: TextScope,
 	val query: String,
 	val on: PersistentSet<String>,
-	val lines: List<FileHit>? = null,
+	val lines: PersistentList<FileHit>? = null,
 	val without: Boolean = false,
 ) {
 	/** What reads what its command prints. */

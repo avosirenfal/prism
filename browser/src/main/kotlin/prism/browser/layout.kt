@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import prism.window.WindowLocals
 
 /*
@@ -431,8 +434,8 @@ data class Act(
 fun ButtonRow(
 	primary: Act?,
 	modifier: Modifier = Modifier,
-	secondary: List<Act> = emptyList(),
-	aside: List<Act> = emptyList(),
+	secondary: PersistentList<Act> = persistentListOf(),
+	aside: PersistentList<Act> = persistentListOf(),
 	danger: Boolean = false,
 	note: String = "",
 ) {

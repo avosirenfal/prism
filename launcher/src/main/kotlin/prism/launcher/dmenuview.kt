@@ -17,6 +17,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.flow.map
 import prism.browser.Bindings
 import prism.browser.Chord
@@ -147,7 +148,7 @@ fun DmenuPane(
 							"Cancel"
 						else
 							"Clear",
-				),
+				).toPersistentList(),
 				bindings,
 			)
 		}

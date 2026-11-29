@@ -8,6 +8,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
 import prism.shared.Guarded
+import prism.shared.Handle
 import prism.shared.Published
 
 /*
@@ -129,8 +130,10 @@ data class Burst(
 
 /**
  * What the log holds at a moment, to be read: its bursts, and the changes of each. A copy ([ActivityLog.copy]) is
- * that moment's for good; the log itself ([ActivityLog.live]) is what it holds each time it is read.
+ * that moment's for good; the log itself ([ActivityLog.live]) is what it holds each time it is read. Either is the one it
+ * is: a copy is of its own moment, and the log is the log.
  */
+@Handle
 interface Activity {
 	/** The bursts begun in the last [ActivityLog.keep], latest first. */
 	fun bursts(): List<Burst>
@@ -155,6 +158,7 @@ interface Activity {
  * each under its lock ([Guarded]), so that what is read is never half written. A reader that would take long (looking
  * through every path) reads a [copy], which is the log's memory copied once, and which it then has for good.
  */
+@Handle
 class ActivityLog(
 	val window: Duration = 5.seconds,
 	val keep: Duration = 60.seconds,

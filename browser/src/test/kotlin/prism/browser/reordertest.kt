@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import prism.preferences.Moved
@@ -48,7 +49,7 @@ class ReorderTest {
 			BrowserTheme {
 				Box(Modifier.width(300.dp).focusable().testTag("list")) {
 					ReorderableColumn(
-						letters.order,
+						letters.order.toPersistentList(),
 						{ it },
 						moving,
 						onMove = letters::move,

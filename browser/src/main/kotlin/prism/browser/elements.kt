@@ -98,6 +98,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentSet
 
 /*
  * The controls prism is made of: buttons, icon buttons, a text field, a check box, a switch, a radio, a segmented
@@ -771,7 +773,7 @@ fun Radio(chosen: Boolean, size: Dp = 18.dp) {
  */
 @Composable
 fun <T> Segmented(
-	options: List<T>,
+	options: PersistentList<T>,
 	chosen: T,
 	label: (T) -> String,
 	modifier: Modifier = Modifier,
@@ -926,8 +928,8 @@ private val SegmentsSideBySide =
  */
 @Composable
 fun <T> Toggles(
-	options: List<T>,
-	on: Set<T>,
+	options: PersistentList<T>,
+	on: PersistentSet<T>,
 	label: (T) -> String,
 	modifier: Modifier = Modifier,
 	tag: String = "",
@@ -1066,7 +1068,7 @@ fun Stepper(
  */
 @Composable
 fun <T> Slider(
-	options: List<T>,
+	options: PersistentList<T>,
 	chosen: T,
 	modifier: Modifier = Modifier,
 	tag: String = "",
@@ -1264,7 +1266,7 @@ fun Chip(
 /** A row of tabs, [chosen] among [tabs], each named by [label] and underlined in the accent where it is the one shown. */
 @Composable
 fun <T> Tabs(
-	tabs: List<T>,
+	tabs: PersistentList<T>,
 	chosen: T,
 	label: (T) -> String,
 	modifier: Modifier = Modifier,

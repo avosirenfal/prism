@@ -29,6 +29,7 @@ import prism.index.query.Aliases
 import prism.index.query.Query
 import prism.preferences.LauncherPreferences
 import prism.shared.Guarded
+import prism.shared.Handle
 import prism.window.OpenWindows
 
 /*
@@ -101,6 +102,7 @@ class LauncherServices(
 )
 
 /** A launcher open: its [state], changed by what is [send]t to it, its work done in [scope]. */
+@Handle
 class LauncherSession(
 	private val services: LauncherServices,
 	private val host: LauncherHost,

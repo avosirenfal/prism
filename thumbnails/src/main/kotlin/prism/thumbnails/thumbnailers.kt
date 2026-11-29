@@ -19,6 +19,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import prism.shared.PersistentListSerializer
 import prism.shared.PersistentSetSerializer
+import prism.shared.Value
 
 /*
  * The programs that make thumbnails. One is a command line and the files it is for, by the extensions of their names
@@ -214,6 +215,7 @@ data class ThumbnailerSpec(
 )
 
 /** A program that makes thumbnails. */
+@Value
 sealed interface Thumbnailer {
 	val id: String
 	val name: String

@@ -45,6 +45,7 @@ import prism.browser.pathOf
 import prism.preferences.ActionSpec
 import prism.preferences.Declared
 import prism.preferences.TextSearchSpec
+import prism.shared.Value
 
 /*
  * An action or a text search tried out from the window that edits it, and what there is to see before it is: whether
@@ -80,6 +81,7 @@ data class Trial(
 }
 
 /** How a trial went. */
+@Value
 sealed interface Tried {
 	/** It is running. */
 	data object Running : Tried
@@ -209,6 +211,7 @@ private fun <S : Declared> ScriptKind<S>.readWith(
 // ---- an example ------------------------------------------------------------------------------------------------------
 
 /** What something would do for an example of what it is for: the commands it would run, or what it would open. */
+@Value
 sealed interface Example {
 	/** It cannot be shown: it does not read, or cannot be run here. */
 	data object None : Example
@@ -565,7 +568,8 @@ fun tried(
 			lines =
 				trial.lines
 					.takeIf { lines }
-					?.mapIndexed { at, text -> FileHit(GIVEN, Hit(at + 1L, text)) },
+					?.mapIndexed { at, text -> FileHit(GIVEN, Hit(at + 1L, text)) }
+					?.toPersistentList(),
 		)
 
 	val words =
@@ -656,11 +660,13 @@ enum class SearchTab(
 }
 
 /** The window open over the pages of actions and text searches. */
+@Value
 sealed interface ActingModal {
 	/**
 	 * Something being made or changed in its window: with what it is being tried on ([trial]), and whether the window
 	 * that tries it is open over the one that edits it ([trying]).
 	 */
+	@Value
 	sealed interface Editing : ActingModal {
 		val trial: Trial
 		val trying: Boolean

@@ -10,6 +10,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import prism.desktop.Launched
 import prism.desktop.Opening
 import prism.desktop.Storage
@@ -1362,7 +1363,7 @@ sealed interface Effect {
 	data class ReadRecents(
 		val asker: AppKey?,
 		val files: TypeFilter?,
-		val picks: Set<Picked> = Picked.entries.toSet(),
+		val picks: PersistentSet<Picked> = Picked.entries.toPersistentSet(),
 	) : Asking
 
 	/** The machine's storage read, and sent back as [Answer.StorageRead]. */

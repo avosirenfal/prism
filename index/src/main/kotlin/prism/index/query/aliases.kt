@@ -5,6 +5,7 @@ import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
+import prism.shared.Value
 
 /*
  * The user's aliases: a name for a query written often, used in another by its name and an `@`. `projects@ prism/`,
@@ -73,6 +74,7 @@ class Alias internal constructor(
 }
 
 /** What looking for an alias by its name gives. */
+@Value
 sealed interface Looked {
 	data class Found(
 		val alias: Alias,
@@ -97,6 +99,7 @@ fun interface AliasSource {
 }
 
 /** Why something written as an alias is not one. */
+@Value
 sealed interface AliasProblem {
 	val message: String
 

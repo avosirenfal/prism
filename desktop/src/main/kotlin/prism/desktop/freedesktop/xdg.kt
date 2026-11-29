@@ -2,6 +2,8 @@ package prism.desktop.freedesktop
 
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.toPersistentMap
 import prism.platform.XdgHomes
 
 /**
@@ -9,7 +11,10 @@ import prism.platform.XdgHomes
  * (the process's own, or a test's): the user's data and settings first, then the system's.
  */
 class Xdg(
-	private val environment: Map<String, String> = System.getenv(),
+	private val environment: PersistentMap<String, String> =
+		System
+			.getenv()
+			.toPersistentMap(),
 	val home: Path = Path.of(System.getProperty("user.home")),
 ) {
 	private fun list(name: String, otherwise: List<String>): List<Path> =

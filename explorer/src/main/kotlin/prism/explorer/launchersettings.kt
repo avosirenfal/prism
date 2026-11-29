@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.Flow
@@ -168,7 +170,7 @@ fun Edits<LauncherSettings>.changed(
 @Composable
 fun LauncherSettingsView(
 	settings: LauncherSettings,
-	applications: List<Application>,
+	applications: PersistentList<Application>,
 	onChange: (LauncherSettings) -> Unit,
 	onApply: () -> Unit,
 	onClose: () -> Unit,
@@ -180,7 +182,7 @@ fun LauncherSettingsView(
 	val filter = remember { FocusRequester() }
 
 	SettingsFrame(
-		LauncherPage.entries,
+		LauncherPage.entries.toPersistentList(),
 		settings.page,
 		LauncherPage::label,
 		LauncherPage::glyph,
@@ -329,7 +331,7 @@ private fun GeneralPage(
 @Composable
 private fun ApplicationsPage(
 	settings: LauncherSettings,
-	applications: List<Application>,
+	applications: PersistentList<Application>,
 	onChange: (LauncherSettings) -> Unit,
 ) {
 	val type = LocalType.current

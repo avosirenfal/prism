@@ -13,6 +13,7 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import prism.shared.PersistentSetSerializer
+import prism.shared.Value
 
 /*
  * How the context menus are arranged: each menu's entries in order, with lines between groups of them, and when each
@@ -103,6 +104,7 @@ enum class MenuOf(
 
 /** Which menu an arrangement is for: one of a listing's, by its [kind] and what it is [of]; or the sidebar's. */
 @Serializable(with = MenuKeySerializer::class)
+@Value
 sealed interface MenuKey {
 	/** How it is named in the preferences file. */
 	val key: String

@@ -4,6 +4,7 @@ import java.nio.file.Path
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
 import org.lwjgl.system.Platform
+import prism.shared.Value
 
 /*
  * The graphics devices a computer has, and why prism's windows are, or are not, drawn on each. Drawing on a GPU takes
@@ -103,6 +104,7 @@ data class GraphicsDevice(
 )
 
 /** The graphics devices the system says are there; or why they are not known. */
+@Value
 sealed interface DevicesFound {
 	data class Found(
 		val devices: PersistentList<GraphicsDevice>,
@@ -114,6 +116,7 @@ sealed interface DevicesFound {
 }
 
 /** Whether a library can be loaded, as the system's loader loads it; and if not, why, in the loader's own words. */
+@Value
 sealed interface Loading {
 	/** It loads, from [from] where the system says where. */
 	data class Loads(

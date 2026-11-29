@@ -112,7 +112,7 @@ internal const val RECENT_AGO_CHARACTERS = 15
 @Composable
 internal fun RecentSlot(
 	mark: RecentPage.Mark?,
-	over: List<RecentPage.Heading>,
+	over: PersistentList<RecentPage.Heading>,
 	before: RecentPage.Mark?,
 	first: Boolean,
 	zoom: Float,
@@ -195,7 +195,7 @@ internal val LIST_HEADING_GROUND = Dims.edge + Dims.cell - FOLD_ROOM
  */
 @Composable
 internal fun RecentHeadings(
-	headings: List<RecentPage.Heading>,
+	headings: PersistentList<RecentPage.Heading>,
 	first: Boolean,
 	zoom: Float,
 	onToggle: (RecentSection) -> Unit,
@@ -383,7 +383,7 @@ internal fun RowScope.RecentAgo(at: Instant, read: Instant, width: Dp, zoom: Flo
  */
 @Composable
 internal fun RecentTabs(
-	tabs: List<RecentPage.Tab>,
+	tabs: PersistentList<RecentPage.Tab>,
 	chosen: RecentPage.Kind,
 	start: Dp,
 	onChoose: (RecentSection) -> Unit,
@@ -752,7 +752,7 @@ private fun RelevanceTuning(
 		Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
 			Tuned(
 				"Recency",
-				WEIGHTS,
+				WEIGHTS.toPersistentList(),
 				relevance.recency,
 				::weightSaid,
 				"relevance-recency",
@@ -762,17 +762,23 @@ private fun RelevanceTuning(
 			}
 			Tuned(
 				"Recency half-life",
-				HALF_LIVES,
+				HALF_LIVES.toPersistentList(),
 				relevance.recencyHalfLifeHours,
 				::hoursSaid,
 				"relevance-half-life",
 			) { onTune(relevance.copy(recencyHalfLifeHours = it)) }
-			Tuned("Frequency", WEIGHTS, relevance.frequency, ::weightSaid, "relevance-frequency") {
+			Tuned(
+				"Frequency",
+				WEIGHTS.toPersistentList(),
+				relevance.frequency,
+				::weightSaid,
+				"relevance-frequency",
+			) {
 				onTune(relevance.copy(frequency = it))
 			}
 			Tuned(
 				"This application",
-				WEIGHTS,
+				WEIGHTS.toPersistentList(),
 				relevance.application,
 				::weightSaid,
 				"relevance-application",
@@ -781,7 +787,7 @@ private fun RelevanceTuning(
 			}
 			Tuned(
 				"Folders shown",
-				SHOWN_COUNTS,
+				SHOWN_COUNTS.toPersistentList(),
 				relevance.shown.toDouble(),
 				{ it.toInt().toString() },
 				"relevance-shown",
@@ -805,7 +811,7 @@ private fun RelevanceTuning(
 @Composable
 private fun Tuned(
 	label: String,
-	options: List<Double>,
+	options: PersistentList<Double>,
 	value: Double,
 	said: (Double) -> String,
 	tag: String,

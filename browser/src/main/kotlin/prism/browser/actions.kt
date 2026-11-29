@@ -21,6 +21,7 @@ import prism.preferences.ShowSpec
 import prism.preferences.Spec
 import prism.preferences.TextSearchSpec
 import prism.preferences.WhenSpec
+import prism.shared.Handle
 
 /*
  * The user's own actions and places, as what they mean (docs/menus.md). The preferences write them as JSON
@@ -460,17 +461,17 @@ enum class ThingKind(
 data class Conditions(
 	/** What the menu must be of; whatever it is of, where null, as a text search is offered unless it says. */
 	val on: On? = On.Files,
-	val types: List<String>? = null,
-	val names: List<Regex>? = null,
+	val types: PersistentList<String>? = null,
+	val names: PersistentList<Regex>? = null,
 	val kind: ThingKind? = null,
 	val count: Count? = null,
-	val under: List<String>? = null,
-	val inside: List<String>? = null,
-	val programs: List<String>? = null,
-	val within: List<String>? = null,
+	val under: PersistentList<String>? = null,
+	val inside: PersistentList<String>? = null,
+	val programs: PersistentList<String>? = null,
+	val within: PersistentList<String>? = null,
 	val elsewhere: Boolean? = null,
 	val real: Boolean? = null,
-	val with: Map<String, List<Regex>>? = null,
+	val with: PersistentMap<String, PersistentList<Regex>>? = null,
 	val not: Conditions? = null,
 ) {
 	/** Whether these hold for [subject], in [world]. */
@@ -573,7 +574,7 @@ data class Conditions(
 											spec.ext.orEmpty().map {
 												Regex(".*\\." + Regex.escape(it.removePrefix(".")), RegexOption.IGNORE_CASE)
 											}
-									).takeIf { spec.names != null || spec.ext != null },
+									).takeIf { spec.names != null || spec.ext != null }?.toPersistentList(),
 								kind = kind,
 								count = count,
 								under = spec.under,
@@ -582,7 +583,11 @@ data class Conditions(
 								within = spec.within,
 								elsewhere = spec.elsewhere,
 								real = spec.real,
-								with = spec.with?.mapValues { (_, globs) -> globs.map(::globOf) },
+								with =
+									spec.with
+										?.mapValues { (_, globs) ->
+											globs.map(::globOf).toPersistentList()
+										}?.toPersistentMap(),
 								not = not,
 							)
 						}
@@ -594,6 +599,7 @@ data class Conditions(
 }
 
 /** What the browser knows of where it runs, that conditions are decided by, without running anything. */
+@Handle
 interface World {
 	val home: Path
 
@@ -605,8 +611,8 @@ interface World {
 
 	fun exists(path: Path): Boolean
 
-	/** A world that knows nothing: no types, no programs, nothing on disk. */
-	data class Bare(
+	/** A world that knows nothing: no types, no programs, nothing on disk. Like any world, it is the one it is. */
+	class Bare(
 		override val home: Path,
 	) : World {
 		override fun lineage(thing: Thing): List<String> = emptyList()

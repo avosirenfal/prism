@@ -147,7 +147,19 @@ Paste, Select all, `PrismContextMenus`), are drawn by one `MenuPopup`, so they l
 - A part is given what it shows, not the state it is shown from. A row given the whole state, or a function made from
   it, is composed again whenever anything in the state changes, a letter typed elsewhere or the cursor on another row,
   since what it is given is never what it was given last: the rows of a page are then composed again for every key. So
-  a part is given its own values, and its handlers read the state only when they run: the view holds the state with
-  `rememberUpdatedState`, and a handler made from that holder, and from values alone, is the same handler every time.
-  Another module's values that Compose cannot see are values are named in `compose-stability.conf`, so they are
-  compared by what they hold. `RecompositionTest` counts what a key composes, and says where a part is given too much.
+  a part is given its own values, and its handlers read the state only when they run (`rememberChanger`, or
+  `rememberUpdatedState`): a handler made from that, and from values alone, is the same handler every time.
+- What a part is given is compared by what it holds, and that is proved, not hoped. Compose skips a part given what
+  equals what it was given last, but compares by `equals` only what the compiler proved a value; anything else it
+  compares by which object it is, so an equal one made afresh draws the part again. So:
+  - Prism's values are made of kotlinx's persistent collections (`PersistentList`, `PersistentSet`, `PersistentMap`),
+    never Kotlin's read-only ones, which a `MutableList` can be; the compiler knows the persistent ones for values.
+  - The Compose compiler is run over every module whose types a window shows (`prism.values`, `prism.compose`), and
+    proves each class a value, or does not, from what it is made of.
+  - What it cannot prove is said, and checked: `@Value` on a sealed type or an interface whose every class is a
+    value, or on a class that holds one of its own kind; `@Handle` on what is compared by which one it is (a
+    session, a window, a service), which then must not say what equals it. Other libraries' types are named in
+    `compose-stability.conf`, each with why.
+  - `StabilityTest` (the app's) reads every composable in prism's compiled classes for a parameter it compares by
+    which object it is, and fails unless its type is a value as above; and checks every `@Value` and `@Handle`.
+  - `RecompositionTest` counts what a key composes, and says where a part is given too much.

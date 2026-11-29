@@ -1,5 +1,7 @@
 package prism.index.query
 
+import prism.shared.Value
+
 /**
  * Something of prism's own that a search can find beside the index's files: its settings, the page for the system's
  * drives, how a query is written. Whoever searches says which of them it [offers][Own.found] (an explorer's window
@@ -13,6 +15,7 @@ package prism.index.query
  * what asks how. The index is searched for the same text all the same: a file named `settings.json` is still found,
  * after.
  */
+@Value
 sealed interface Own {
 	/** What it is called, where it is listed. */
 	val title: String

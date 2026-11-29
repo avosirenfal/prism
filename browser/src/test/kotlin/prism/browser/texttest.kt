@@ -1596,11 +1596,21 @@ class TextTest {
 		// Kept lines are the lines they were, by their numbers; a number of none given is no line.
 		assertEquals(
 			TextEnding.Done() to listOf(given[0], given[2]),
-			ran(TextRun(lines, scope, "x", persistentSetOf(), given), kept),
+			ran(TextRun(lines, scope, "x", persistentSetOf(), given.toPersistentList()), kept),
 		)
 		assertEquals(
 			TextEnding.Done() to listOf(given[1]),
-			ran(TextRun(lines, scope, "x", persistentSetOf(), given, without = true), kept),
+			ran(
+				TextRun(
+					lines,
+					scope,
+					"x",
+					persistentSetOf(),
+					given.toPersistentList(),
+					without = true,
+				),
+				kept,
+			),
 		)
 
 		// Of files: those it found nothing in, of those it was given.

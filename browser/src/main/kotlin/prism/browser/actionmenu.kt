@@ -120,7 +120,7 @@ object ActionMenuDims {
  */
 @Composable
 fun ActionMenuPanel(
-	lines: List<MenuLine>,
+	lines: PersistentList<MenuLine>,
 	highlighted: Int,
 	onChoose: (Int) -> Unit,
 	modifier: Modifier = Modifier,

@@ -5,6 +5,7 @@ import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
 import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
@@ -31,12 +32,14 @@ class ApplicationsTest {
 
 	private fun xdg(vararg more: Pair<String, String>) =
 		Xdg(
-			mapOf(
-				"XDG_DATA_HOME" to user.toString(),
-				"XDG_DATA_DIRS" to "$local:$system",
-				"XDG_CONFIG_HOME" to home.resolve(".config").toString(),
-				"PATH" to "",
-			) + more,
+			(
+				mapOf(
+					"XDG_DATA_HOME" to user.toString(),
+					"XDG_DATA_DIRS" to "$local:$system",
+					"XDG_CONFIG_HOME" to home.resolve(".config").toString(),
+					"PATH" to "",
+				) + more
+			).toPersistentMap(),
 			home,
 		)
 

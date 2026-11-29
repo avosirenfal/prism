@@ -7,6 +7,7 @@ import kotlin.time.Duration
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.toPersistentList
+import prism.shared.Value
 
 /*
  * A search, as an immutable tree: what the search language (docs/search.md) is parsed into, and what the Kotlin DSL
@@ -118,6 +119,7 @@ enum class Case {
  * Text to match: [Literal]ly, or a [Wildcard] glob. A bare word is a glob where it has an unescaped glob character,
  * and otherwise the text it says ([of]); a raw literal (`r"..."`) is always [Literal].
  */
+@Value
 sealed interface TextPattern {
 	data class Literal(
 		val text: String,
@@ -193,6 +195,7 @@ data class NameMatch(
 )
 
 /** Where a path pattern starts. */
+@Value
 sealed interface PathBase {
 	/** Anywhere: the pattern matches the end of a path (`funny/rep`). */
 	data object Relative : PathBase
@@ -214,6 +217,7 @@ sealed interface PathBase {
 }
 
 /** One level of a path pattern above its last. */
+@Value
 sealed interface Segment {
 	/** `**`: any number of levels, none included. */
 	data object AnyLevels : Segment
@@ -233,6 +237,7 @@ data class PathPattern(
 	val segments: PersistentList<Segment>,
 	val last: Last,
 ) {
+	@Value
 	sealed interface Last {
 		/** A trailing `/`: everything under the folder, at any depth. */
 		data object Under : Last
@@ -268,6 +273,7 @@ data class Depth(
 }
 
 /** The folder `dir:` asks for: one named so, or one at a path. */
+@Value
 sealed interface DirTarget {
 	/** A folder whose whole name is [pattern]: `dir:funny`, `dir:{a,b}`. */
 	data class Named(
@@ -282,6 +288,7 @@ sealed interface DirTarget {
 }
 
 /** What `ext:` matches an extension with. */
+@Value
 sealed interface ExtPattern {
 	/** A word or glob, matched against the whole of an extension: `ext:pdf`, `ext:{jpg,png}`, `ext:c"PDF"`. */
 	data class Text(
@@ -328,6 +335,7 @@ enum class Flag {
 }
 
 /** When `recent:` and `new:` count from. */
+@Value
 sealed interface Since {
 	/** The start of today. */
 	data object Today : Since
@@ -351,6 +359,7 @@ sealed interface Since {
 }
 
 /** What a term asks of an entry. */
+@Value
 sealed interface Test {
 	/** A name term: `report`, `^report`, `=thing`, `*.jpg`, `"tax return"`, `r"img_*"`, `c"README"`. */
 	data class Name(

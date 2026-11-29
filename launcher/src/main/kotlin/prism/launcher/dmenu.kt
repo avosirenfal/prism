@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import prism.preferences.LauncherPreferences
 import prism.shared.Guarded
+import prism.shared.Handle
 
 /*
  * The launcher's window as dmenu is used: given lines, it shows them, narrows them to what is typed, and answers
@@ -328,6 +329,7 @@ internal suspend fun matching(lines: List<Dmenu.Line>, query: String): List<Dmen
  * A dmenu open: its [state], changed by what is [send]t to it, its lines looked through in [scope] on [matching];
  * and its [answer], once it has one, after which nothing more comes of it.
  */
+@Handle
 class DmenuSession(
 	asked: Dmenu,
 	private val scope: CoroutineScope,

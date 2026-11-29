@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
 import prism.browser.Act
@@ -204,7 +205,7 @@ internal fun <S : Declared> ScriptsPage(
 						"Show only items for one kind of view.",
 					) {
 						Select(
-							listOf<Scene?>(null) + catalog.offeredIn,
+							(listOf<Scene?>(null) + catalog.offeredIn).toPersistentList(),
 							narrowing.scene,
 							{ scene -> scene?.let(catalog.scenes::titled) ?: "All views" },
 							Modifier.width(190.dp).testTag("scripts-scene"),
@@ -610,7 +611,7 @@ private enum class RowDeed {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ScenesPicker(
-	within: List<String>,
+	within: PersistentList<String>,
 	scenes: Scenes,
 	onChange: (List<String>) -> Unit,
 ) {
@@ -638,7 +639,7 @@ internal fun ScenesPicker(
 		}
 		if (rest.isNotEmpty())
 			Select(
-				listOf<String?>(null) + rest,
+				(listOf<String?>(null) + rest).toPersistentList(),
 				null,
 				{ word ->
 					word?.let { scenes.titled(Scene.In(it)) }
@@ -704,7 +705,7 @@ internal fun MoveModal(
 					listOf(
 						Act("Cancel", "move-cancel", onClick = { close() }),
 						Act("Copy", "move-copy") { done(copy = true) },
-					),
+					).toPersistentList(),
 			)
 		},
 	) {

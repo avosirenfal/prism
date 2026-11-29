@@ -1,5 +1,7 @@
 package prism.window
 
+import prism.shared.Value
+
 /*
  * How prism's windows are drawn, and why: what was asked for, and what OpenGL turned out to be when a window of its
  * own asked it, before the first window was made. A window is drawn on the GPU where OpenGL runs on one, and on the CPU
@@ -8,6 +10,7 @@ package prism.window
  */
 
 /** What OpenGL is here, as a window of its own found it. */
+@Value
 sealed interface OpenGl {
 	/** Not asked, since the CPU was asked for: OpenGL may be what was broken. */
 	data object NotAsked : OpenGl
@@ -75,6 +78,7 @@ data class Rendering(
  * How a window turned out to be drawn, once it was made: OpenGL found to run on the GPU is tried for each window, and a
  * window that cannot be drawn with it is drawn on the CPU instead, and says why.
  */
+@Value
 sealed interface Drawn {
 	/** By OpenGL. */
 	data object ByOpenGl : Drawn

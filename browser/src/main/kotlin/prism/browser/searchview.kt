@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import java.nio.file.Path
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import prism.index.query.Problem
 import prism.index.query.QueryHelp
@@ -184,12 +185,13 @@ internal fun SearchLayer(
 				if (menu != null)
 					ActionMenuLayer(anchor, { onEvent(BrowserEvent.MatchMenuClosed) }) {
 						ActionMenuPanel(
-							menu.actions.actions.mapIndexed { at, action ->
-								MenuLine(
-									action.label,
-									listOf("↵").takeIf { at == 0 }.orEmpty().toPersistentList(),
-								)
-							},
+							menu.actions.actions
+								.mapIndexed { at, action ->
+									MenuLine(
+										action.label,
+										listOf("↵").takeIf { at == 0 }.orEmpty().toPersistentList(),
+									)
+								}.toPersistentList(),
 							menu.actions.on,
 							{ onEvent(BrowserEvent.MatchActionChosen(it)) },
 						)
@@ -488,9 +490,9 @@ private fun Footer(
 		// Said until the arrows are on something: by then they are known, and the room is for what they are on.
 		// The key that finishes the alias a word could name, while there is one to finish.
 		if (search.completing != null && search.highlighted == null)
-			KeyHint("Use alias", listOf("Tab"))
+			KeyHint("Use alias", persistentListOf("Tab"))
 		if (search.listed > 0 && search.highlighted == null)
-			KeyHint("Move", listOf("↑", "↓"))
+			KeyHint("Move", persistentListOf("↑", "↓"))
 		// What Enter does to what the arrows are on, said as its menu says it: the first of its actions.
 		search.highlighted?.let(search::listedAt)?.let { listed ->
 			// Where the window is to go somewhere, that is what Enter does to anything of the disk's.
@@ -502,7 +504,7 @@ private fun Footer(
 							MatchAction.GoTo.label
 						else
 							it.label,
-						listOf("↵"),
+						persistentListOf("↵"),
 					)
 				}
 			bindings.of(Action.ShowActions).firstOrNull()?.let { KeyHint("Actions", it) }
@@ -518,10 +520,10 @@ private fun Footer(
 			) {
 				KeyHint(
 					"Explore results",
-					listOf("↵").takeIf { search.highlighted == null }.orEmpty(),
+					persistentListOf("↵").takeIf { search.highlighted == null } ?: persistentListOf(),
 				)
 			}
-		KeyHint("Close", listOf("Esc"))
+		KeyHint("Close", persistentListOf("Esc"))
 	}
 }
 

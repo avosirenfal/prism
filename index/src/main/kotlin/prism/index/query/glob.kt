@@ -6,6 +6,7 @@ import prism.parsing.Parser
 import prism.parsing.before
 import prism.parsing.end
 import prism.parsing.map
+import prism.shared.Value
 
 /**
  * A glob: a pattern over the whole of a name, a stem, an extension or one segment of a path.
@@ -20,8 +21,10 @@ import prism.parsing.map
 data class Glob(
 	val parts: PersistentList<Part>,
 ) {
+	@Value
 	sealed interface Part {
 		/** A part that is no choice between others: what a glob is made of once its choices are read out ([readings]). */
+		@Value
 		sealed interface Flat : Part
 
 		/** Characters as themselves. */

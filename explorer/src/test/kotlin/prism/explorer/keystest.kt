@@ -123,7 +123,11 @@ class KeysTest {
 
 		assertEquals(Bindings.of(shared), Bindings.of(shared, Role.Picker))
 
-		val own = shared.copy(pickerBindings = mapOf("Up" to listOf("Ctrl+U")))
+		val own =
+			shared.copy(
+				pickerBindings = mapOf("Up" to listOf("Ctrl+U")).toPersistentMap(),
+			)
+
 		val picker = Bindings.of(own, Role.Picker)
 
 		// Its own: what an explorer's say of Back is nothing to it, and what it does not do, it has no key for.
@@ -400,7 +404,7 @@ class KeysTest {
 				BrowserTheme {
 					LauncherSettingsView(
 						settings,
-						applications,
+						applications.toPersistentList(),
 						{ settings = it },
 						onApply = {
 							applied = settings.over(applied)
@@ -496,12 +500,21 @@ class KeysTest {
 					SettingsView(changed.copy(keys = KeyTab.Picker), {}, onApply = {}, onClose = {})
 				},
 				"launcher-settings" to {
-					LauncherSettingsView(LauncherSettings(Preferences.DEFAULT), applications, {}, {}, {})
+					LauncherSettingsView(
+						LauncherSettings(
+							Preferences.DEFAULT,
+						),
+						applications.toPersistentList(),
+						{
+						},
+						{},
+						{},
+					)
 				},
 				"launcher-keys" to {
 					LauncherSettingsView(
 						LauncherSettings(Preferences.DEFAULT, page = LauncherPage.Bindings),
-						applications,
+						applications.toPersistentList(),
 						{},
 						{},
 						{},
@@ -515,7 +528,7 @@ class KeysTest {
 							),
 							page = LauncherPage.Applications,
 						),
-						applications,
+						applications.toPersistentList(),
 						{},
 						{},
 						{},

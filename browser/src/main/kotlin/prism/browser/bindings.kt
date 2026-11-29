@@ -15,6 +15,7 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import prism.preferences.Preferences
 import prism.preferences.Role
+import prism.shared.Value
 import java.awt.event.KeyEvent as AwtKeys
 
 /*
@@ -90,6 +91,7 @@ object KeyGroups {
  * Something a chord can be bound to: one of the browser's own actions ([Action]), one of the user's ([Custom]), or
  * something another window does (the launcher's). The bindings, and the window they are rebound in, know them alike.
  */
+@Value
 interface Bindable {
 	/** What the preferences call it, where its chords are not its defaults. */
 	val key: String

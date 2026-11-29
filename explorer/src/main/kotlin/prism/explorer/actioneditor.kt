@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
@@ -421,10 +422,10 @@ private fun CommandBody(
  */
 @Composable
 private fun WaysEditor(
-	ways: List<WayForm>,
+	ways: PersistentList<WayForm>,
 	tag: String,
 	hint: String,
-	names: List<Pair<String, String>>,
+	names: PersistentList<Pair<String, String>>,
 	label: String = "Command",
 	reads: Boolean = false,
 	least: Int = 1,
@@ -555,13 +556,13 @@ private fun WaysEditor(
 					) {
 						Text("Output format", style = type.muted)
 						Select(
-							listOf<HitRead?>(null) + HitRead.entries,
+							(listOf<HitRead?>(null) + HitRead.entries).toPersistentList(),
 							way.read,
 							{ it?.word ?: "Same as search" },
 							Modifier.weight(1f).testTag("$tag-read:$at"),
 						) { changed(at, way.copy(read = it)) }
 						Select(
-							listOf(null, true, false),
+							listOf(null, true, false).toPersistentList(),
 							way.nul,
 							{
 								when (it) {
@@ -582,7 +583,7 @@ private fun WaysEditor(
 @Composable
 private fun <T> Choice(
 	label: String,
-	options: List<T>,
+	options: PersistentList<T>,
 	chosen: T,
 	tag: String,
 	name: (T) -> String,
@@ -603,7 +604,7 @@ private fun ConditionsEditor(
 
 	Choice(
 		"Menu",
-		(if (search) listOf<On?>(null) else emptyList()) + On.entries,
+		((if (search) listOf<On?>(null) else emptyList()) + On.entries).toPersistentList(),
 		form.target,
 		"when-target",
 		{
@@ -625,7 +626,7 @@ private fun ConditionsEditor(
 		1f to {
 			Choice(
 				"Selection",
-				listOf(null) + Count.entries,
+				(listOf(null) + Count.entries).toPersistentList(),
 				form.count,
 				"when-count",
 				{
@@ -641,7 +642,7 @@ private fun ConditionsEditor(
 		1f to {
 			Choice(
 				"Item type",
-				listOf(null) + ThingKind.entries,
+				(listOf(null) + ThingKind.entries).toPersistentList(),
 				form.kind,
 				"when-kind",
 				{
@@ -715,7 +716,7 @@ private fun ConditionsEditor(
 			1f to {
 				Choice(
 					"Location",
-					listOf(null, true, false),
+					listOf(null, true, false).toPersistentList(),
 					form.real,
 					"when-real",
 					{
@@ -730,7 +731,7 @@ private fun ConditionsEditor(
 			1f to {
 				Choice(
 					"Listed outside own folder",
-					listOf(null, true, false),
+					listOf(null, true, false).toPersistentList(),
 					form.elsewhere,
 					"when-elsewhere",
 					{
@@ -821,7 +822,7 @@ private fun ExampleSaid(example: Example) {
 
 /** When something is offered, in a person's words, over the conditions that say so. */
 @Composable
-private fun OfferedSaid(sentences: List<String>) {
+private fun OfferedSaid(sentences: PersistentList<String>) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
 
@@ -1041,7 +1042,7 @@ private fun <T> EditorModal(
 	tag: String,
 	fresh: Boolean,
 	checked: Checked,
-	parts: List<T>,
+	parts: PersistentList<T>,
 	shown: T,
 	named: (T) -> String,
 	onPart: (T) -> Unit,
@@ -1067,9 +1068,15 @@ private fun <T> EditorModal(
 					checked.savable,
 					onClick = onSave,
 				),
-				secondary = listOf(Act("Cancel", "editor-cancel", onClick = onClose)),
+				secondary =
+					listOf(
+						Act("Cancel", "editor-cancel", onClick = onClose),
+					).toPersistentList(),
 				// Tried out in a window of its own, once it is something that can be run.
-				aside = listOf(Act("Test…", "editor-test", checked.savable, onClick = onTest)),
+				aside =
+					listOf(
+						Act("Test…", "editor-test", checked.savable, onClick = onTest),
+					).toPersistentList(),
 			)
 		},
 	) {
@@ -1228,7 +1235,7 @@ internal fun ActionEditor(
 		"action-editor",
 		form.fresh,
 		checked,
-		ActionTab.entries,
+		ActionTab.entries.toPersistentList(),
 		modal.tab,
 		ActionTab::label,
 		onPart = { onChange(settings.copy(modal = modal.copy(tab = it))) },
@@ -1248,7 +1255,7 @@ internal fun ActionEditor(
 					onSubmenu = { typed { copy(submenu = it) } },
 				)
 				Headed("Type") {
-					Segmented(Does.entries, form.does, Does::label, tag = "does") {
+					Segmented(Does.entries.toPersistentList(), form.does, Does::label, tag = "does") {
 						typed { copy(does = it) }
 					}
 				}
@@ -1263,7 +1270,7 @@ internal fun ActionEditor(
 								form.conditions.within
 									.flatMap { places[it]?.takes.orEmpty() }
 									.distinct(),
-							),
+							).toPersistentList(),
 							// A question added from a command's menu is asked first, and its answer named there.
 							onAsk = { at, folder ->
 								val name = answerName(form.asks, folder)
@@ -1327,7 +1334,7 @@ internal fun ActionEditor(
 											style = type.mono,
 										)
 										Segmented(
-											listOf(false, true),
+											listOf(false, true).toPersistentList(),
 											ask.folder,
 											{ if (it) "Folder" else "Text" },
 											tag = "ask-kind:$at",
@@ -1377,7 +1384,13 @@ internal fun ActionEditor(
 								) { typed { copy(folderChoose = it) } }
 							},
 							1f to {
-								Choice("Open it in", Opens.entries, form.opens, "opens", Opens::label) {
+								Choice(
+									"Open it in",
+									Opens.entries.toPersistentList(),
+									form.opens,
+									"opens",
+									Opens::label,
+								) {
 									typed { copy(opens = it) }
 								}
 							},
@@ -1387,7 +1400,7 @@ internal fun ActionEditor(
 					Does.Place -> {
 						Headed("Place") {
 							Select(
-								listOf("") + places.keys,
+								(listOf("") + places.keys).toPersistentList(),
 								form.place.takeIf { it in places }.orEmpty(),
 								{ it.ifEmpty { "Choose a place…" } },
 								Modifier.fillMaxWidth().testTag("show-place"),
@@ -1402,7 +1415,13 @@ internal fun ActionEditor(
 								mono = true,
 							) { typed { copy(placeWith = (placeWith + (name to it)).toPersistentMap()) } }
 						}
-						Choice("Open it in", Opens.entries, form.opens, "opens", Opens::label) {
+						Choice(
+							"Open it in",
+							Opens.entries.toPersistentList(),
+							form.opens,
+							"opens",
+							Opens::label,
+						) {
 							typed { copy(opens = it) }
 						}
 						ExampleSaid(example)
@@ -1412,7 +1431,7 @@ internal fun ActionEditor(
 							"Action",
 						) {
 							Select(
-								listOf("") + bases.map { it.id },
+								(listOf("") + bases.map { it.id }).toPersistentList(),
 								form.like.takeIf { like -> bases.any { it.id == like } }.orEmpty(),
 								{ id ->
 									catalog[id]?.spec?.let { "${it.label}  (${it.id})" } ?: "Choose an action…"
@@ -1439,7 +1458,12 @@ internal fun ActionEditor(
 			ActionTab.Runs -> {
 				if (form.does == Does.Run) {
 					Headed("Run", help = form.running.help) {
-						Segmented(Running.entries, form.running, Running::label, tag = "running") {
+						Segmented(
+							Running.entries.toPersistentList(),
+							form.running,
+							Running::label,
+							tag = "running",
+						) {
 							typed { copy(running = it) }
 						}
 					}
@@ -1484,7 +1508,7 @@ internal fun ActionEditor(
 				) { typed { copy(confirm = it) } }
 			}
 			ActionTab.Offered -> {
-				OfferedSaid(offeredSaid(spec.conditions, On.Files, catalog.scenes))
+				OfferedSaid(offeredSaid(spec.conditions, On.Files, catalog.scenes).toPersistentList())
 				ConditionsEditor(form.conditions, catalog.scenes, search = false) {
 					typed { copy(conditions = it) }
 				}
@@ -1607,7 +1631,7 @@ internal fun SearchEditor(
 		"search-editor",
 		form.fresh,
 		checked,
-		SearchTab.entries,
+		SearchTab.entries.toPersistentList(),
 		modal.tab,
 		SearchTab::label,
 		onPart = { onChange(settings.copy(modal = modal.copy(tab = it))) },
@@ -1628,7 +1652,7 @@ internal fun SearchEditor(
 				)
 				Headed("Input", help = givenSaid(form.takes)) {
 					Segmented(
-						Takes.entries,
+						Takes.entries.toPersistentList(),
 						form.takes,
 						{
 							when (it) {
@@ -1647,7 +1671,7 @@ internal fun SearchEditor(
 						"{query}" to "Search text",
 						"{options}" to "Arguments from the options",
 						"{folder}" to "Folder the command runs in",
-					),
+					).toPersistentList(),
 					reads = true,
 				) { typed { copy(ways = it.toPersistentList()) } }
 				ExampleSaid(example)
@@ -1662,7 +1686,7 @@ internal fun SearchEditor(
 						},
 				) {
 					Segmented(
-						QueryUse.entries,
+						QueryUse.entries.toPersistentList(),
 						form.query,
 						{
 							when (it) {
@@ -1677,7 +1701,7 @@ internal fun SearchEditor(
 			SearchTab.Prints -> {
 				Headed("Output format", help = prints) {
 					Segmented(
-						HitRead.entries,
+						HitRead.entries.toPersistentList(),
 						form.read,
 						{
 							when (it) {
@@ -1700,7 +1724,7 @@ internal fun SearchEditor(
 				if (form.read != HitRead.Paths)
 					Choice(
 						"Position",
-						Positions.entries,
+						Positions.entries.toPersistentList(),
 						form.positions,
 						"positions",
 						{
@@ -1808,7 +1832,7 @@ internal fun SearchEditor(
 						form.previews,
 						"preview",
 						"bat --color=always --style=plain {path}",
-						ofLine,
+						ofLine.toPersistentList(),
 						label = "Preview command",
 						least = 0,
 					) { typed { copy(previews = it.toPersistentList()) } }
@@ -1819,10 +1843,10 @@ internal fun SearchEditor(
 				) { typed { copy(opening = it) } }
 				if (form.opening) {
 					WaysEditor(
-						listOf(WayForm(command = form.open)),
+						listOf(WayForm(command = form.open)).toPersistentList(),
 						"open",
 						"code --goto {path}:{line}",
-						ofLine,
+						ofLine.toPersistentList(),
 						label = "Open command",
 						fallbacks = false,
 					) { ways -> typed { copy(open = ways.first().command) } }
@@ -1837,13 +1861,15 @@ internal fun SearchEditor(
 			}
 			SearchTab.Offered -> {
 				if (form.takes == Takes.Files) {
-					OfferedSaid(offeredSaid(spec.conditions, null, catalog.scenes))
+					OfferedSaid(offeredSaid(spec.conditions, null, catalog.scenes).toPersistentList())
 					ConditionsEditor(form.conditions, catalog.scenes, search = true) {
 						typed { copy(conditions = it) }
 					}
 				} else {
 					OfferedSaid(
-						listOf("Available as a later step of a search, once lines have been found."),
+						listOf(
+							"Available as a later step of a search, once lines have been found.",
+						).toPersistentList(),
 					)
 				}
 				Knowing(
@@ -1908,7 +1934,10 @@ private fun TrialModal(
 		buttons = {
 			ButtonRow(
 				Act("Run", "trial-run", trial.result != Tried.Running, onClick = { run() }),
-				secondary = listOf(Act("Close", "trial-close", onClick = { close() })),
+				secondary =
+					listOf(
+						Act("Close", "trial-close", onClick = { close() }),
+					).toPersistentList(),
 			)
 		},
 	) {
@@ -2002,7 +2031,7 @@ private fun SearchTrial(
 				help = "The first with its programs installed is run; any can be tried.",
 			) {
 				Segmented(
-					ways.all.indices.toList(),
+					ways.all.indices.toPersistentList(),
 					trial.way ?: ways.at,
 					{ at ->
 						val way = ways.all[at]

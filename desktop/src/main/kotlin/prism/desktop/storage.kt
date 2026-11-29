@@ -4,6 +4,7 @@ import java.nio.file.Path
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prism.shared.Value
 
 /*
  * The machine's storage, as the System page shows it: what holds files, and how full it is.
@@ -115,6 +116,7 @@ sealed interface Reached {
 }
 
 /** Something that takes room in a [Store]: [size] bytes of it. */
+@Value
 sealed interface Part {
 	val size: Long
 

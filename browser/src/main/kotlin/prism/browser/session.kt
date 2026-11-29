@@ -37,6 +37,7 @@ import prism.desktop.Launched
 import prism.desktop.Opening
 import prism.preferences.preferences
 import prism.shared.Guarded
+import prism.shared.Handle
 import prism.shared.Published
 import prism.window.ClipOffer
 import prism.window.SystemClipboard
@@ -54,6 +55,7 @@ import prism.window.SystemClipboard
  * The preferences are the user's, every window's: when they change (a place pinned here, or in another window), the
  * sidebar is made again from them, here as everywhere.
  */
+@Handle
 class Session(
 	first: Step,
 	private val services: Services,

@@ -38,7 +38,12 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import prism.browser.ComboBox
 import prism.browser.ContextMenuHost
@@ -120,10 +125,10 @@ internal fun MenusPage(settings: Settings, world: World, onChange: (Settings) ->
 			horizontalArrangement = Arrangement.spacedBy(Space.xl),
 		) {
 			ChoiceList(
-				listOf(
-					"Built-in" to own.map(MenuPlace::Of),
-					"Places" to places.map(MenuPlace::Of),
-					"Other" to listOf(MenuPlace.Sidebar),
+				persistentListOf(
+					"Built-in" to own.map(MenuPlace::Of).toPersistentList(),
+					"Places" to places.map(MenuPlace::Of).toPersistentList(),
+					"Other" to persistentListOf<MenuPlace>(MenuPlace.Sidebar),
 				),
 				place,
 				::labelOf,
@@ -163,7 +168,7 @@ internal fun MenusPage(settings: Settings, world: World, onChange: (Settings) ->
 								itemVerticalAlignment = Alignment.CenterVertically,
 							) {
 								Text("Clicked on", style = type.muted)
-								Segmented(MenuOf.entries, of, { it.label }, tag = "menu-of") {
+								Segmented(MenuOf.entries.toPersistentList(), of, { it.label }, tag = "menu-of") {
 									onChange(settings.copy(menuing = keyOf(place, it), seenFor = null))
 								}
 							}
@@ -319,10 +324,10 @@ private fun MenuSection(settings: Settings, world: World, onChange: (Settings) -
 			},
 	) {
 		Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
-			Seeing(settings, samples, onChange)
+			Seeing(settings, samples.toPersistentList(), onChange)
 			MenuEditor(
 				seen = menu,
-				changes,
+				changes.mapValues { it.value.toPersistentSet() }.toPersistentMap(),
 				settings,
 				editing,
 				onMove = { arranged(moved(menu, it), draggedBy(menu.shown, it)) },
@@ -372,7 +377,7 @@ private sealed interface Edit {
 @Composable
 private fun Seeing(
 	settings: Settings,
-	samples: List<Sample>,
+	samples: PersistentList<Sample>,
 	onChange: (Settings) -> Unit,
 ) {
 	val type = LocalType.current
@@ -391,9 +396,9 @@ private fun Seeing(
 			) {
 				Text("Preview for", style = type.muted)
 				ComboBox(
-					listOf(
-						OptionGroup(listOf<Sample?>(null).toPersistentList()),
-						OptionGroup(samples.toPersistentList()),
+					persistentListOf(
+						OptionGroup(persistentListOf<Sample?>(null)),
+						OptionGroup<Sample?>(samples.toPersistentList()),
 					),
 					settings.seenFor,
 					{ it?.label ?: "All files" },
@@ -407,7 +412,9 @@ private fun Seeing(
 			horizontalArrangement = Arrangement.spacedBy(Space.s),
 		) {
 			Text("Held keys", style = type.muted)
-			Toggles(Held.entries, settings.holding, { it.label }, tag = "holding") { held ->
+			Toggles(Held.entries.toPersistentList(), settings.holding, {
+				it.label
+			}, tag = "holding") { held ->
 				onChange(
 					settings.copy(
 						holding =
@@ -441,7 +448,7 @@ private val NESTED = 28.dp
 @Composable
 private fun MenuEditor(
 	seen: SeenMenu,
-	changes: Map<Any, Set<Change>>,
+	changes: PersistentMap<Any, PersistentSet<Change>>,
 	settings: Settings,
 	editing: ContextMenus<Edit>,
 	onMove: (Moved) -> Unit,
@@ -485,7 +492,7 @@ private fun MenuEditor(
 			.testTag("menu-editor"),
 	) {
 		ReorderableColumn(
-			seen.shown,
+			seen.shown.toPersistentList(),
 			key = MenuLine::key,
 			moving = Moving.Several,
 			onMove = onMove,
@@ -494,7 +501,7 @@ private fun MenuEditor(
 
 			when (line) {
 				is MenuLine.Line ->
-					LineRow(line, grip, right, changes[line.key].orEmpty()) {
+					LineRow(line, grip, right, changes[line.key].orEmpty().toPersistentSet()) {
 						onEdit(Edit.Unline(line.at))
 					}
 				is MenuLine.Entry -> {
@@ -507,7 +514,7 @@ private fun MenuEditor(
 							grip,
 							right,
 							shown,
-							changes[line.key].orEmpty(),
+							changes[line.key].orEmpty().toPersistentSet(),
 							nested = false,
 							fold =
 								Fold.of(line, open) {
@@ -530,7 +537,7 @@ private fun MenuEditor(
 									itemGrip,
 									Modifier,
 									shown && item.shownWith(held),
-									changes[item.key].orEmpty(),
+									changes[item.key].orEmpty().toPersistentSet(),
 									nested = true,
 									fold = null,
 								) { onShow(item.id, it) }
@@ -578,7 +585,7 @@ private fun LineRow(
 	line: MenuLine.Line,
 	grip: Grip,
 	right: Modifier,
-	changes: Set<Change>,
+	changes: PersistentSet<Change>,
 	onRemove: () -> Unit,
 ) {
 	val palette = LocalPalette.current
@@ -626,7 +633,7 @@ private fun EntryRow(
 	grip: Grip,
 	right: Modifier,
 	shown: Boolean,
-	changes: Set<Change>,
+	changes: PersistentSet<Change>,
 	nested: Boolean,
 	fold: Fold?,
 	onShow: (Show) -> Unit,
@@ -684,8 +691,8 @@ private fun EntryRow(
 				)
 		}
 		Toggles(
-			Held.entries,
-			(entry.show as? Show.With)?.keys.orEmpty(),
+			Held.entries.toPersistentList(),
+			(entry.show as? Show.With)?.keys.orEmpty().toPersistentSet(),
 			{ it.label },
 			tag = "key:${entry.id}",
 			height = type.row - Space.xs,

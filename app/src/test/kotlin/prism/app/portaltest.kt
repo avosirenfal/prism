@@ -7,6 +7,7 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -435,7 +436,7 @@ class PortalTest {
 					"XDG_CONFIG_DIRS" to root.resolve("etc/xdg").toString(),
 					"XDG_DATA_DIRS" to root.resolve("share").toString(),
 					"XDG_CURRENT_DESKTOP" to "niri",
-				),
+				).toPersistentMap(),
 				root,
 			)
 
@@ -470,7 +471,7 @@ class PortalTest {
 				mapOf(
 					"XDG_CONFIG_HOME" to root.resolve("config").toString(),
 					"XDG_CURRENT_DESKTOP" to "niri:GNOME",
-				),
+				).toPersistentMap(),
 				root,
 			)
 
@@ -483,7 +484,8 @@ class PortalTest {
 
 	@Test
 	fun theFilesInstalledSayTheyArePrismsAndRunItQuotedAsTheyMust() {
-		val xdg = Xdg(mapOf("XDG_DATA_HOME" to root.resolve("data").toString()), root)
+		val xdg =
+			Xdg(mapOf("XDG_DATA_HOME" to root.resolve("data").toString()).toPersistentMap(), root)
 
 		val files =
 			installedFiles(

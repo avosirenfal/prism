@@ -150,6 +150,7 @@ import org.lwjgl.sdl.SDL_Event
 import org.lwjgl.system.MemoryStack
 import prism.macos.Dock
 import prism.macos.Panel
+import prism.shared.Handle
 import prism.shared.ScrollDirection
 
 /** The window something is drawn in: given to everything in it, as [LocalNativeWindow]. */
@@ -162,6 +163,7 @@ val LocalNativeWindow = staticCompositionLocalOf<NativeWindow?> { null }
  * Its scene and its recomposer are its own, so what fails in it fails it alone ([fail]): it is told to [onFailure]
  * once, and from then on the window draws nothing and takes no event, until it is closed.
  */
+@Handle
 class NativeWindow internal constructor(
 	internal val app: Application,
 	title: String,

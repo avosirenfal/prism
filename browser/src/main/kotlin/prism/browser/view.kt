@@ -598,7 +598,7 @@ private fun Toolbar(state: BrowserState, stops: Stops, onEvent: (BrowserEvent) -
 			enabled = state.listsFiles,
 		)
 		Segmented(
-			Layout.entries,
+			Layout.entries.toPersistentList(),
 			state.layout,
 			{ it.name },
 			tag = "layout",
@@ -647,7 +647,7 @@ private fun AddressBar(
 	when (val address = state.address) {
 		Address.Crumbs ->
 			when (val at = state.at) {
-				is Location.Folder -> Crumbs(state.crumbs, modifier, onEvent)
+				is Location.Folder -> Crumbs(state.crumbs.toPersistentList(), modifier, onEvent)
 				is Location.Results ->
 					when (val found = at.found) {
 						null -> ResultsBar(at, modifier, onEvent)
@@ -777,7 +777,7 @@ private fun RowScope.Steps(
 
 @Composable
 private fun Crumbs(
-	crumbs: List<Crumb>,
+	crumbs: PersistentList<Crumb>,
 	modifier: Modifier,
 	onEvent: (BrowserEvent) -> Unit,
 ) {
@@ -1927,7 +1927,7 @@ private fun ListingPane(
 										// In from the tiles' edge no further than their own room; and apart from the tiles
 										// over them by the gallery's gap alone.
 										RecentHeadings(
-											over,
+											over.toPersistentList(),
 											first = place == 0,
 											1f,
 											::fold,
@@ -1978,7 +1978,7 @@ private fun ListingPane(
 													cursor = felt.ringed && row.id == cursor,
 													renamed = renaming?.takeIf { it.row == row.id }?.text,
 													mark = mark,
-													over = headings[index].orEmpty(),
+													over = headings[index].orEmpty().toPersistentList(),
 													before = marks[rows.idAt((index - 1).coerceAtLeast(0))],
 													first = index == 0,
 													dimmed = row.id in dimmed,
@@ -1996,7 +1996,7 @@ private fun ListingPane(
 											// the rows.
 											headings[rows.size]?.let { last ->
 												item(key = "recent-headings", contentType = "headings") {
-													RecentHeadings(last, first = rows.isEmpty(), zoom, ::fold)
+													RecentHeadings(last.toPersistentList(), first = rows.isEmpty(), zoom, ::fold)
 												}
 											}
 										}
@@ -3014,7 +3014,7 @@ private fun ListedRow(
 	cursor: Boolean,
 	renamed: String?,
 	mark: RecentPage.Mark?,
-	over: List<RecentPage.Heading>,
+	over: PersistentList<RecentPage.Heading>,
 	before: RecentPage.Mark?,
 	first: Boolean,
 	dimmed: Boolean,
@@ -3039,10 +3039,12 @@ private fun ListedRow(
 		EntryRow(
 			row,
 			columns =
-				if (mark == null)
-					look.columns
-				else
-					RECENT_COLUMNS,
+				(
+					if (mark == null)
+						look.columns
+					else
+						RECENT_COLUMNS
+				).toPersistentList(),
 			home = look.home,
 			layout = look.layout,
 			dates = look.dates,
@@ -3106,7 +3108,7 @@ private fun GalleryTile(
 @Composable
 private fun EntryRow(
 	row: Row,
-	columns: List<ColumnSetting>,
+	columns: PersistentList<ColumnSetting>,
 	home: Path,
 	layout: ColumnLayout,
 	dates: DateWidths,
@@ -3234,7 +3236,13 @@ private fun EntryRow(
 				// A figure at a time, each from the cells' cache: every size is drawn from the same ten.
 				ColumnId.Size ->
 					row.size?.text.orEmpty().let { size ->
-						CellText(figuresOf(size), muted.tabular(), size, cell, textAlignOf(column.aligned))
+						CellText(
+							figuresOf(size).toPersistentList(),
+							muted.tabular(),
+							size,
+							cell,
+							textAlignOf(column.aligned),
+						)
 					}
 				ColumnId.Extension ->
 					TextCell(
@@ -3298,9 +3306,11 @@ private fun RowScope.DateCell(
 			// Its parts, the room between date and time, then the time's, drawn by one node from the cells' cache.
 			instant != null ->
 				CellText(
-					runsOf(format.dateParts, widths.date, instant) +
-						Run("", widths.gap) +
-						runsOf(format.timeParts, widths.time, instant),
+					(
+						runsOf(format.dateParts, widths.date, instant) +
+							Run("", widths.gap) +
+							runsOf(format.timeParts, widths.time, instant)
+					).toPersistentList(),
 					tabular,
 					format.write(instant),
 				)
@@ -3478,7 +3488,7 @@ private fun Footer(state: BrowserState, stops: Stops, onEvent: (BrowserEvent) ->
 			// The asking application's filters, where it offers a choice of them; a folder picker shows no files.
 			if (state.choosing !is Choosing.Folder && state.filters.size > 1)
 				Select(
-					state.filters,
+					state.filters.toPersistentList(),
 					state.arrangement.filter,
 					{ it.label },
 					Modifier.width(240.dp).testTag("filter"),
@@ -3491,7 +3501,12 @@ private fun Footer(state: BrowserState, stops: Stops, onEvent: (BrowserEvent) ->
 					onEvent(BrowserEvent.Accepted)
 				},
 				Modifier.width(IntrinsicSize.Max),
-				secondary = listOf(Act("Cancel", "cancel") { onEvent(BrowserEvent.Cancelled) }),
+				secondary =
+					listOf(
+						Act("Cancel", "cancel") {
+							onEvent(BrowserEvent.Cancelled)
+						},
+					).toPersistentList(),
 			)
 		}
 	}
@@ -3718,7 +3733,7 @@ private fun WorkLayer(work: Work, onEvent: (BrowserEvent) -> Unit) {
 						Act(if (work.stopping) "Stopping…" else "Cancel", "stop", !work.stopping, button) {
 							onEvent(BrowserEvent.Stopped(work.task))
 						},
-					),
+					).toPersistentList(),
 			)
 		},
 	) {
@@ -3801,7 +3816,7 @@ private fun NoticeLayer(notice: Notice, onEvent: (BrowserEvent) -> Unit) {
 						words.no?.let {
 							Act(it, "no", focus = first.takeIf { wary }) { onEvent(BrowserEvent.Dismissed) }
 						},
-					),
+					).toPersistentList(),
 				// What failed, and why, copied whole, to be pasted where it is wanted.
 				aside =
 					listOfNotNull(
@@ -3811,7 +3826,7 @@ private fun NoticeLayer(notice: Notice, onEvent: (BrowserEvent) -> Unit) {
 								"copy",
 							) { onEvent(BrowserEvent.CopiedText("${it.doing}\n\n${it.detail}")) }
 						},
-					),
+					).toPersistentList(),
 				danger = wary,
 			)
 		},

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 
 /*
@@ -78,7 +79,7 @@ fun CellText(
 	style: TextStyle,
 	modifier: Modifier = Modifier,
 	align: TextAlign = TextAlign.Start,
-) = CellText(listOf(Run(text)), style, text, modifier, align)
+) = CellText(persistentListOf(Run(text)), style, text, modifier, align)
 
 /**
  * [runs] side by side in [style], read as [said], and together as [align] says within the room they are given. Where
@@ -86,14 +87,14 @@ fun CellText(
  */
 @Composable
 fun CellText(
-	runs: List<Run>,
+	runs: PersistentList<Run>,
 	style: TextStyle,
 	said: String,
 	modifier: Modifier = Modifier,
 	align: TextAlign = TextAlign.Start,
 ) = Spacer(
 	modifier.then(
-		CellElement(runs.toPersistentList(), style, said, align, LocalCells.current),
+		CellElement(runs, style, said, align, LocalCells.current),
 	),
 )
 

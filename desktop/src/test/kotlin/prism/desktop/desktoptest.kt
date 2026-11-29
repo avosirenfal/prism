@@ -10,6 +10,7 @@ import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -41,13 +42,15 @@ class DesktopTest {
 
 	private fun xdg(vararg more: Pair<String, String>) =
 		Xdg(
-			mapOf(
-				"XDG_DATA_HOME" to home.resolve(".local/share").toString(),
-				"XDG_DATA_DIRS" to system.toString(),
-				"XDG_CONFIG_HOME" to home.resolve(".config").toString(),
-				"XDG_CONFIG_DIRS" to root.resolve("etc/xdg").toString(),
-				"PATH" to System.getenv("PATH"),
-			) + more,
+			(
+				mapOf(
+					"XDG_DATA_HOME" to home.resolve(".local/share").toString(),
+					"XDG_DATA_DIRS" to system.toString(),
+					"XDG_CONFIG_HOME" to home.resolve(".config").toString(),
+					"XDG_CONFIG_DIRS" to root.resolve("etc/xdg").toString(),
+					"PATH" to System.getenv("PATH"),
+				) + more
+			).toPersistentMap(),
 			home,
 		)
 
@@ -473,7 +476,10 @@ class DesktopTest {
 			val out = root.resolve("environment-${System.nanoTime()}")
 
 			val launched =
-				DetachedLauncher(Xdg(System.getenv() - "XDG_RUNTIME_DIR"), activation).run(
+				DetachedLauncher(
+					Xdg((System.getenv() - "XDG_RUNTIME_DIR").toPersistentMap()),
+					activation,
+				).run(
 					listOf(
 						"sh",
 						"-c",
@@ -507,7 +513,7 @@ class DesktopTest {
 
 		val out = root.resolve("stat")
 		val launched =
-			DetachedLauncher(Xdg(System.getenv() - "XDG_RUNTIME_DIR"))
+			DetachedLauncher(Xdg((System.getenv() - "XDG_RUNTIME_DIR").toPersistentMap()))
 				.run(listOf("sh", "-c", "cat /proc/\$\$/stat > '$out'"), root)
 
 		assertInstanceOf(Launched.Started::class.java, launched)

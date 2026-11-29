@@ -844,7 +844,7 @@ private fun BrowserState.readingRecents(): Effect.ReadRecents =
 		typeFilter.takeUnless {
 			choosing is Choosing.Folder
 		},
-		picksOf(choosing),
+		picksOf(choosing).toPersistentSet(),
 	)
 
 /**

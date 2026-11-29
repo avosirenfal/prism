@@ -52,8 +52,10 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -89,6 +91,7 @@ import prism.index.FileId
 import prism.index.Heard
 import prism.preferences.DateFormat
 import prism.preferences.TimePrecision
+import prism.shared.Value
 
 /*
  * The index monitor: the file system events the index heard in the last minute ([ActivityLog]), grouped by the
@@ -131,6 +134,7 @@ internal data class Held(
 )
 
 /** What of the index monitor is open: nothing, the groups, or one group's events in their place. */
+@Value
 internal sealed interface Monitoring {
 	data object Closed : Monitoring
 
@@ -366,7 +370,7 @@ private fun Toolbar(
  */
 @Composable
 private fun <T> Table(
-	items: List<T>,
+	items: PersistentList<T>,
 	empty: String,
 	tag: String,
 	header: @Composable RowScope.() -> Unit,
@@ -543,13 +547,18 @@ private fun BurstsModal(
 		buttons = {
 			ButtonRow(
 				null,
-				secondary = listOf(Act("Close", "monitor-close") { onMonitoring(Monitoring.Closed) }),
+				secondary =
+					listOf(
+						Act("Close", "monitor-close") {
+							onMonitoring(Monitoring.Closed)
+						},
+					).toPersistentList(),
 				aside =
 					listOf(
 						Act("Copy list", "monitor-copy-list", enabled = shown.isNotEmpty()) {
 							onCopy(burstsText(shown, format))
 						},
-					),
+					).toPersistentList(),
 				note =
 					if (log.recording)
 						""
@@ -601,7 +610,7 @@ private fun BurstsModal(
 			}
 		}
 		Table(
-			shown,
+			shown.toPersistentList(),
 			if (narrowed)
 				"No matching events"
 			else
@@ -693,14 +702,19 @@ private fun ChangesModal(
 		buttons = {
 			ButtonRow(
 				null,
-				secondary = listOf(Act("Close", "monitor-close") { onMonitoring(Monitoring.Closed) }),
+				secondary =
+					listOf(
+						Act("Close", "monitor-close") {
+							onMonitoring(Monitoring.Closed)
+						},
+					).toPersistentList(),
 				aside =
 					listOf(
 						Act("Back", "monitor-back") { onMonitoring(changes.to) },
 						Act("Copy list", "monitor-copy-list", enabled = shown.isNotEmpty()) {
 							onCopy(changesText(shown, format))
 						},
-					),
+					).toPersistentList(),
 			)
 		},
 	) {
@@ -752,7 +766,7 @@ private fun ChangesModal(
 			onFilter = { onMonitoring(changes.copy(filter = it)) },
 		)
 		Table(
-			shown,
+			shown.toPersistentList(),
 			if (narrowed)
 				"No matching events"
 			else

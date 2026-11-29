@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import kotlinx.collections.immutable.PersistentList
 import prism.window.WindowLocals
 
 /*
@@ -71,7 +72,7 @@ import prism.window.WindowLocals
  */
 @Composable
 fun <T> Select(
-	options: List<T>,
+	options: PersistentList<T>,
 	chosen: T,
 	label: (T) -> String,
 	modifier: Modifier = Modifier,
@@ -161,7 +162,7 @@ fun <T> Select(
 /** The list a [Select] opens: every option, or those the field narrows it to, the one [at] marked. */
 @Composable
 private fun <T> OptionList(
-	options: List<T>,
+	options: PersistentList<T>,
 	at: Int,
 	label: (T) -> String,
 	searchable: Boolean,

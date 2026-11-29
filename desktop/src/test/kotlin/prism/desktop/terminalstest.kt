@@ -4,6 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentMap
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -38,13 +39,15 @@ class TerminalsTest {
 
 	private fun xdg(vararg more: Pair<String, String>) =
 		Xdg(
-			mapOf(
-				"XDG_DATA_HOME" to root.resolve("home/.local/share").toString(),
-				"XDG_DATA_DIRS" to root.resolve("usr/share").toString(),
-				"XDG_CONFIG_HOME" to root.resolve("home/.config").toString(),
-				"XDG_CONFIG_DIRS" to root.resolve("etc/xdg").toString(),
-				"PATH" to bin.toString(),
-			) + more,
+			(
+				mapOf(
+					"XDG_DATA_HOME" to root.resolve("home/.local/share").toString(),
+					"XDG_DATA_DIRS" to root.resolve("usr/share").toString(),
+					"XDG_CONFIG_HOME" to root.resolve("home/.config").toString(),
+					"XDG_CONFIG_DIRS" to root.resolve("etc/xdg").toString(),
+					"PATH" to bin.toString(),
+				) + more
+			).toPersistentMap(),
 			root.resolve("home"),
 		)
 

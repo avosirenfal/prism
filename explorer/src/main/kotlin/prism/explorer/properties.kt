@@ -29,6 +29,8 @@ import java.nio.file.Path
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -263,7 +265,7 @@ fun propertiesTitleOf(paths: List<Path>): String =
  * them again after a default is set. What folders hold is counted while the rest is shown.
  */
 @Composable
-fun PropertiesView(paths: List<Path>, explorer: Explorer, onClose: () -> Unit) {
+fun PropertiesView(paths: PersistentList<Path>, explorer: Explorer, onClose: () -> Unit) {
 	val desktop = explorer.desktop
 	val palette = LocalPalette.current
 	val type = LocalType.current
@@ -328,7 +330,7 @@ fun PropertiesView(paths: List<Path>, explorer: Explorer, onClose: () -> Unit) {
 	Column(Modifier.fillMaxSize()) {
 		if (tabs.size > 1)
 			Tabs(
-				tabs,
+				tabs.toPersistentList(),
 				page.tab,
 				Tab::label,
 				Modifier.padding(start = Space.xl, end = Space.xl, top = Space.s),

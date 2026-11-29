@@ -56,6 +56,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import java.nio.file.Path
 import kotlin.math.roundToInt
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.Flow
@@ -169,7 +171,8 @@ fun SettingsView(
 	terminals: TerminalOptions = TerminalOptions.NONE,
 	graphics: GraphicsReport? = null,
 	onCopy: (String) -> Unit = {},
-	world: World = World.Bare(Path.of(System.getProperty("user.home"))),
+	/** What the window's actions are tried in: by default, one that knows nothing, the same one for as long as it is open. */
+	world: World = remember { World.Bare(Path.of(System.getProperty("user.home"))) },
 	onUndo: () -> Unit = {},
 	onRedo: () -> Unit = {},
 	commands: Commands = ProcessCommands,
@@ -194,7 +197,7 @@ fun SettingsView(
 	val now by rememberUpdatedState(settings)
 
 	SettingsFrame(
-		Page.entries,
+		Page.entries.toPersistentList(),
 		settings.page,
 		Page::label,
 		::glyphOf,
@@ -273,7 +276,7 @@ private fun ExplorerBindingsPage(
 		},
 	) {
 		Tabs(
-			KeyTab.entries,
+			KeyTab.entries.toPersistentList(),
 			settings.keys,
 			KeyTab::label,
 			Modifier.testTag("key-tabs"),
@@ -337,7 +340,7 @@ private fun InputPage(settings: Settings, onChange: (Settings) -> Unit) {
 						modifier = Modifier.testTag("scroll-speed-shown"),
 					)
 					Slider(
-						ScrollSpeed.ALL,
+						ScrollSpeed.ALL.toPersistentList(),
 						settings.scrollSpeed,
 						tag = "scroll-speed",
 					) { onChange(settings.copy(scrollSpeed = it)) }
@@ -406,7 +409,7 @@ private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
 
 					SettingRow(part.label, description = descriptionOf(part)) {
 						Select(
-							families,
+							families.toPersistentList(),
 							typography[part].family,
 							{ it ?: "Default font" },
 							Modifier.width(220.dp).testTag("font:${part.label}"),
@@ -436,7 +439,7 @@ private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
 		Section("File list") {
 			Card {
 				SettingRow("Row size", description = "Larger rows have larger icons.") {
-					Segmented(Rows.entries, settings.rows, {
+					Segmented(Rows.entries.toPersistentList(), settings.rows, {
 						if (it ==
 							Rows.Larger
 						) "Large" else "Compact"
@@ -456,7 +459,7 @@ private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
 						modifier = Modifier.testTag("jump-pause-shown"),
 					)
 					Slider(
-						JumpPause.ALL,
+						JumpPause.ALL.toPersistentList(),
 						settings.jumpPause,
 						tag = "jump-pause",
 					) { onChange(settings.copy(jumpPause = it)) }
@@ -473,7 +476,7 @@ private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
 					"Explorer windows",
 					"File list in explorer windows",
 					scales.explorer,
-					LISTING_STEPS,
+					LISTING_STEPS.toPersistentList(),
 				) {
 					onChange(settings.copy(scales = scales.copy(explorer = it)))
 				}
@@ -481,7 +484,7 @@ private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
 					"File pickers",
 					"File list in file pickers",
 					scales.picker,
-					LISTING_STEPS,
+					LISTING_STEPS.toPersistentList(),
 				) {
 					onChange(settings.copy(scales = scales.copy(picker = it)))
 				}
@@ -489,7 +492,7 @@ private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
 					"Sidebar",
 					"Quick access and drives",
 					scales.sidebar,
-					SIDEBAR_STEPS,
+					SIDEBAR_STEPS.toPersistentList(),
 				) {
 					onChange(settings.copy(scales = scales.copy(sidebar = it)))
 				}
@@ -536,7 +539,7 @@ private fun ZoomRow(
 	title: String,
 	description: String,
 	scale: Float,
-	steps: List<Float>,
+	steps: PersistentList<Float>,
 	onScale: (Float) -> Unit,
 ) {
 	val at = steps.indices.minBy { kotlin.math.abs(steps[it] - scale) }
@@ -611,7 +614,10 @@ private fun LayoutPage(settings: Settings, onChange: (Settings) -> Unit) {
 			val (own, places) = kinds.partition { it !is ListingKind.Place }
 
 			ChoiceList(
-				listOf("Built-in" to own, "Places" to places),
+				persistentListOf(
+					"Built-in" to own.toPersistentList(),
+					"Places" to places.toPersistentList(),
+				),
 				kind,
 				::labelOf,
 				::glyphOf,
@@ -634,7 +640,7 @@ private fun LayoutPage(settings: Settings, onChange: (Settings) -> Unit) {
 						Text(labelOf(kind), style = type.title, modifier = Modifier.weight(1f))
 						Text("For", style = type.muted)
 						Segmented(
-							Role.entries,
+							Role.entries.toPersistentList(),
 							role,
 							{
 								if (it == Role.Explorer)
@@ -660,7 +666,7 @@ private fun LayoutPage(settings: Settings, onChange: (Settings) -> Unit) {
  */
 @Composable
 internal fun <T> ChoiceList(
-	groups: List<Pair<String, List<T>>>,
+	groups: PersistentList<Pair<String, PersistentList<T>>>,
 	chosen: T,
 	label: (T) -> String,
 	glyph: (T) -> Glyph,
@@ -774,12 +780,14 @@ private fun LookSection(settings: Settings, onChange: (Settings) -> Unit) {
 			SettingRow("Sort by") {
 				Select(
 					(
-						if (kind == ListingKind.Results)
-							listOf<ColumnId?>(null)
-						else
-							emptyList()
-					) +
-						kind.offered,
+						(
+							if (kind == ListingKind.Results)
+								listOf<ColumnId?>(null)
+							else
+								emptyList()
+						) +
+							kind.offered
+					).toPersistentList(),
 					sort?.by,
 					{ it?.let(kind::labelOf) ?: "Relevance" },
 					Modifier.width(200.dp).testTag("order"),
@@ -793,7 +801,7 @@ private fun LookSection(settings: Settings, onChange: (Settings) -> Unit) {
 				}
 				if (sort != null)
 					Segmented(
-						listOf(true, false),
+						listOf(true, false).toPersistentList(),
 						sort.ascending,
 						{ if (it) "Ascending" else "Descending" },
 						tag = "Direction",
@@ -836,7 +844,7 @@ private fun LookSection(settings: Settings, onChange: (Settings) -> Unit) {
 						enabled = !name,
 					) { looked(look.with(columns.showing(column.id, it))) }
 					Segmented(
-						Align.entries,
+						Align.entries.toPersistentList(),
 						column.aligned,
 						::alignedOf,
 						tag = "align:${column.id.name}",
@@ -891,7 +899,7 @@ private fun FiltersSection(settings: Settings, onChange: (Settings) -> Unit) {
 						?: ""
 				),
 		trailing = {
-			Segmented(Layout.entries, layout, {
+			Segmented(Layout.entries.toPersistentList(), layout, {
 				if (it ==
 					Layout.List
 				) "List" else "Gallery"
@@ -1126,7 +1134,7 @@ private fun TerminalPage(
 			Card {
 				CardItem {
 					ComboBox(
-						groups,
+						groups.toPersistentList(),
 						pick,
 						::labelOf,
 						Modifier.fillMaxWidth(),

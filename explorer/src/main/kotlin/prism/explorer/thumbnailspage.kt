@@ -24,6 +24,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.toPersistentList
 import prism.browser.Act
 import prism.browser.ButtonRow
 import prism.browser.Card
@@ -240,7 +241,7 @@ private fun MakingSection(kept: ThumbnailSettings, change: Changer<ThumbnailEdit
 						"Every thumbnail is made at this size, and scaled to fit when drawn.",
 			) {
 				Segmented(
-					listOf(false, true),
+					listOf(false, true).toPersistentList(),
 					size != null,
 					{ if (it) "Custom" else "Automatic" },
 					tag = "thumbnails-resolution",
@@ -249,7 +250,7 @@ private fun MakingSection(kept: ThumbnailSettings, change: Changer<ThumbnailEdit
 				}
 				if (size != null)
 					Select(
-						ThumbnailSize.entries,
+						ThumbnailSize.entries.toPersistentList(),
 						size,
 						{ "${it.pixels} px" },
 						Modifier.width(CHOICE_WIDTH).testTag("thumbnails-size"),
@@ -406,11 +407,11 @@ internal fun RelocatingModal(relocating: Relocating?, onRelocate: (Relocate) -> 
 							listOf(
 								Act("Cancel", "relocate-cancel") { onRelocate(Relocate.Stopped) },
 								Act("Leave", "relocate-leave") { onRelocate(Relocate.Chosen(Leftover.Leave)) },
-							),
+							).toPersistentList(),
 						aside =
 							listOf(
 								Act("Delete", "relocate-delete") { onRelocate(Relocate.Chosen(Leftover.Delete)) },
-							),
+							).toPersistentList(),
 					)
 				},
 			) {
@@ -439,7 +440,12 @@ internal fun RelocatingModal(relocating: Relocating?, onRelocate: (Relocate) -> 
 				buttons = {
 					ButtonRow(
 						null,
-						secondary = listOf(Act("Stop", "relocate-stop") { onRelocate(Relocate.Stopped) }),
+						secondary =
+							listOf(
+								Act("Stop", "relocate-stop") {
+									onRelocate(Relocate.Stopped)
+								},
+							).toPersistentList(),
 					)
 				},
 			) {

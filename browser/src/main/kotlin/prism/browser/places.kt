@@ -32,6 +32,7 @@ import prism.desktop.asChildOfPrism
 import prism.index.Given
 import prism.index.Index
 import prism.index.given
+import prism.shared.Handle
 
 /*
  * Places: what a window shows that is not a folder on disk (docs/menus.md). A place is listed by a command, once: it
@@ -329,6 +330,7 @@ interface Watch {
 }
 
 /** What runs the commands prism waits for: a place's listing, an action's watched command, a text search's. */
+@Handle
 fun interface Commands {
 	fun run(invocation: Invocation, watch: Watch): Ran
 

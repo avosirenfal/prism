@@ -1,4 +1,9 @@
-@file:UseSerializers(PersistentListSerializer::class, PersistentMapSerializer::class)
+@file:UseSerializers(
+	PersistentListSerializer::class,
+	PersistentMapSerializer::class,
+	PersistentListSerializer::class,
+	PersistentMapSerializer::class,
+)
 
 package prism.preferences
 
@@ -20,6 +25,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import prism.shared.PersistentListSerializer
 import prism.shared.PersistentMapSerializer
+import prism.shared.Value
 
 /*
  * The user's own actions, places and text searches, as the preferences file writes them: the shapes of the JSON, and
@@ -76,7 +82,7 @@ data class ActionSpec(
 	/** Answers given beforehand to the questions of the action this one is [like]. */
 	val given: PersistentMap<String, String> = persistentMapOf(),
 	/** A command, as its words: what the action runs. One of this, [show] and [like]. */
-	override val run: List<String>? = null,
+	override val run: PersistentList<String>? = null,
 	/**
 	 * Several commands that do the same with different programs, the most to be preferred first: the first whose
 	 * programs are all installed is what the action runs. In place of [run].
@@ -96,36 +102,37 @@ data class ActionSpec(
 	val default: Boolean = false,
 ) : Declared
 
-/** When an action is offered. */
+/** When an action is offered. Of values all, one of them another of its own kind ([not]), which the compiler cannot see. */
+@Value
 @Serializable
 data class WhenSpec(
 	/** MIME types, or patterns of them (`image/` and a star): each file's type, or one it is a kind of, is one. */
-	val types: List<String>? = null,
+	val types: PersistentList<String>? = null,
 	/** Globs of names: each file's name matches one. */
-	val names: List<String>? = null,
+	val names: PersistentList<String>? = null,
 	/** Extensions, without their dot (`zip`, `tar.gz`): each file's name ends in one. */
-	val ext: List<String>? = null,
+	val ext: PersistentList<String>? = null,
 	/** `file`, `folder` or `link`: what each is. */
 	val kind: String? = null,
 	/** `one`, `some` (one or more) or `many` (two or more). */
 	val count: String? = null,
 	/** Folders each is under; `~` is the home folder. */
-	val under: List<String>? = null,
+	val under: PersistentList<String>? = null,
 	/** Names (`.git`) one of which each is, or is in a folder holding. */
-	val inside: List<String>? = null,
+	val inside: PersistentList<String>? = null,
 	/** Programs every one of which is on the `PATH`. */
-	val programs: List<String>? = null,
+	val programs: PersistentList<String>? = null,
 	/** What the menu is of: `files` (unless said), `folder` (the folder shown itself), or `place` (the sidebar's). */
 	val target: String? = null,
 	/** Where the window is: `folder`, `results`, or a place's id. */
 	@SerialName("in")
-	val within: List<String>? = null,
+	val within: PersistentList<String>? = null,
 	/** Whether each is shown somewhere other than the folder it is in (a search's results, a place of real files). */
 	val elsewhere: Boolean? = null,
 	/** Whether each is a file on disk (true), or an entry only its place knows (false). */
 	val real: Boolean? = null,
 	/** Globs one of which each named value of the place shown matches: `{"archive": ["*.zip"]}`. */
-	val with: Map<String, List<String>>? = null,
+	val with: PersistentMap<String, PersistentList<String>>? = null,
 	/** Conditions that must not all hold. */
 	val not: WhenSpec? = null,
 )
@@ -191,9 +198,9 @@ data class WaySpec(
 	/** Programs that must be on the `PATH` for this way; `a|b` is either. */
 	val programs: PersistentList<String> = persistentListOf(),
 	/** The command, for an action. */
-	val run: List<String>? = null,
+	val run: PersistentList<String>? = null,
 	/** The command, for a place's listing. */
-	val list: List<String>? = null,
+	val list: PersistentList<String>? = null,
 	/** For a text search: how what this way's command prints is read, where that is not as the search says. */
 	val read: String? = null,
 	/** For a text search: whether a NUL character ends each path this way's command prints, where that is not as the search says. */
@@ -213,7 +220,7 @@ data class PlaceSpec(
 	/** Whether a window in it shows the sidebar of places on disk: not, for a place that is a tool of its own. */
 	val sidebar: Boolean = true,
 	/** The command that lists it, as its words. */
-	val list: List<String>? = null,
+	val list: PersistentList<String>? = null,
 	/** Several commands that list it with different programs, the most to be preferred first. In place of [list]. */
 	val ways: PersistentList<WaySpec> = persistentListOf(),
 	/** The folder [list] is run in, and relative paths it prints are in; the home folder unless said. */
@@ -254,7 +261,7 @@ data class TextSearchSpec(
 	/** What can be turned on beside the query, each by its name: the words `{options}` becomes say which are. */
 	val options: PersistentMap<String, OptionSpec> = persistentMapOf(),
 	/** The command, as its words. One of this and [ways]. */
-	override val run: List<String>? = null,
+	override val run: PersistentList<String>? = null,
 	/** Several commands that find the same with different programs, the most to be preferred first. */
 	override val ways: PersistentList<WaySpec> = persistentListOf(),
 	/**
@@ -269,7 +276,7 @@ data class TextSearchSpec(
 	/** What the number printed with each line is: `lines` (unless said), a line of the file; or `offsets`, a byte of it. */
 	val positions: String? = null,
 	/** The command whose output is shown beside a line found: the file, coloured. Prism reads the file, where none is said. */
-	val preview: List<String>? = null,
+	val preview: PersistentList<String>? = null,
 	/** Several commands that show the same with different programs: the first whose programs are installed. */
 	val previews: PersistentList<WaySpec> = persistentListOf(),
 	/** What opening a line found does, in place of the user's editor. */

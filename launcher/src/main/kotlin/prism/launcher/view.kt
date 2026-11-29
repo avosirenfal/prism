@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import kotlin.math.roundToInt
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -353,17 +355,18 @@ fun LauncherPane(
 				onEvent(LauncherEvent.MenuClosed)
 			}) {
 				ActionMenuPanel(
-					menu.actions.actions.map { action ->
-						MenuLine(
-							action.label,
-							action.key
-								?.let(bindings::of)
-								?.firstOrNull()
-								?.let(::capsOf)
-								.orEmpty()
-								.toPersistentList(),
-						)
-					},
+					menu.actions.actions
+						.map { action ->
+							MenuLine(
+								action.label,
+								action.key
+									?.let(bindings::of)
+									?.firstOrNull()
+									?.let(::capsOf)
+									.orEmpty()
+									.toPersistentList(),
+							)
+						}.toPersistentList(),
 					menu.actions.on,
 					{ onEvent(LauncherEvent.MenuChosen(it)) },
 				)
@@ -682,7 +685,7 @@ private fun EntryIcon(entry: Entry, size: Dp) {
 		when (entry) {
 			is Entry.App -> {
 				AppIcon(
-					listOfNotNull(entry.application.icon),
+					listOfNotNull(entry.application.icon).toPersistentList(),
 					entry.application.name,
 					size,
 				)
@@ -700,7 +703,7 @@ private fun EntryIcon(entry: Entry, size: Dp) {
 			// An action's own picture, and its application's where the icon theme has none for the action.
 			is Entry.Action ->
 				AppIcon(
-					listOfNotNull(entry.action.icon, entry.application.icon),
+					listOfNotNull(entry.action.icon, entry.application.icon).toPersistentList(),
 					entry.application.name,
 					size,
 				)
@@ -732,7 +735,7 @@ private fun EntryIcon(entry: Entry, size: Dp) {
  * none of them, the first letter of [label] on a tile, so that every row has something to be known by.
  */
 @Composable
-private fun AppIcon(names: List<String>, label: String, size: Dp) {
+private fun AppIcon(names: PersistentList<String>, label: String, size: Dp) {
 	val images = LocalIconImages.current
 	val pixels = with(LocalDensity.current) { size.toPx().roundToInt() }
 
@@ -793,7 +796,7 @@ private fun Footer(state: LauncherState, bindings: Bindings) {
 				else -> "${"%,d".format(state.entries.size)} results"
 			},
 		wrong = wrong != null,
-		hintsFor(state.current, inView = state.viewing != null),
+		hintsFor(state.current, inView = state.viewing != null).toPersistentList(),
 		bindings,
 		// In a module's view, what the arrows are on is finished by Tab, which is no key the user binds.
 		finishing =
@@ -811,7 +814,7 @@ private fun Footer(state: LauncherState, bindings: Bindings) {
 internal fun FooterBar(
 	said: String,
 	wrong: Boolean,
-	hints: List<Pair<LauncherAction, String>>,
+	hints: PersistentList<Pair<LauncherAction, String>>,
 	bindings: Bindings,
 	/** What Tab does, said with it before the rest, where it does something of its own. */
 	finishing: String? = null,
@@ -845,7 +848,7 @@ internal fun FooterBar(
 			horizontalArrangement = Arrangement.spacedBy(Space.l),
 			verticalAlignment = Alignment.CenterVertically,
 		) {
-			finishing?.let { KeyHint(it, listOf("Tab")) }
+			finishing?.let { KeyHint(it, persistentListOf("Tab")) }
 			for ((action, label) in hints)
 				bindings.of(action).firstOrNull()?.let { KeyHint(label, it) }
 		}

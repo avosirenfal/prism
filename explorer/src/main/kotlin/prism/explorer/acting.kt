@@ -628,7 +628,7 @@ data class Retarget(
 			conditions =
 				spec.conditions.copy(
 					within = within.takeIf { it.isNotEmpty() },
-					ext = listed(ext),
+					ext = listed(ext)?.toPersistentList(),
 				),
 		)
 

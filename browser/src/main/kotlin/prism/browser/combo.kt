@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import prism.window.WindowLocals
 
 /*
@@ -89,7 +90,7 @@ private data class Listed<T>(
  */
 @Composable
 fun <T> ComboBox(
-	groups: List<OptionGroup<T>>,
+	groups: PersistentList<OptionGroup<T>>,
 	chosen: T,
 	label: (T) -> String,
 	modifier: Modifier = Modifier,
@@ -203,7 +204,7 @@ fun <T> ComboBox(
 			) {
 				WindowLocals {
 					ComboList(
-						shown,
+						shown.toPersistentList(),
 						chosen,
 						lit,
 						with(
@@ -224,7 +225,7 @@ fun <T> ComboBox(
 /** The list an open [ComboBox] shows: [shown], in their groups, the one [lit] lit and the one [chosen] ticked. */
 @Composable
 private fun <T> ComboList(
-	shown: List<Listed<T>>,
+	shown: PersistentList<Listed<T>>,
 	chosen: T,
 	lit: Int,
 	width: androidx.compose.ui.unit.Dp,

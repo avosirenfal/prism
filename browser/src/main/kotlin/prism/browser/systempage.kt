@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
 import prism.desktop.Boot
 import prism.desktop.Bus
@@ -420,7 +421,7 @@ private fun StoreCard(
 					onClick = onFold,
 				)
 			}
-			StoreBar(store, colors, Modifier.padding(top = Space.xs))
+			StoreBar(store, colors.toPersistentList(), Modifier.padding(top = Space.xs))
 		}
 		if (!folded)
 			store.parts.forEachIndexed { index, part ->
@@ -589,7 +590,11 @@ private fun kindOf(drives: List<Drive>): String {
  * a partition with nothing mounted grey; room no partition takes, nothing, on the bar's track.
  */
 @Composable
-private fun StoreBar(store: Store, colors: List<Color>, modifier: Modifier = Modifier) {
+private fun StoreBar(
+	store: Store,
+	colors: PersistentList<Color>,
+	modifier: Modifier = Modifier,
+) {
 	val palette = LocalPalette.current
 	val track = palette.sunken
 

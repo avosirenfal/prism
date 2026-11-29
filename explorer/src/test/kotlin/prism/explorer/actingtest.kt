@@ -78,12 +78,12 @@ class ActingTest {
 									"sh",
 									"-c",
 									"cat >/dev/null; echo '{\"path\": \"a.txt\", \"at\": 1, \"text\": \"one\"}'",
-								),
+								).toPersistentList(),
 							read = "json",
 						),
 						WaySpec(
 							listOf("sh").toPersistentList(),
-							run = listOf("sh", "-c", "cat >/dev/null; echo a.txt:2:two"),
+							run = listOf("sh", "-c", "cat >/dev/null; echo a.txt:2:two").toPersistentList(),
 							read = "lines",
 						),
 					).toPersistentList(),
@@ -137,7 +137,8 @@ class ActingTest {
 	fun theCatalogueSaysWhereEachComesFrom_AndOneChangedBackIsPrismsOwnAgain() {
 		val kind = ScriptKind.Action
 		val shipped = kind.shipped.getValue("compress.zip")
-		val mine = ActionSpec("mine.mail", "Mail it", run = listOf("mail", "{path}"))
+		val mine =
+			ActionSpec("mine.mail", "Mail it", run = listOf("mail", "{path}").toPersistentList())
 		val changed = shipped.copy(label = "Zip it")
 		val acting = kind.put(kind.put(Acting(), mine), changed)
 		val catalog = kind.catalog(acting, everything)
@@ -340,8 +341,8 @@ class ActingTest {
 			ActionSpec(
 				"mail-it",
 				"Mail it",
-				WhenSpec(ext = listOf("pdf", "docx"), count = "one"),
-				run = listOf("mail", "-a", "{path}", "a b"),
+				WhenSpec(ext = listOf("pdf", "docx").toPersistentList(), count = "one"),
+				run = listOf("mail", "-a", "{path}", "a b").toPersistentList(),
 			),
 			form.spec(),
 		)
@@ -431,7 +432,11 @@ class ActingTest {
 		)
 		assertEquals(
 			listOf("In any menu, in folders or search results."),
-			offeredSaid(WhenSpec(within = listOf("folder", "results")), null, scenes),
+			offeredSaid(
+				WhenSpec(within = listOf("folder", "results").toPersistentList()),
+				null,
+				scenes,
+			),
 		)
 		assertEquals(
 			listOf("In the menu for selected items, in any view.", "For any selection."),
@@ -459,12 +464,19 @@ class ActingTest {
 			ActionSpec(
 				"t.count",
 				"Count",
-				WhenSpec(ext = listOf("txt"), count = "many"),
+				WhenSpec(ext = listOf("txt").toPersistentList(), count = "many"),
 				ask =
 					mapOf(
 						"word" to prism.preferences.AskSpec(text = "Which word?"),
 					).toPersistentMap(),
-				run = listOf("sh", "-c", "grep -c \"\$word\" \"\$1\"", "sh", "{path}"),
+				run =
+					listOf(
+						"sh",
+						"-c",
+						"grep -c \"\$word\" \"\$1\"",
+						"sh",
+						"{path}",
+					).toPersistentList(),
 			)
 
 		// The example: two files of the extension it is for, and its answer as a name, since none is given yet.
@@ -485,7 +497,10 @@ class ActingTest {
 			),
 			exampleOf(Acting(), ScriptKind.Action.shipped.getValue("archive.zip.open"), world),
 		)
-		assertEquals(Example.None, exampleOf(Acting(), spec.copy(run = listOf("{no}")), world))
+		assertEquals(
+			Example.None,
+			exampleOf(Acting(), spec.copy(run = listOf("{no}").toPersistentList()), world),
+		)
 		assertEquals(listOf("word"), valuesAsked(Acting(), spec, world))
 
 		Files.writeString(home.resolve("a.txt"), "one\ntwo one\n")
@@ -526,7 +541,7 @@ class ActingTest {
 				Trial("a.txt\nb.md"),
 				spec.copy(
 					ask = persistentMapOf(),
-					run = listOf("sh", "-c", "echo no >&2; exit 3", "sh", "{path}"),
+					run = listOf("sh", "-c", "echo no >&2; exit 3", "sh", "{path}").toPersistentList(),
 				),
 			) as Tried.Ran
 
@@ -549,7 +564,13 @@ class ActingTest {
 			TextSearchSpec(
 				"t.find",
 				"Find",
-				run = listOf("sh", "-c", "echo looking; xargs -0 grep -Hn -- \"\$query\"", "sh"),
+				run =
+					listOf(
+						"sh",
+						"-c",
+						"echo looking; xargs -0 grep -Hn -- \"\$query\"",
+						"sh",
+					).toPersistentList(),
 			)
 
 		assertEquals(
@@ -627,7 +648,8 @@ class ActingTest {
 
 	@Test
 	fun onlyWhatWasChangedIsWritten_OverThePreferencesAsTheyAreByThen() {
-		val mine = ActionSpec("mine.mail", "Mail it", run = listOf("mail", "{path}"))
+		val mine =
+			ActionSpec("mine.mail", "Mail it", run = listOf("mail", "{path}").toPersistentList())
 		val base = Preferences.DEFAULT
 		val settings =
 			Settings(base).let { it.copy(acting = ScriptKind.Action.put(it.acting, mine)) }

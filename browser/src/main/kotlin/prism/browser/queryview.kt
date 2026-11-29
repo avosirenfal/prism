@@ -45,6 +45,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import prism.index.query.Alias
 import prism.index.query.AliasSource
 import prism.index.query.Aliases
@@ -155,7 +158,7 @@ fun QueryHelpPanel(
 				style = type.muted,
 				modifier = Modifier.weight(1f),
 			)
-			KeyHint("Back", listOf("Esc"))
+			KeyHint("Back", persistentListOf("Esc"))
 		}
 	}
 }
@@ -167,7 +170,7 @@ fun QueryHelpPanel(
 @Composable
 private fun Example(
 	example: QueryHelp.Example,
-	aliases: AliasSource,
+	aliases: Aliases,
 	tries: Boolean = true,
 	findsQuery: Boolean = false,
 	onTry: () -> Unit,
@@ -237,7 +240,7 @@ fun KeyHint(label: String, chord: Chord) = KeyHint(label, capsOf(chord))
 
 /** What a key does, and the key, as the [caps] it is pressed on. */
 @Composable
-fun KeyHint(label: String, caps: List<String>) {
+fun KeyHint(label: String, caps: PersistentList<String>) {
 	val type = LocalType.current
 
 	Row(
@@ -269,19 +272,22 @@ fun KeyCap(cap: String) {
 }
 
 /** [chord] as the caps it is pressed on: `Ctrl`, `↵`. */
-fun capsOf(chord: Chord): List<String> =
-	chord.toString().split('+').map {
-		when (it) {
-			"Enter" -> "↵"
-			"Escape" -> "Esc"
-			"Comma" -> ","
-			"Up" -> "↑"
-			"Down" -> "↓"
-			"Left" -> "←"
-			"Right" -> "→"
-			else -> it
-		}
-	}
+fun capsOf(chord: Chord): PersistentList<String> =
+	chord
+		.toString()
+		.split('+')
+		.map {
+			when (it) {
+				"Enter" -> "↵"
+				"Escape" -> "Esc"
+				"Comma" -> ","
+				"Up" -> "↑"
+				"Down" -> "↓"
+				"Left" -> "←"
+				"Right" -> "→"
+				else -> it
+			}
+		}.toPersistentList()
 
 /** The icon of something of prism's own. */
 val Own.glyph: Glyph

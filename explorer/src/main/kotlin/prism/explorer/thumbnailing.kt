@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import prism.preferences.PreferenceStore
+import prism.shared.Value
 import prism.thumbnails.Budget
 import prism.thumbnails.Ffmpeg
 import prism.thumbnails.Relocated
@@ -80,6 +81,7 @@ enum class Leftover {
 }
 
 /** What the page is doing about a change of folder, over everything else on it. */
+@Value
 sealed interface Relocating {
 	val change: FolderChange
 

@@ -216,9 +216,14 @@ private tailrec fun BrowserState.advanced(
 						input?.let { scopeOf(it, text.scope.said, text.scope.folder) } ?: text.scope,
 						step.sought,
 						step.on,
-						input?.hits?.lines?.filter { it.hit != null }?.toList().takeIf {
-							step.search.takes == Takes.Lines
-						},
+						input
+							?.hits
+							?.lines
+							?.filter { it.hit != null }
+							?.toList()
+							.takeIf {
+								step.search.takes == Takes.Lines
+							}?.toPersistentList(),
 						step.without,
 					).let { Awaited.Run(it) to Effect.FindText(it) }
 			is TextStep.Names ->

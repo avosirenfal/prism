@@ -22,6 +22,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeBytes
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -268,7 +269,7 @@ class AliasesPageTest {
 				BrowserTheme {
 					LauncherSettingsView(
 						settings,
-						emptyList(),
+						persistentListOf(),
 						{ settings = it },
 						onApply = {
 							applied = settings.over(applied)
@@ -346,7 +347,7 @@ class AliasesPageTest {
 							page = LauncherPage.Aliases,
 							aliasing = some,
 						),
-						emptyList(),
+						persistentListOf(),
 						{},
 						{},
 						{},

@@ -2,6 +2,7 @@ package prism.window
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import prism.shared.Value
 
 /*
  * What a window is among the others on the screen. Most are windows as the platform has them: placed, stacked and
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
  */
 
 /** What a window is among the others on the screen. */
+@Value
 sealed interface WindowRole {
 	/** A window as the platform has them: where, over what, and with the keyboard when, are its window manager's. */
 	data object Normal : WindowRole

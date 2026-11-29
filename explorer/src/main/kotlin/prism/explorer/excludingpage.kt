@@ -43,6 +43,7 @@ import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
 import prism.browser.Card
 import prism.browser.Changer
@@ -536,7 +537,7 @@ private fun Adding(edits: ExcludingEdits, onChange: (ExcludingEdits) -> Unit) {
 				restsAtStart = true,
 			)
 			Segmented(
-				Excluded.entries,
+				Excluded.entries.toPersistentList(),
 				adding.excluded,
 				::labelOf,
 				Modifier.width(DOING_WIDTH),
@@ -623,7 +624,7 @@ private fun RuleRow(
 					).testTag("rule:${rule.written}"),
 		)
 		Segmented(
-			Excluded.entries,
+			Excluded.entries.toPersistentList(),
 			excluded,
 			::labelOf,
 			Modifier.width(DOING_WIDTH),

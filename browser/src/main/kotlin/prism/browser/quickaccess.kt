@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import prism.preferences.Builtin
 import prism.preferences.QuickAccess
 import prism.preferences.QuickItem
@@ -145,11 +147,14 @@ internal fun QuickAccessLayer(
 				// As a settings window's: what waits to be applied said, Apply, and Close, which applies nothing.
 				ButtonRow(
 					Act("Apply", "apply", changed, onClick = ::apply),
-					secondary = listOf(Act("Close", "done", focus = done, onClick = ::close)),
+					secondary =
+						listOf(
+							Act("Close", "done", focus = done, onClick = ::close),
+						).toPersistentList(),
 					aside =
 						listOf(
 							Act("Reset", "reset", quick != reset(quick)) { arranged(reset(quick)) },
-						),
+						).toPersistentList(),
 					note = if (changed) "Unsaved changes" else "",
 				)
 			},
@@ -163,12 +168,12 @@ internal fun QuickAccessLayer(
 			Matrix(
 				Modifier.padding(end = Dims.scrollbarRoom).padding(horizontal = Space.m),
 				explorer = {
-					AllBox("Explorer", entries, Role.Explorer) {
+					AllBox("Explorer", entries.toPersistentList(), Role.Explorer) {
 						arranged(quick.showingAll(Role.Explorer, it))
 					}
 				},
 				picker = {
-					AllBox("Pickers", entries, Role.Picker) {
+					AllBox("Pickers", entries.toPersistentList(), Role.Picker) {
 						arranged(quick.showingAll(Role.Picker, it))
 					}
 				},
@@ -185,7 +190,7 @@ internal fun QuickAccessLayer(
 			) {
 				Card {
 					ReorderableColumn(
-						entries,
+						entries.toPersistentList(),
 						key = { it.builtin ?: it.item?.path ?: it },
 						moving = Moving.Several,
 						onMove = { arranged(quick.moved(it)) },
@@ -329,7 +334,7 @@ private fun Matrix(
 @Composable
 private fun AllBox(
 	label: String,
-	entries: List<Sidebar.Arranged>,
+	entries: PersistentList<Sidebar.Arranged>,
 	role: Role,
 	onAll: (Boolean) -> Unit,
 ) {

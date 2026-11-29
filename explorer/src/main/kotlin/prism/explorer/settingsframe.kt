@@ -31,6 +31,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import prism.browser.Act
@@ -70,7 +72,7 @@ import prism.browser.isPrimaryPressed
  */
 @Composable
 internal fun <P> SettingsFrame(
-	pages: List<P>,
+	pages: PersistentList<P>,
 	page: P,
 	label: (P) -> String,
 	glyph: (P) -> Glyph,
@@ -186,7 +188,7 @@ internal fun <P> SettingsFrame(
 				ButtonRow(
 					Act("Apply", "apply", changed && blocked == null, onClick = onApply),
 					Modifier.width(IntrinsicSize.Max),
-					secondary = listOf(Act("Close", "close", onClick = onClose)),
+					secondary = listOf(Act("Close", "close", onClick = onClose)).toPersistentList(),
 				)
 			}
 		}

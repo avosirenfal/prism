@@ -328,7 +328,7 @@ fun OpenWithView(choice: Choice, explorer: Explorer, onClose: () -> Unit) {
 					"open",
 					chooser.chosen != null,
 				) { confirm() },
-				secondary = listOf(Act("Cancel", "cancel", onClick = onClose)),
+				secondary = listOf(Act("Cancel", "cancel", onClick = onClose)).toPersistentList(),
 			)
 		}
 	}
