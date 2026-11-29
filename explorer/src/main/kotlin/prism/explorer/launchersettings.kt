@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import prism.browser.Bindings
 import prism.browser.Card
+import prism.browser.Changer
 import prism.browser.Chord
 import prism.browser.Edits
 import prism.browser.Field
@@ -44,6 +45,8 @@ import prism.browser.SettingRow
 import prism.browser.Space
 import prism.browser.Stepper
 import prism.browser.Switch
+import prism.browser.rememberChanger
+import prism.browser.rememberPart
 import prism.desktop.Application
 import prism.launcher.LocalIconImages
 import prism.launcher.launcherBindings
@@ -180,15 +183,17 @@ fun LauncherSettingsView(
 	onRedo: () -> Unit = {},
 ) {
 	val filter = remember { FocusRequester() }
+	// What every page changes the settings by, made to them as they are when each change is.
+	val change = rememberChanger(settings, onChange)
 
 	SettingsFrame(
 		LauncherPage.entries.toPersistentList(),
 		settings.page,
 		LauncherPage::label,
 		LauncherPage::glyph,
-		onPage = { onChange(settings.copy(page = it)) },
+		onPage = { change { current -> current.copy(page = it) } },
 		rebinding = settings.rebinding.takeIf { settings.page == LauncherPage.Bindings },
-		onRebinding = { onChange(settings.copy(rebinding = it)) },
+		onRebinding = { change { current -> current.copy(rebinding = it) } },
 		changed = settings.changed,
 		onApply = onApply,
 		onClose = onClose,
@@ -200,28 +205,36 @@ fun LauncherSettingsView(
 		blocked = settings.blocked,
 	) { page ->
 		when (page) {
-			LauncherPage.General -> GeneralPage(settings, onChange)
+			LauncherPage.General -> GeneralPage(settings, change)
 			LauncherPage.Bindings ->
-				BindingsPage(settings.rebinding, filter, { onChange(settings.copy(rebinding = it)) })
-			LauncherPage.Applications -> ApplicationsPage(settings, applications, onChange)
+				BindingsPage(
+					settings.rebinding,
+					filter,
+					change.rememberPart(LauncherSettings::rebinding) { copy(rebinding = it) },
+				)
+			LauncherPage.Applications -> ApplicationsPage(settings, applications, change)
 			LauncherPage.Aliases ->
-				AliasesPage(settings.aliasing) { onChange(settings.copy(aliasing = it)) }
+				AliasesPage(
+					settings.aliasing,
+					change.rememberPart(LauncherSettings::aliasing) { copy(aliasing = it) },
+				)
 			LauncherPage.Indexing ->
-				ExcludingPage(settings.excluding) { onChange(settings.copy(excluding = it)) }
+				ExcludingPage(
+					settings.excluding,
+					change =
+						change.rememberPart(LauncherSettings::excluding) { copy(excluding = it) },
+				)
 		}
 	}
 }
 
 /** How the launcher looks, what it finds, and how it behaves. */
 @Composable
-private fun GeneralPage(
-	settings: LauncherSettings,
-	onChange: (LauncherSettings) -> Unit,
-) {
+private fun GeneralPage(settings: LauncherSettings, change: Changer<LauncherSettings>) {
 	val set = settings.launcher
 
 	fun changed(change: LauncherPreferences.() -> LauncherPreferences) =
-		onChange(settings.set(change))
+		change { it.set(change) }
 
 	PageLayout(
 		"Launcher",
@@ -332,7 +345,7 @@ private fun GeneralPage(
 private fun ApplicationsPage(
 	settings: LauncherSettings,
 	applications: PersistentList<Application>,
-	onChange: (LauncherSettings) -> Unit,
+	change: Changer<LauncherSettings>,
 ) {
 	val type = LocalType.current
 	val hidden = settings.launcher.hidden
@@ -349,7 +362,7 @@ private fun ApplicationsPage(
 	) {
 		Field(
 			settings.finding,
-			{ onChange(settings.copy(finding = it)) },
+			{ change { current -> current.copy(finding = it) } },
 			Modifier.fillMaxWidth().testTag("launcher-applications-filter"),
 			hint = "Filter applications",
 			leading = Glyph.Search,
@@ -388,8 +401,9 @@ private fun ApplicationsPage(
 							application.id !in hidden,
 							Modifier.testTag("launcher-application:${application.id}"),
 						) { shown ->
-							onChange(
-								settings.set {
+							change {
+								// The launcher's own (`this.`), not what the page shows of it.
+								it.set {
 									copy(
 										hidden =
 											(
@@ -399,8 +413,8 @@ private fun ApplicationsPage(
 													this.hidden + application.id
 											).toPersistentSet(),
 									)
-								},
-							)
+								}
+							}
 						}
 					}
 				}

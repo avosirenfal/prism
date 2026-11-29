@@ -49,6 +49,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
@@ -58,6 +59,7 @@ import kotlinx.coroutines.withContext
 import prism.browser.Act
 import prism.browser.ButtonRow
 import prism.browser.Caption
+import prism.browser.Changer
 import prism.browser.CheckBox
 import prism.browser.Commands
 import prism.browser.Count
@@ -96,6 +98,9 @@ import prism.browser.World
 import prism.browser.felt
 import prism.browser.menu
 import prism.browser.rememberChanger
+import prism.browser.rememberItem
+import prism.browser.rememberMapped
+import prism.browser.rememberPart
 import prism.browser.ring
 import prism.preferences.Declared
 import prism.preferences.WhenSpec
@@ -340,7 +345,7 @@ private fun CommandBody(
 	command: CommandForm,
 	tag: String,
 	hint: String,
-	onChange: (CommandForm) -> Unit,
+	change: Changer<CommandForm>,
 ) {
 	val type = LocalType.current
 
@@ -348,7 +353,7 @@ private fun CommandBody(
 		is CommandForm.Line ->
 			TextArea(
 				command.text,
-				{ onChange(CommandForm.Line(it)) },
+				{ change { current -> CommandForm.Line(it) } },
 				Modifier.fillMaxWidth().testTag(tag),
 				hint = hint,
 			)
@@ -367,7 +372,7 @@ private fun CommandBody(
 						TextArea(
 							word,
 							{ typed ->
-								onChange(
+								change {
 									CommandForm.Words(
 										command.words
 											.mapIndexed { index, was ->
@@ -376,8 +381,8 @@ private fun CommandBody(
 												else
 													was
 											}.toPersistentList(),
-									),
-								)
+									)
+								}
 							},
 							Modifier.weight(1f).testTag("$tag:$at"),
 							lines = 1,
@@ -388,7 +393,7 @@ private fun CommandBody(
 							enabled = command.words.size > 1,
 							Modifier.testTag("$tag-remove:$at"),
 						) {
-							onChange(
+							change {
 								CommandForm.Words(
 									command.words
 										.filterIndexed {
@@ -397,8 +402,8 @@ private fun CommandBody(
 											->
 											index != at
 										}.toPersistentList(),
-								),
-							)
+								)
+							}
 						}
 					}
 				}
@@ -408,7 +413,7 @@ private fun CommandBody(
 					enabled = true,
 					Modifier.testTag("$tag-add"),
 					glyph = Glyph.Plus,
-				) { onChange(CommandForm.Words((command.words + "").toPersistentList())) }
+				) { change { CommandForm.Words((command.words + "").toPersistentList()) } }
 			}
 	}
 }
@@ -431,14 +436,22 @@ private fun WaysEditor(
 	least: Int = 1,
 	fallbacks: Boolean = true,
 	onAsk: ((at: Int, folder: Boolean) -> Unit)? = null,
-	onChange: (List<WayForm>) -> Unit,
+	change: Changer<PersistentList<WayForm>>,
 ) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
 	val shape = RoundedCornerShape(Radius.medium)
 
-	fun changed(at: Int, way: WayForm) =
-		onChange(ways.mapIndexed { index, was -> if (index == at) way else was })
+	/** The [at]th way made what [edit] makes of it, as it is now. */
+	fun changed(at: Int, edit: WayForm.() -> WayForm) =
+		change {
+			it
+				.mapIndexed { index, was ->
+					if (index ==
+						at
+					) was.edit() else was
+				}.toPersistentList()
+		}
 
 	Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
 		ways.forEachIndexed { at, way ->
@@ -475,7 +488,7 @@ private fun WaysEditor(
 						Tip(TIPS.getValue("requires")) { Text("requires", style = type.muted) }
 						Field(
 							way.programs,
-							{ changed(at, way.copy(programs = it)) },
+							{ changed(at) { copy(programs = it) } },
 							Modifier.weight(1f).testTag("$tag-programs:$at"),
 							hint = "unzip, 7zz|7z",
 							style = type.mono,
@@ -501,10 +514,7 @@ private fun WaysEditor(
 						onAction = { deed ->
 							when (deed) {
 								is CommandDeed.Insert ->
-									changed(
-										at,
-										way.copy(command = way.command.with(deed.text)),
-									)
+									changed(at) { copy(command = command.with(deed.text)) }
 								is CommandDeed.Ask -> onAsk?.invoke(at, deed.folder)
 								else -> Unit
 							}
@@ -529,26 +539,39 @@ private fun WaysEditor(
 						onAction = { deed ->
 							when (deed) {
 								is CommandDeed.Apart ->
-									changed(
-										at,
-										way.copy(
+									changed(at) {
+										copy(
 											command =
 												if (deed.apart)
-													way.command.apart()
+													command.apart()
 												else
-													way.command.line(),
-										),
-									)
+													command.line(),
+										)
+									}
 								CommandDeed.Fallback ->
-									onChange(ways.take(at + 1) + WayForm() + ways.drop(at + 1))
-								CommandDeed.Remove -> onChange(ways.filterIndexed { index, _ -> index != at })
+									change { (it.take(at + 1) + WayForm() + it.drop(at + 1)).toPersistentList() }
+								CommandDeed.Remove ->
+									change {
+										it
+											.filterIndexed {
+												index,
+												_,
+												->
+												index != at
+											}.toPersistentList()
+									}
 								else -> Unit
 							}
 						},
 						Modifier.testTag("$its-more"),
 					)
 				}
-				CommandBody(way.command, its, hint) { changed(at, way.copy(command = it)) }
+				CommandBody(
+					way.command,
+					its,
+					hint,
+					change.rememberItem(at).rememberPart(WayForm::command) { copy(command = it) },
+				)
 				if (reads && ways.size > 1)
 					Row(
 						verticalAlignment = Alignment.CenterVertically,
@@ -560,7 +583,7 @@ private fun WaysEditor(
 							way.read,
 							{ it?.word ?: "Same as search" },
 							Modifier.weight(1f).testTag("$tag-read:$at"),
-						) { changed(at, way.copy(read = it)) }
+						) { changed(at) { copy(read = it) } }
 						Select(
 							listOf(null, true, false).toPersistentList(),
 							way.nul,
@@ -572,7 +595,7 @@ private fun WaysEditor(
 								}
 							},
 							Modifier.weight(1f).testTag("$tag-nul:$at"),
-						) { changed(at, way.copy(nul = it)) }
+						) { changed(at) { copy(nul = it) } }
 					}
 			}
 		}
@@ -598,7 +621,7 @@ private fun ConditionsEditor(
 	form: WhenForm,
 	scenes: Scenes,
 	search: Boolean,
-	onChange: (WhenForm) -> Unit,
+	change: Changer<WhenForm>,
 ) {
 	var more by remember { mutableStateOf(form.more) }
 
@@ -615,12 +638,13 @@ private fun ConditionsEditor(
 				On.Place -> "Sidebar item"
 			}
 		},
-	) { onChange(form.copy(target = it)) }
+	) { change { current -> current.copy(target = it) } }
 	Headed("Views") {
 		ScenesPicker(
 			form.within,
 			scenes,
-		) { onChange(form.copy(within = it.toPersistentList())) }
+			change.rememberPart(WhenForm::within) { copy(within = it) },
+		)
 	}
 	Fields(
 		1f to {
@@ -637,7 +661,7 @@ private fun ConditionsEditor(
 						Count.Many -> "2 or more"
 					}
 				},
-			) { onChange(form.copy(count = it)) }
+			) { change { current -> current.copy(count = it) } }
 		},
 		1f to {
 			Choice(
@@ -653,7 +677,7 @@ private fun ConditionsEditor(
 						ThingKind.Link -> "Links"
 					}
 				},
-			) { onChange(form.copy(kind = it)) }
+			) { change { current -> current.copy(kind = it) } }
 		},
 	)
 	Typed(
@@ -661,16 +685,16 @@ private fun ConditionsEditor(
 		form.ext,
 		"when-ext",
 		hint = "zip, tar.gz",
-	) { onChange(form.copy(ext = it)) }
+	) { change { current -> current.copy(ext = it) } }
 	Fields(
 		1f to {
 			Typed("Name patterns", form.names, "when-names", hint = "Makefile, *.min.js") {
-				onChange(form.copy(names = it))
+				change { current -> current.copy(names = it) }
 			}
 		},
 		1f to {
 			Typed("MIME types", form.types, "when-types", hint = "image/*, application/pdf") {
-				onChange(form.copy(types = it))
+				change { current -> current.copy(types = it) }
 			}
 		},
 	)
@@ -686,7 +710,7 @@ private fun ConditionsEditor(
 		Fields(
 			1f to {
 				Typed("Excluded extensions", form.notExt, "when-not-ext", hint = "tar.gz") {
-					onChange(form.copy(notExt = it))
+					change { current -> current.copy(notExt = it) }
 				}
 			},
 			1f to {
@@ -696,19 +720,19 @@ private fun ConditionsEditor(
 					"when-programs",
 					hint = "git, magick|convert",
 				) {
-					onChange(form.copy(programs = it))
+					change { current -> current.copy(programs = it) }
 				}
 			},
 		)
 		Fields(
 			1f to {
 				Typed("Within folders", form.under, "when-under", hint = "~/Projects") {
-					onChange(form.copy(under = it))
+					change { current -> current.copy(under = it) }
 				}
 			},
 			1f to {
 				Typed("Inside a folder containing", form.inside, "when-inside", hint = ".git") {
-					onChange(form.copy(inside = it))
+					change { current -> current.copy(inside = it) }
 				}
 			},
 		)
@@ -726,7 +750,7 @@ private fun ConditionsEditor(
 							false -> "In a place"
 						}
 					},
-				) { onChange(form.copy(real = it)) }
+				) { change { current -> current.copy(real = it) } }
 			},
 			1f to {
 				Choice(
@@ -741,7 +765,7 @@ private fun ConditionsEditor(
 							false -> "No"
 						}
 					},
-				) { onChange(form.copy(elsewhere = it)) }
+				) { change { current -> current.copy(elsewhere = it) } }
 			},
 		)
 	}
@@ -1198,7 +1222,7 @@ internal fun ActionEditor(
 	modal: ActingModal.EditingAction,
 	settings: Settings,
 	world: World,
-	onChange: (Settings) -> Unit,
+	change: Changer<Settings>,
 ) {
 	val type = LocalType.current
 	val form = modal.form
@@ -1216,11 +1240,12 @@ internal fun ActionEditor(
 
 	// What each field changes is made from the form as it is when it changes, through these: what a field is given to
 	// do then stays the same as the others are typed into, and they are not composed again for it.
-	val change = rememberChanger(modal) { onChange(settings.copy(modal = it)) }
+	val editing = rememberChanger(modal) { edited -> change { it.copy(modal = edited) } }
+	val forming = editing.rememberPart(ActingModal.EditingAction::form) { copy(form = it) }
 
-	fun typed(edit: ActionForm.() -> ActionForm) = change { it.copy(form = it.form.edit()) }
+	fun typed(edit: (ActionForm) -> ActionForm) = forming(edit)
 
-	fun close() = onChange(settings.copy(modal = null))
+	fun close() = change { it.copy(modal = null) }
 
 	// The places there are to open, and the actions there are to be like: those that are not like another themselves.
 	val places = settings.actions.places
@@ -1238,12 +1263,19 @@ internal fun ActionEditor(
 		ActionTab.entries.toPersistentList(),
 		modal.tab,
 		ActionTab::label,
-		onPart = { onChange(settings.copy(modal = modal.copy(tab = it))) },
+		onPart = { editing { current -> current.copy(tab = it) } },
+		// What is saved is the form as it is when it is saved, into the actions as they are then.
 		onSave = {
-			onChange(settings.copy(acting = ScriptKind.Action.put(acting, spec), modal = null))
+			change {
+				(it.modal as? ActingModal.EditingAction)
+					?.let { shown ->
+						it.copy(acting = ScriptKind.Action.put(it.acting, shown.form.spec()), modal = null)
+					}
+					?: it
+			}
 		},
 		onClose = { close() },
-		onTest = { onChange(settings.copy(modal = modal.copy(trying = true))) },
+		onTest = { editing { it.copy(trying = true) } },
 	) { part ->
 		when (part) {
 			ActionTab.Does -> {
@@ -1251,12 +1283,12 @@ internal fun ActionEditor(
 					form.label,
 					form.submenu,
 					EXAMPLE_NAMES,
-					onLabel = { typed { named(it, catalog.ids) } },
-					onSubmenu = { typed { copy(submenu = it) } },
+					onLabel = { typed { current -> current.named(it, catalog.ids) } },
+					onSubmenu = { typed { current -> current.copy(submenu = it) } },
 				)
 				Headed("Type") {
 					Segmented(Does.entries.toPersistentList(), form.does, Does::label, tag = "does") {
-						typed { copy(does = it) }
+						typed { current -> current.copy(does = it) }
 					}
 				}
 				when (form.does) {
@@ -1276,10 +1308,10 @@ internal fun ActionEditor(
 								val name = answerName(form.asks, folder)
 
 								typed {
-									copy(
+									it.copy(
 										asks =
 											(
-												asks +
+												it.asks +
 													AskForm(
 														name,
 														folder,
@@ -1290,7 +1322,7 @@ internal fun ActionEditor(
 													)
 											).toPersistentList(),
 										ways =
-											ways
+											it.ways
 												.mapIndexed { index, way ->
 													if (index == at)
 														way.copy(command = way.command.with("{$name}"))
@@ -1300,7 +1332,8 @@ internal fun ActionEditor(
 									)
 								}
 							},
-						) { typed { copy(ways = it.toPersistentList()) } }
+							change = forming.rememberPart(ActionForm::ways) { copy(ways = it) },
+						)
 						ExampleSaid(example)
 						if (form.asks.isNotEmpty())
 							Headed(
@@ -1310,9 +1343,9 @@ internal fun ActionEditor(
 								form.asks.forEachIndexed { at, ask ->
 									fun asking(to: AskForm) =
 										typed {
-											copy(
+											it.copy(
 												asks =
-													asks
+													it.asks
 														.mapIndexed { index, was ->
 															if (index == at)
 																to
@@ -1358,7 +1391,16 @@ internal fun ActionEditor(
 											Modifier.testTag("ask-remove:$at"),
 										) {
 											typed {
-												copy(asks = asks.filterIndexed { index, _ -> index != at }.toPersistentList())
+												it.copy(
+													asks =
+														it.asks
+															.filterIndexed {
+																index,
+																_,
+																->
+																index != at
+															}.toPersistentList(),
+												)
 											}
 										}
 									}
@@ -1372,7 +1414,7 @@ internal fun ActionEditor(
 							"show-folder",
 							hint = "{parent}",
 							mono = true,
-						) { typed { copy(folder = it) } }
+						) { typed { current -> current.copy(folder = it) } }
 						Fields(
 							1f to {
 								Typed(
@@ -1381,7 +1423,7 @@ internal fun ActionEditor(
 									"show-choose",
 									hint = "{name}",
 									mono = true,
-								) { typed { copy(folderChoose = it) } }
+								) { typed { current -> current.copy(folderChoose = it) } }
 							},
 							1f to {
 								Choice(
@@ -1391,7 +1433,7 @@ internal fun ActionEditor(
 									"opens",
 									Opens::label,
 								) {
-									typed { copy(opens = it) }
+									typed { current -> current.copy(opens = it) }
 								}
 							},
 						)
@@ -1404,7 +1446,7 @@ internal fun ActionEditor(
 								form.place.takeIf { it in places }.orEmpty(),
 								{ it.ifEmpty { "Choose a place…" } },
 								Modifier.fillMaxWidth().testTag("show-place"),
-							) { typed { copy(place = it) } }
+							) { typed { current -> current.copy(place = it) } }
 						}
 						places[form.place]?.takes?.forEach { name ->
 							Typed(
@@ -1413,7 +1455,11 @@ internal fun ActionEditor(
 								"show-with:$name",
 								hint = "{path}",
 								mono = true,
-							) { typed { copy(placeWith = (placeWith + (name to it)).toPersistentMap()) } }
+							) {
+								typed { current ->
+									current.copy(placeWith = (current.placeWith + (name to it)).toPersistentMap())
+								}
+							}
 						}
 						Choice(
 							"Open it in",
@@ -1422,7 +1468,7 @@ internal fun ActionEditor(
 							"opens",
 							Opens::label,
 						) {
-							typed { copy(opens = it) }
+							typed { current -> current.copy(opens = it) }
 						}
 						ExampleSaid(example)
 					}
@@ -1437,7 +1483,7 @@ internal fun ActionEditor(
 									catalog[id]?.spec?.let { "${it.label}  (${it.id})" } ?: "Choose an action…"
 								},
 								Modifier.fillMaxWidth().testTag("like"),
-							) { typed { copy(like = it) } }
+							) { typed { current -> current.copy(like = it) } }
 						}
 						settings.actions[form.like]?.questions?.forEach { question ->
 							Typed(
@@ -1446,10 +1492,14 @@ internal fun ActionEditor(
 								"given:${question.name}",
 								hint = "Empty: ask",
 								mono = true,
-							) { typed { copy(given = (given + (question.name to it)).toPersistentMap()) } }
+							) {
+								typed { current ->
+									current.copy(given = (current.given + (question.name to it)).toPersistentMap())
+								}
+							}
 						}
 						Typed("Then select", form.choose, "then-choose", hint = "{stem}", mono = true) {
-							typed { copy(choose = it) }
+							typed { current -> current.copy(choose = it) }
 						}
 						ExampleSaid(example)
 					}
@@ -1464,7 +1514,7 @@ internal fun ActionEditor(
 							Running::label,
 							tag = "running",
 						) {
-							typed { copy(running = it) }
+							typed { current -> current.copy(running = it) }
 						}
 					}
 					if (form.running == Running.Watched) {
@@ -1472,14 +1522,14 @@ internal fun ActionEditor(
 							"Refresh when finished",
 							form.reread,
 							Modifier.testTag("then-reread"),
-						) { typed { copy(reread = it) } }
+						) { typed { current -> current.copy(reread = it) } }
 						Typed(
 							"Then select",
 							form.choose,
 							"then-choose",
 							hint = "{stem}.png",
 							mono = true,
-						) { typed { copy(choose = it) } }
+						) { typed { current -> current.copy(choose = it) } }
 						Fields(
 							1f to {
 								Typed(
@@ -1488,11 +1538,11 @@ internal fun ActionEditor(
 									"then-from",
 									hint = "{temp}",
 									mono = true,
-								) { typed { copy(bringFrom = it) } }
+								) { typed { current -> current.copy(bringFrom = it) } }
 							},
 							1f to {
 								Typed("To", form.bringTo, "then-to", hint = "{dest}", mono = true) {
-									typed { copy(bringTo = it) }
+									typed { current -> current.copy(bringTo = it) }
 								}
 							},
 						)
@@ -1505,24 +1555,28 @@ internal fun ActionEditor(
 					form.confirm,
 					"confirm",
 					hint = "Optional",
-				) { typed { copy(confirm = it) } }
+				) { typed { current -> current.copy(confirm = it) } }
 			}
 			ActionTab.Offered -> {
 				OfferedSaid(offeredSaid(spec.conditions, On.Files, catalog.scenes).toPersistentList())
-				ConditionsEditor(form.conditions, catalog.scenes, search = false) {
-					typed { copy(conditions = it) }
-				}
+				ConditionsEditor(
+					form.conditions,
+					catalog.scenes,
+					search = false,
+					forming
+						.rememberPart(ActionForm::conditions) { copy(conditions = it) },
+				)
 				CheckBox(
 					"Run on double-click instead of opening",
 					form.default,
 					Modifier.testTag("form-default"),
-				) { typed { copy(default = it) } }
+				) { typed { current -> current.copy(default = it) } }
 				Knowing(
 					form.key,
 					form.id,
 					form.fresh,
-					onKey = { typed { copy(key = it) } },
-					onId = { typed { copy(id = it) } },
+					onKey = { typed { current -> current.copy(key = it) } },
+					onId = { typed { current -> current.copy(id = it) } },
 				)
 			}
 		}
@@ -1579,7 +1633,7 @@ internal fun SearchEditor(
 	modal: ActingModal.EditingSearch,
 	settings: Settings,
 	world: World,
-	onChange: (Settings) -> Unit,
+	change: Changer<Settings>,
 ) {
 	val type = LocalType.current
 	val form = modal.form
@@ -1598,11 +1652,12 @@ internal fun SearchEditor(
 
 	// What each field changes is made from the form as it is when it changes, through these: what a field is given to
 	// do then stays the same as the others are typed into, and they are not composed again for it.
-	val change = rememberChanger(modal) { onChange(settings.copy(modal = it)) }
+	val editing = rememberChanger(modal) { edited -> change { it.copy(modal = edited) } }
+	val forming = editing.rememberPart(ActingModal.EditingSearch::form) { copy(form = it) }
 
-	fun typed(edit: SearchForm.() -> SearchForm) = change { it.copy(form = it.form.edit()) }
+	fun typed(edit: (SearchForm) -> SearchForm) = forming(edit)
 
-	fun close() = onChange(settings.copy(modal = null))
+	fun close() = change { it.copy(modal = null) }
 
 	// What a command for one line found can name.
 	val ofLine =
@@ -1634,12 +1689,19 @@ internal fun SearchEditor(
 		SearchTab.entries.toPersistentList(),
 		modal.tab,
 		SearchTab::label,
-		onPart = { onChange(settings.copy(modal = modal.copy(tab = it))) },
+		onPart = { editing { current -> current.copy(tab = it) } },
+		// What is saved is the form as it is when it is saved, into the actions as they are then.
 		onSave = {
-			onChange(settings.copy(acting = ScriptKind.Search.put(acting, spec), modal = null))
+			change {
+				(it.modal as? ActingModal.EditingSearch)
+					?.let { shown ->
+						it.copy(acting = ScriptKind.Search.put(it.acting, shown.form.spec()), modal = null)
+					}
+					?: it
+			}
 		},
 		onClose = { close() },
-		onTest = { onChange(settings.copy(modal = modal.copy(trying = true))) },
+		onTest = { editing { it.copy(trying = true) } },
 	) { part ->
 		when (part) {
 			SearchTab.Does -> {
@@ -1647,8 +1709,8 @@ internal fun SearchEditor(
 					form.label,
 					form.submenu,
 					"Find TODOs…" to "Search",
-					onLabel = { typed { named(it, catalog.ids) } },
-					onSubmenu = { typed { copy(submenu = it) } },
+					onLabel = { typed { current -> current.named(it, catalog.ids) } },
+					onSubmenu = { typed { current -> current.copy(submenu = it) } },
 				)
 				Headed("Input", help = givenSaid(form.takes)) {
 					Segmented(
@@ -1661,7 +1723,7 @@ internal fun SearchEditor(
 							}
 						},
 						tag = "takes",
-					) { typed { copy(takes = it) } }
+					) { typed { current -> current.copy(takes = it) } }
 				}
 				WaysEditor(
 					form.ways,
@@ -1673,7 +1735,8 @@ internal fun SearchEditor(
 						"{folder}" to "Folder the command runs in",
 					).toPersistentList(),
 					reads = true,
-				) { typed { copy(ways = it.toPersistentList()) } }
+					change = forming.rememberPart(SearchForm::ways) { copy(ways = it) },
+				)
 				ExampleSaid(example)
 				Headed(
 					"Query",
@@ -1695,7 +1758,7 @@ internal fun SearchEditor(
 							}
 						},
 						tag = "query-use",
-					) { typed { copy(query = it) } }
+					) { typed { current -> current.copy(query = it) } }
 				}
 			}
 			SearchTab.Prints -> {
@@ -1712,7 +1775,7 @@ internal fun SearchEditor(
 							}
 						},
 						tag = "read",
-					) { typed { copy(read = it) } }
+					) { typed { current -> current.copy(read = it) } }
 				}
 				Printed(printed, "prints-example")
 				if (form.read == HitRead.Lines || form.read == HitRead.Paths)
@@ -1720,7 +1783,7 @@ internal fun SearchEditor(
 						"Paths end with NUL (grep -Z, rg -0)",
 						form.nul,
 						Modifier.testTag("nul"),
-					) { typed { copy(nul = it) } }
+					) { typed { current -> current.copy(nul = it) } }
 				if (form.read != HitRead.Paths)
 					Choice(
 						"Position",
@@ -1733,7 +1796,7 @@ internal fun SearchEditor(
 								Positions.Offsets -> "Byte offset"
 							}
 						},
-					) { typed { copy(positions = it) } }
+					) { typed { current -> current.copy(positions = it) } }
 				Headed(
 					"Options",
 					help = "Toggles next to the search field. Each adds arguments at {options}.",
@@ -1741,9 +1804,9 @@ internal fun SearchEditor(
 					form.options.forEachIndexed { at, option ->
 						fun opting(to: OptionForm) =
 							typed {
-								copy(
+								it.copy(
 									options =
-										options
+										it.options
 											.mapIndexed { index, was ->
 												if (index == at)
 													to
@@ -1791,9 +1854,9 @@ internal fun SearchEditor(
 								Modifier.testTag("option-remove:$at"),
 							) {
 								typed {
-									copy(
+									it.copy(
 										options =
-											options
+											it.options
 												.filterIndexed {
 													index,
 													_,
@@ -1811,7 +1874,7 @@ internal fun SearchEditor(
 						enabled = true,
 						Modifier.testTag("option-add"),
 						glyph = Glyph.Plus,
-					) { typed { copy(options = (options + OptionForm()).toPersistentList()) } }
+					) { typed { it.copy(options = (it.options + OptionForm()).toPersistentList()) } }
 				}
 			}
 			SearchTab.Shows -> {
@@ -1826,7 +1889,7 @@ internal fun SearchEditor(
 						enabled = true,
 						Modifier.testTag("preview-way-add"),
 						glyph = Glyph.Plus,
-					) { typed { copy(previews = listOf(WayForm()).toPersistentList()) } }
+					) { typed { it.copy(previews = listOf(WayForm()).toPersistentList()) } }
 				else
 					WaysEditor(
 						form.previews,
@@ -1835,12 +1898,14 @@ internal fun SearchEditor(
 						ofLine.toPersistentList(),
 						label = "Preview command",
 						least = 0,
-					) { typed { copy(previews = it.toPersistentList()) } }
+						change =
+							forming.rememberPart(SearchForm::previews) { copy(previews = it) },
+					)
 				CheckBox(
 					"Open results with a custom command",
 					form.opening,
 					Modifier.testTag("opening"),
-				) { typed { copy(opening = it) } }
+				) { typed { current -> current.copy(opening = it) } }
 				if (form.opening) {
 					WaysEditor(
 						listOf(WayForm(command = form.open)).toPersistentList(),
@@ -1849,22 +1914,33 @@ internal fun SearchEditor(
 						ofLine.toPersistentList(),
 						label = "Open command",
 						fallbacks = false,
-					) { ways -> typed { copy(open = ways.first().command) } }
+						change =
+							forming
+								.rememberPart(SearchForm::open) { copy(open = it) }
+								.rememberMapped(
+									{ persistentListOf(WayForm(command = it)) },
+									{ it.first().command },
+								),
+					)
 					CheckBox(
 						"Run in terminal",
 						form.openInTerminal,
 						Modifier.testTag("open-terminal"),
 					) {
-						typed { copy(openInTerminal = it) }
+						typed { current -> current.copy(openInTerminal = it) }
 					}
 				}
 			}
 			SearchTab.Offered -> {
 				if (form.takes == Takes.Files) {
 					OfferedSaid(offeredSaid(spec.conditions, null, catalog.scenes).toPersistentList())
-					ConditionsEditor(form.conditions, catalog.scenes, search = true) {
-						typed { copy(conditions = it) }
-					}
+					ConditionsEditor(
+						form.conditions,
+						catalog.scenes,
+						search = true,
+						forming
+							.rememberPart(SearchForm::conditions) { copy(conditions = it) },
+					)
 				} else {
 					OfferedSaid(
 						listOf(
@@ -1876,8 +1952,8 @@ internal fun SearchEditor(
 					form.key,
 					form.id,
 					form.fresh,
-					onKey = { typed { copy(key = it) } },
-					onId = { typed { copy(id = it) } },
+					onKey = { typed { current -> current.copy(key = it) } },
+					onId = { typed { current -> current.copy(id = it) } },
 				)
 			}
 		}
@@ -1897,21 +1973,26 @@ private fun TrialModal(
 	title: String,
 	about: String,
 	settings: Settings,
-	onChange: (Settings) -> Unit,
+	change: Changer<Settings>,
 	work: (Trial) -> Tried,
 	inputs: @Composable ColumnScope.((Trial) -> Unit) -> Unit,
 ) {
 	val type = LocalType.current
 	val scope = rememberCoroutineScope()
-	val latest by rememberUpdatedState(settings)
-	val change by rememberUpdatedState(onChange)
 	val trial = modal.trial
+
+	/** The window being edited, as it is now, made what [edit] makes of it; nothing, where none is any more. */
+	fun editing(edit: (ActingModal.Editing) -> ActingModal) =
+		change { current ->
+			(current.modal as? ActingModal.Editing)?.let { current.copy(modal = edit(it)) }
+				?: current
+		}
 
 	// Each of these is given as a lambda and never by reference: a reference to one is equal to the last, whatever
 	// it has closed over since, and so would go on being the one that knew the window as it first was.
-	fun trying(trial: Trial) = onChange(settings.copy(modal = modal.trying(trial)))
+	fun trying(trial: Trial) = editing { it.trying(trial) }
 
-	fun close() = onChange(settings.copy(modal = modal.trying(trial, open = false)))
+	fun close() = editing { it.trying(it.trial, open = false) }
 
 	fun run() {
 		trying(trial.copy(result = Tried.Running))
@@ -1919,9 +2000,7 @@ private fun TrialModal(
 			val tried = withContext(Dispatchers.IO) { work(trial) }
 
 			// Shown in whichever window is editing by then: this one, if it is still open, and the form's otherwise.
-			(latest.modal as? ActingModal.Editing)?.let { now ->
-				change(latest.copy(modal = now.trying(now.trial.copy(result = tried), now.trying)))
-			}
+			editing { it.trying(it.trial.copy(result = tried), it.trying) }
 		}
 	}
 
@@ -1962,7 +2041,7 @@ private fun ActionTrial(
 	settings: Settings,
 	world: World,
 	commands: Commands,
-	onChange: (Settings) -> Unit,
+	change: Changer<Settings>,
 ) {
 	val type = LocalType.current
 	val acting = settings.acting
@@ -1975,7 +2054,7 @@ private fun ActionTrial(
 		"Test “${spec.label}”",
 		"Runs the command on the files below and shows its output. Nothing is saved.",
 		settings,
-		onChange,
+		change,
 		work = { tried(acting, spec, it, world, commands) },
 	) { trying ->
 		Headed("Files", help = "One path per line.") {
@@ -2006,7 +2085,7 @@ private fun SearchTrial(
 	settings: Settings,
 	world: World,
 	commands: Commands,
-	onChange: (Settings) -> Unit,
+	change: Changer<Settings>,
 ) {
 	val acting = settings.acting
 	val form = modal.form
@@ -2022,7 +2101,7 @@ private fun SearchTrial(
 		"Test “${spec.label}”",
 		"Runs the command and shows the results, and any output that couldn't be parsed. Nothing is saved.",
 		settings,
-		onChange,
+		change,
 		work = { tried(acting, spec, it, world, commands) },
 	) { trying ->
 		if (ways != null && ways.all.size > 1)
@@ -2099,21 +2178,21 @@ internal fun ActingModals(
 	settings: Settings,
 	world: World,
 	commands: Commands,
-	onChange: (Settings) -> Unit,
+	change: Changer<Settings>,
 ) {
 	when (val modal = settings.modal) {
 		null -> Unit
 		is ActingModal.EditingAction -> {
-			ActionEditor(modal, settings, world, onChange)
+			ActionEditor(modal, settings, world, change)
 			if (modal.trying)
-				ActionTrial(modal, settings, world, commands, onChange)
+				ActionTrial(modal, settings, world, commands, change)
 		}
 		is ActingModal.EditingSearch -> {
-			SearchEditor(modal, settings, world, onChange)
+			SearchEditor(modal, settings, world, change)
 			if (modal.trying)
-				SearchTrial(modal, settings, world, commands, onChange)
+				SearchTrial(modal, settings, world, commands, change)
 		}
-		is ActingModal.Moving -> MoveModal(modal, settings, world, onChange)
+		is ActingModal.Moving -> MoveModal(modal, settings, world, change)
 	}
 }
 

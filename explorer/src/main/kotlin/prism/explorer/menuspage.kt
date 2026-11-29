@@ -45,6 +45,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
+import prism.browser.Changer
 import prism.browser.ComboBox
 import prism.browser.ContextMenuHost
 import prism.browser.ContextMenus
@@ -94,7 +95,7 @@ import prism.browser.Page as PageLayout
 
 /** The Context menus page of [settings], the user's actions decided in [world]. */
 @Composable
-internal fun MenusPage(settings: Settings, world: World, onChange: (Settings) -> Unit) {
+internal fun MenusPage(settings: Settings, world: World, change: Changer<Settings>) {
 	val type = LocalType.current
 	val key = settings.menuing
 	val place = MenuPlace.of(key)
@@ -137,7 +138,7 @@ internal fun MenusPage(settings: Settings, world: World, onChange: (Settings) ->
 				tag = "menus",
 				hint = "Filter menus",
 				Modifier.width(240.dp).fillMaxHeight(),
-			) { onChange(settings.copy(menuing = keyOf(it, of), seenFor = null)) }
+			) { change { current -> current.copy(menuing = keyOf(it, of), seenFor = null) } }
 			// Another menu chosen is seen from its top.
 			ScrollArea(Modifier.weight(1f).fillMaxHeight(), remember(key) { ScrollState(0) }) {
 				Column(verticalArrangement = Arrangement.spacedBy(Space.xl)) {
@@ -158,7 +159,7 @@ internal fun MenusPage(settings: Settings, world: World, onChange: (Settings) ->
 							)
 							Row(
 								horizontalArrangement = Arrangement.spacedBy(Space.s),
-							) { Resets(settings, onChange) }
+							) { Resets(settings, change) }
 						}
 						// Where the page is too narrow for both, what the menu is opened on goes under its label.
 						if (place is MenuPlace.Of)
@@ -169,11 +170,11 @@ internal fun MenusPage(settings: Settings, world: World, onChange: (Settings) ->
 							) {
 								Text("Clicked on", style = type.muted)
 								Segmented(MenuOf.entries.toPersistentList(), of, { it.label }, tag = "menu-of") {
-									onChange(settings.copy(menuing = keyOf(place, it), seenFor = null))
+									change { current -> current.copy(menuing = keyOf(place, it), seenFor = null) }
 								}
 							}
 					}
-					MenuSection(settings, world, onChange)
+					MenuSection(settings, world, change)
 				}
 			}
 		}
@@ -186,7 +187,7 @@ internal fun MenusPage(settings: Settings, world: World, onChange: (Settings) ->
  * the pointer rests on it, what it undoes; none is kept until applied, and each is undone as any change is.
  */
 @Composable
-private fun Resets(settings: Settings, onChange: (Settings) -> Unit) {
+private fun Resets(settings: Settings, change: Changer<Settings>) {
 	val key = settings.menuing
 	val menus = settings.menus
 	val itself = menus.arrangesItself(key)
@@ -201,7 +202,7 @@ private fun Resets(settings: Settings, onChange: (Settings) -> Unit) {
 			enabled = menus != settings.base.menu,
 			Modifier.testTag("cancel-menus"),
 		) {
-			onChange(settings.copy(menus = settings.base.menu))
+			change { it.copy(menus = it.base.menu) }
 		}
 	}
 
@@ -220,7 +221,7 @@ private fun Resets(settings: Settings, onChange: (Settings) -> Unit) {
 			enabled = itself,
 			Modifier.testTag("reset-menu"),
 		) {
-			onChange(settings.copy(menus = menus.arranging(key, null)))
+			change { it.copy(menus = menus.arranging(key, null)) }
 		}
 	}
 	Tip(
@@ -232,14 +233,14 @@ private fun Resets(settings: Settings, onChange: (Settings) -> Unit) {
 			enabled = menus != MenuSpec(),
 			Modifier.testTag("reset-menus"),
 		) {
-			onChange(settings.copy(menus = MenuSpec()))
+			change { it.copy(menus = MenuSpec()) }
 		}
 	}
 }
 
 /** The menu chosen, as it is arranged, and the ways of seeing it: for a file of a type, with keys held. */
 @Composable
-private fun MenuSection(settings: Settings, world: World, onChange: (Settings) -> Unit) {
+private fun MenuSection(settings: Settings, world: World, change: Changer<Settings>) {
 	val type = LocalType.current
 	val key = settings.menuing
 	val menus = settings.menus
@@ -280,13 +281,13 @@ private fun MenuSection(settings: Settings, world: World, onChange: (Settings) -
 	val editing = rememberContextMenus<Edit>()
 
 	fun arranged(placed: List<Placed>, dragged: Set<String> = emptySet()) =
-		onChange(
-			settings.copy(
+		change {
+			it.copy(
 				menus = menus.arranging(key, placed),
 				dragged =
-					(settings.dragged + dragged).toPersistentSet(),
-			),
-		)
+					(it.dragged + dragged).toPersistentSet(),
+			)
+		}
 
 	/** The ids of the entries of [lines] that [move] moves: what the user dragged. */
 	fun draggedBy(lines: List<MenuLine>, move: Moved): Set<String> =
@@ -315,16 +316,14 @@ private fun MenuSection(settings: Settings, world: World, onChange: (Settings) -
 					) {
 						Text("Custom layout", style = type.muted, maxLines = 1, softWrap = false)
 						Switch(itself, Modifier.testTag("own-menu")) { own ->
-							onChange(
-								settings.copy(menus = menus.arranging(key, if (own) placedOf(menu) else null)),
-							)
+							change { it.copy(menus = menus.arranging(key, if (own) placedOf(menu) else null)) }
 						}
 					}
 				}
 			},
 	) {
 		Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
-			Seeing(settings, samples.toPersistentList(), onChange)
+			Seeing(settings, samples.toPersistentList(), change)
 			MenuEditor(
 				seen = menu,
 				changes.mapValues { it.value.toPersistentSet() }.toPersistentMap(),
@@ -378,7 +377,7 @@ private sealed interface Edit {
 private fun Seeing(
 	settings: Settings,
 	samples: PersistentList<Sample>,
-	onChange: (Settings) -> Unit,
+	change: Changer<Settings>,
 ) {
 	val type = LocalType.current
 
@@ -405,7 +404,7 @@ private fun Seeing(
 					Modifier.width(200.dp),
 					tag = "seen-for",
 					hint = "Extension or type",
-				) { onChange(settings.copy(seenFor = it)) }
+				) { change { current -> current.copy(seenFor = it) } }
 			}
 		Row(
 			verticalAlignment = Alignment.CenterVertically,
@@ -415,19 +414,17 @@ private fun Seeing(
 			Toggles(Held.entries.toPersistentList(), settings.holding, {
 				it.label
 			}, tag = "holding") { held ->
-				onChange(
-					settings.copy(
+				change {
+					it.copy(
 						holding =
 							(
-								if (held in
-									settings.holding
-								)
-									settings.holding - held
+								if (held in it.holding)
+									it.holding - held
 								else
-									settings.holding + held
+									it.holding + held
 							).toPersistentSet(),
-					),
-				)
+					)
+				}
 			}
 		}
 	}

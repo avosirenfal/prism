@@ -70,6 +70,7 @@ import prism.browser.Bindings
 import prism.browser.ButtonRow
 import prism.browser.Card
 import prism.browser.CardItem
+import prism.browser.Changer
 import prism.browser.CheckBox
 import prism.browser.Chip
 import prism.browser.Chord
@@ -112,6 +113,8 @@ import prism.browser.Tone
 import prism.browser.ToolButton
 import prism.browser.World
 import prism.browser.mouseChords
+import prism.browser.rememberChanger
+import prism.browser.rememberPart
 import prism.browser.systemFontFamilies
 import prism.browser.tabular
 import prism.desktop.TerminalChoice
@@ -192,18 +195,18 @@ fun SettingsView(
 	// The keys as they are applied, not as the bindings page is changing them.
 	val bindings = remember(settings.base) { Bindings.of(settings.base) }
 	val filter = remember { FocusRequester() }
-	// The page chosen is made from the settings as they are when it is chosen: the list of pages is not composed again
-	// for every change to settings it does not show.
-	val now by rememberUpdatedState(settings)
+	// What every page changes the settings by, made to them as they are when each change is: the same one for as long
+	// as the window is open, so a page is not composed again for every change to settings it does not show.
+	val change = rememberChanger(settings, onChange)
 
 	SettingsFrame(
 		Page.entries.toPersistentList(),
 		settings.page,
 		Page::label,
 		::glyphOf,
-		onPage = { onChange(now.copy(page = it)) },
+		onPage = { page -> change { it.copy(page = page) } },
 		rebinding = settings.rebound.takeIf { settings.page == Page.Bindings },
-		onRebinding = { onChange(settings.rebound(it)) },
+		onRebinding = { rebinding -> change { it.rebound(rebinding) } },
 		changed = settings.changed,
 		onApply = onApply,
 		onClose = onClose,
@@ -216,39 +219,42 @@ fun SettingsView(
 		finds = settings.page in setOf(Page.Bindings, Page.Actions, Page.Searches),
 	) { page ->
 		when (page) {
-			Page.Display -> DisplayPage(settings, onChange)
+			Page.Display -> DisplayPage(settings, change)
 			Page.Renderer -> RendererPage(graphics, onCopy)
-			Page.Layout -> LayoutPage(settings, onChange)
-			Page.Menus -> MenusPage(settings, world, onChange)
-			Page.Terminal -> TerminalPage(settings, onChange, terminalPreview, terminals)
-			Page.Input -> InputPage(settings, onChange)
-			Page.Bindings -> ExplorerBindingsPage(settings, filter, onChange)
+			Page.Layout -> LayoutPage(settings, change)
+			Page.Menus -> MenusPage(settings, world, change)
+			Page.Terminal -> TerminalPage(settings, change, terminalPreview, terminals)
+			Page.Input -> InputPage(settings, change)
+			Page.Bindings -> ExplorerBindingsPage(settings, filter, change)
 			Page.Aliases ->
 				AliasesPage(
 					settings.aliasing,
-				) { onChange(settings.copy(aliasing = it)) }
+					change.rememberPart(Settings::aliasing) { copy(aliasing = it) },
+				)
 			Page.Indexing ->
 				ExcludingPage(
 					settings.excluding,
 					settings.indexing,
-					{ onChange(settings.copy(indexing = it)) },
+					{ indexing -> change { it.copy(indexing = indexing) } },
 					index,
 					source,
 					onCopy,
 					onShowFile,
-				) { onChange(settings.copy(excluding = it)) }
+					change.rememberPart(Settings::excluding) { copy(excluding = it) },
+				)
 			Page.Thumbnails ->
 				ThumbnailsPage(
 					settings.thumbnailing,
 					thumbnails,
 					onRelocate,
-				) { onChange(settings.copy(thumbnailing = it)) }
-			Page.Actions -> ScriptsPage(ScriptKind.Action, settings, world, filter, onChange)
-			Page.Searches -> SearchesPage(settings, world, filter, onChange)
+					change.rememberPart(Settings::thumbnailing) { copy(thumbnailing = it) },
+				)
+			Page.Actions -> ScriptsPage(ScriptKind.Action, settings, world, filter, change)
+			Page.Searches -> SearchesPage(settings, world, filter, change)
 		}
 	}
 	// Whatever is open over the pages of actions and text searches: one being made, changed or moved.
-	ActingModals(settings, world, commands, onChange)
+	ActingModals(settings, world, commands, change)
 	RelocatingModal(relocating, onRelocate)
 }
 
@@ -260,12 +266,16 @@ fun SettingsView(
 private fun ExplorerBindingsPage(
 	settings: Settings,
 	filter: FocusRequester,
-	onChange: (Settings) -> Unit,
+	change: Changer<Settings>,
 ) {
 	BindingsPage(
 		settings.rebound,
 		filter,
-		onChange = { onChange(settings.rebound(it)) },
+		// Rebound only while this page is open, and only on it: there is something to change whenever it is changed.
+		change =
+			change.rememberPart({
+				it.rebound ?: error("keys are rebound only on their page")
+			}, { now, rebinding -> now.rebound(rebinding) }),
 		empty = {
 			EmptyState(
 				Glyph.Keyboard,
@@ -280,7 +290,7 @@ private fun ExplorerBindingsPage(
 			settings.keys,
 			KeyTab::label,
 			Modifier.testTag("key-tabs"),
-		) { onChange(settings.copy(keys = it)) }
+		) { change { current -> current.copy(keys = it) } }
 		if (settings.keys == KeyTab.Picker)
 			Card {
 				SettingRow(
@@ -288,7 +298,7 @@ private fun ExplorerBindingsPage(
 					description = "When off, file pickers use the explorer's shortcuts.",
 				) {
 					Switch(settings.picking != null, Modifier.testTag("picker-keys-own")) { own ->
-						onChange(settings.pickersOwn(own))
+						change { it.pickersOwn(own) }
 					}
 				}
 			}
@@ -300,7 +310,7 @@ private fun ExplorerBindingsPage(
  * as so many times the usual three rows a notch, slid along from a quarter to three times.
  */
 @Composable
-private fun InputPage(settings: Settings, onChange: (Settings) -> Unit) {
+private fun InputPage(settings: Settings, change: Changer<Settings>) {
 	PageLayout(
 		"Input",
 	) {
@@ -318,15 +328,15 @@ private fun InputPage(settings: Settings, onChange: (Settings) -> Unit) {
 						settings.scrolling == ScrollDirection.Reversed,
 						Modifier.testTag("scroll-reversed"),
 					) {
-						onChange(
-							settings.copy(
+						change { current ->
+							current.copy(
 								scrolling =
 									if (it)
 										ScrollDirection.Reversed
 									else
 										ScrollDirection.AsTheSystem,
-							),
-						)
+							)
+						}
 					}
 				}
 				SettingRow(
@@ -343,7 +353,7 @@ private fun InputPage(settings: Settings, onChange: (Settings) -> Unit) {
 						ScrollSpeed.ALL.toPersistentList(),
 						settings.scrollSpeed,
 						tag = "scroll-speed",
-					) { onChange(settings.copy(scrollSpeed = it)) }
+					) { change { current -> current.copy(scrollSpeed = it) } }
 				}
 			}
 		}
@@ -388,13 +398,13 @@ private fun descriptionOf(part: TextPart): String =
  * to a name last; how large a new window's listing is drawn, and the sidebar; and how dates are written.
  */
 @Composable
-private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
+private fun DisplayPage(settings: Settings, change: Changer<Settings>) {
 	val type = LocalType.current
 	val typography = settings.typography
 	val scales = settings.scales
 	val families = remember { listOf<String?>(null) + systemFontFamilies() }
 
-	fun typed(typography: Typography) = onChange(settings.copy(typography = typography))
+	fun typed(typography: Typography) = change { it.copy(typography = typography) }
 
 	PageLayout(
 		"Display",
@@ -431,7 +441,7 @@ private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
 					description = "A bar along the top of each window, to move it by and close it from.",
 				) {
 					Switch(settings.titlebar, Modifier.testTag("titlebar")) {
-						onChange(settings.copy(titlebar = it))
+						change { current -> current.copy(titlebar = it) }
 					}
 				}
 			}
@@ -444,7 +454,7 @@ private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
 							Rows.Larger
 						) "Large" else "Compact"
 					}, tag = "rows") {
-						onChange(settings.copy(rows = it))
+						change { current -> current.copy(rows = it) }
 					}
 				}
 				SettingRow(
@@ -462,7 +472,7 @@ private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
 						JumpPause.ALL.toPersistentList(),
 						settings.jumpPause,
 						tag = "jump-pause",
-					) { onChange(settings.copy(jumpPause = it)) }
+					) { change { current -> current.copy(jumpPause = it) } }
 				}
 			}
 		}
@@ -478,7 +488,7 @@ private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
 					scales.explorer,
 					LISTING_STEPS.toPersistentList(),
 				) {
-					onChange(settings.copy(scales = scales.copy(explorer = it)))
+					change { current -> current.copy(scales = current.scales.copy(explorer = it)) }
 				}
 				ZoomRow(
 					"File pickers",
@@ -486,7 +496,7 @@ private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
 					scales.picker,
 					LISTING_STEPS.toPersistentList(),
 				) {
-					onChange(settings.copy(scales = scales.copy(picker = it)))
+					change { current -> current.copy(scales = current.scales.copy(picker = it)) }
 				}
 				ZoomRow(
 					"Sidebar",
@@ -494,7 +504,7 @@ private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
 					scales.sidebar,
 					SIDEBAR_STEPS.toPersistentList(),
 				) {
-					onChange(settings.copy(scales = scales.copy(sidebar = it)))
+					change { current -> current.copy(scales = current.scales.copy(sidebar = it)) }
 				}
 			}
 		}
@@ -517,7 +527,7 @@ private fun DisplayPage(settings: Settings, onChange: (Settings) -> Unit) {
 									LocalPalette.current.hover
 								else
 									Color.Transparent,
-							).clickable(source, indication = null) { onChange(settings.copy(dates = format)) }
+							).clickable(source, indication = null) { change { it.copy(dates = format) } }
 							.padding(prism.browser.CardInsets)
 							.testTag("dates:${format.name}"),
 						verticalAlignment = Alignment.CenterVertically,
@@ -593,7 +603,7 @@ internal fun glyphOf(kind: ListingKind): Glyph =
  * aligned), and its filters, for a list and for a gallery. A picker's are the explorer's until it is given its own.
  */
 @Composable
-private fun LayoutPage(settings: Settings, onChange: (Settings) -> Unit) {
+private fun LayoutPage(settings: Settings, change: Changer<Settings>) {
 	val type = LocalType.current
 	val (role, kind) = settings.looking
 	val listings = settings.listings
@@ -629,7 +639,7 @@ private fun LayoutPage(settings: Settings, onChange: (Settings) -> Unit) {
 				hint = "Filter views",
 				Modifier.width(240.dp).fillMaxHeight(),
 			) {
-				onChange(settings.copy(looking = settings.looking.copy(kind = it)))
+				change { current -> current.copy(looking = current.looking.copy(kind = it)) }
 			}
 			ScrollArea(Modifier.weight(1f).fillMaxHeight()) {
 				Column(verticalArrangement = Arrangement.spacedBy(Space.xl)) {
@@ -649,10 +659,10 @@ private fun LayoutPage(settings: Settings, onChange: (Settings) -> Unit) {
 									"File picker"
 							},
 							tag = "Window",
-						) { onChange(settings.copy(looking = settings.looking.copy(role = it))) }
+						) { change { current -> current.copy(looking = current.looking.copy(role = it)) } }
 					}
-					LookSection(settings, onChange)
-					FiltersSection(settings, onChange)
+					LookSection(settings, change)
+					FiltersSection(settings, change)
 				}
 			}
 		}
@@ -745,7 +755,7 @@ private fun OwnSwitch(role: Role, own: Boolean, onOwn: (Boolean) -> Unit) {
 
 /** The chosen listing's order and its columns: dragged into order by their grips, shown or not, and aligned. */
 @Composable
-private fun LookSection(settings: Settings, onChange: (Settings) -> Unit) {
+private fun LookSection(settings: Settings, change: Changer<Settings>) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
 	val (role, kind) = settings.looking
@@ -755,7 +765,7 @@ private fun LookSection(settings: Settings, onChange: (Settings) -> Unit) {
 	val sort = look.order.sort
 
 	fun looked(look: Look) =
-		onChange(settings.copy(listings = listings.looking(role, kind, look)))
+		change { it.copy(listings = it.listings.looking(role, kind, look)) }
 
 	Section(
 		"Sorting and columns",
@@ -770,9 +780,11 @@ private fun LookSection(settings: Settings, onChange: (Settings) -> Unit) {
 				),
 		trailing = {
 			OwnSwitch(role, listings.ownLook(role, kind)) { own ->
-				onChange(
-					settings.copy(listings = listings.looking(role, kind, if (own) look else null)),
-				)
+				change {
+					it.copy(
+						listings = it.listings.looking(role, kind, if (own) look else null),
+					)
+				}
 			}
 		},
 	) {
@@ -877,7 +889,7 @@ private fun glyphOf(align: Align): Glyph =
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FiltersSection(settings: Settings, onChange: (Settings) -> Unit) {
+private fun FiltersSection(settings: Settings, change: Changer<Settings>) {
 	val type = LocalType.current
 	val (role, kind) = settings.looking
 	val layout = settings.filteringIn
@@ -885,7 +897,7 @@ private fun FiltersSection(settings: Settings, onChange: (Settings) -> Unit) {
 	val filters = listings.filters(role, kind, layout)
 
 	fun filtered(filters: Filters) =
-		onChange(settings.copy(listings = listings.filtering(role, kind, layout, filters)))
+		change { it.copy(listings = it.listings.filtering(role, kind, layout, filters)) }
 
 	Section(
 		"Filters",
@@ -904,7 +916,7 @@ private fun FiltersSection(settings: Settings, onChange: (Settings) -> Unit) {
 					Layout.List
 				) "List" else "Gallery"
 			}, tag = "View") {
-				onChange(settings.copy(filteringIn = it))
+				change { current -> current.copy(filteringIn = it) }
 			}
 		},
 	) {
@@ -918,11 +930,17 @@ private fun FiltersSection(settings: Settings, onChange: (Settings) -> Unit) {
 						listings.ownFilters(role, kind, layout),
 						Modifier.testTag("own-filters"),
 					) { own ->
-						onChange(
-							settings.copy(
-								listings = listings.filtering(role, kind, layout, if (own) filters else null),
-							),
-						)
+						change {
+							it.copy(
+								listings =
+									it.listings.filtering(
+										role,
+										kind,
+										layout,
+										if (own) filters else null,
+									),
+							)
+						}
 					}
 				}
 			SettingRow("Show hidden files", description = "Files whose names start with a dot.") {
@@ -980,16 +998,15 @@ private fun SearchesPage(
 	settings: Settings,
 	world: World,
 	filter: FocusRequester,
-	onChange: (Settings) -> Unit,
+	change: Changer<Settings>,
 ) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
 	val editor = settings.acting.editor
 
-	fun edited(to: EditorForm) =
-		onChange(settings.copy(acting = settings.acting.copy(editor = to)))
+	fun edited(to: EditorForm) = change { it.copy(acting = it.acting.copy(editor = to)) }
 
-	ScriptsPage(ScriptKind.Search, settings, world, filter, onChange) {
+	ScriptsPage(ScriptKind.Search, settings, world, filter, change) {
 		Card {
 			SettingRow(
 				"Editor",
@@ -1060,7 +1077,7 @@ internal fun editorSaid(editor: prism.browser.Editor): String =
 @Composable
 private fun TerminalPage(
 	settings: Settings,
-	onChange: (Settings) -> Unit,
+	change: Changer<Settings>,
 	preview: (TerminalChoice, List<String>?) -> TerminalCommand,
 	terminals: TerminalOptions,
 ) {
@@ -1092,7 +1109,7 @@ private fun TerminalPage(
 			TerminalPick.Custom -> "Custom"
 		}
 
-	fun edit(form: TerminalForm) = onChange(settings.copy(terminal = form))
+	fun edit(form: TerminalForm) = change { it.copy(terminal = form) }
 
 	// The desktop's own, where it names one; the terminals installed; and Custom, which is always there. Then, apart,
 	// those prism knows that are not installed.

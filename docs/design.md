@@ -147,8 +147,15 @@ Paste, Select all, `PrismContextMenus`), are drawn by one `MenuPopup`, so they l
 - A part is given what it shows, not the state it is shown from. A row given the whole state, or a function made from
   it, is composed again whenever anything in the state changes, a letter typed elsewhere or the cursor on another row,
   since what it is given is never what it was given last: the rows of a page are then composed again for every key. So
-  a part is given its own values, and its handlers read the state only when they run (`rememberChanger`, or
-  `rememberUpdatedState`): a handler made from that, and from values alone, is the same handler every time.
+  a part is given its own values, and changes what it shows by a `Changer` (`browser/changer.kt`), never by a function
+  of the state's. A Changer is the same one for as long as what it changes is, so a part given one is not composed
+  again for it; and what it is asked to do (`change { it.removed(at) }`) is done to the value as it is when it is
+  asked, never to a copy the part was composed with. A window or a page's root makes one (`rememberChanger`), and gives
+  each part one for its own part of the value: a property's (`rememberPart(Settings::aliasing) { copy(aliasing = it)
+  }`), a list's item (`rememberItem`), or a value seen as another (`rememberMapped`). The value is always named (`it`,
+  or `current` where a change is within a lambda that has an `it` of its own), and a part always by its property:
+  within a lambda whose receiver is the value, a local of the same name as one of its properties is what a bare name
+  means, silently.
 - What a part is given is compared by what it holds, and that is proved, not hoped. Compose skips a part given what
   equals what it was given last, but compares by `equals` only what the compiler proved a value; anything else it
   compares by which object it is, so an equal one made afresh draws the part again. So:

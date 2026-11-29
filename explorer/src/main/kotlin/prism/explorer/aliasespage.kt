@@ -63,14 +63,13 @@ private val NAME_WIDTH = 190.dp
 
 /** The aliases' page over [edits], each change reported to [onChange]. */
 @Composable
-internal fun AliasesPage(edits: AliasEdits, onChange: (AliasEdits) -> Unit) {
+internal fun AliasesPage(edits: AliasEdits, change: Changer<AliasEdits>) {
 	// The row whose name the keyboard goes to once it is there: one just added.
 	var entering by remember { mutableStateOf<Int?>(null) }
 	// What a row changes is made from the edits as they are when it is changed: given that, and no more of the edits
 	// than what is its own to show, a row is composed again only when that changes, and not for what is typed into
 	// another.
 	val now by rememberUpdatedState(edits)
-	val change = rememberChanger(edits, onChange)
 
 	fun add() {
 		entering = now.drafts.size
@@ -82,7 +81,7 @@ internal fun AliasesPage(edits: AliasEdits, onChange: (AliasEdits) -> Unit) {
 		"Short names for searches. Use one in a search as name@.",
 	) {
 		if (edits.drafts.isEmpty())
-			NoAliases { onChange(edits.added(it)) }
+			NoAliases { change { current -> current.added(it) } }
 		else
 			Card {
 				Headings()

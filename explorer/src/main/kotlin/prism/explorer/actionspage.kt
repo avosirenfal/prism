@@ -44,6 +44,7 @@ import kotlinx.collections.immutable.toPersistentSet
 import prism.browser.Act
 import prism.browser.ButtonRow
 import prism.browser.Card
+import prism.browser.Changer
 import prism.browser.Chip
 import prism.browser.Emphasis
 import prism.browser.EmptyState
@@ -70,6 +71,7 @@ import prism.browser.ToolButton
 import prism.browser.World
 import prism.browser.menu
 import prism.browser.rememberChanger
+import prism.browser.rememberPart
 import prism.preferences.ActionSpec
 import prism.preferences.Declared
 import prism.preferences.TextSearchSpec
@@ -161,7 +163,7 @@ internal fun <S : Declared> ScriptsPage(
 	settings: Settings,
 	world: World,
 	filter: FocusRequester,
-	onChange: (Settings) -> Unit,
+	change: Changer<Settings>,
 	foot: @Composable ColumnScope.() -> Unit = {},
 ) {
 	val type = LocalType.current
@@ -175,7 +177,6 @@ internal fun <S : Declared> ScriptsPage(
 
 	// What is changed is made from the settings as they are when it is asked for, and not from these: what a row is
 	// given to do then stays the same as the filter is typed into, and the rows are not composed again for it.
-	val change = rememberChanger(settings, onChange)
 
 	fun narrow(to: Narrowing) = change { it.showing(kind, to) }
 
@@ -613,7 +614,7 @@ private enum class RowDeed {
 internal fun ScenesPicker(
 	within: PersistentList<String>,
 	scenes: Scenes,
-	onChange: (List<String>) -> Unit,
+	change: Changer<PersistentList<String>>,
 ) {
 	val type = LocalType.current
 	val rest = (scenes.words + within).distinct().filter { it !in within }
@@ -634,7 +635,7 @@ internal fun ScenesPicker(
 				scenes.titled(Scene.In(word)),
 				Modifier.testTag("scene-in:$word"),
 				removeTag = "scene-out:$word",
-				onRemove = { onChange(within - word) },
+				onRemove = { change { (it - word).toPersistentList() } },
 			) {}
 		}
 		if (rest.isNotEmpty())
@@ -646,7 +647,7 @@ internal fun ScenesPicker(
 						?: "Add view…"
 				},
 				Modifier.width(220.dp).testTag("scene-add"),
-			) { added -> added?.let { onChange(within + it) } }
+			) { added -> added?.let { change { current -> (current + it).toPersistentList() } } }
 	}
 }
 
@@ -660,7 +661,7 @@ internal fun MoveModal(
 	modal: ActingModal.Moving,
 	settings: Settings,
 	world: World,
-	onChange: (Settings) -> Unit,
+	change: Changer<Settings>,
 ) {
 	val type = LocalType.current
 	val installed = rememberInstalled(world)
@@ -670,7 +671,7 @@ internal fun MoveModal(
 		}
 	val entry = catalog[modal.id]
 
-	fun close() = onChange(settings.copy(modal = null))
+	fun close() = change { it.copy(modal = null) }
 
 	if (entry == null) {
 		close()
@@ -678,15 +679,20 @@ internal fun MoveModal(
 		return
 	}
 
-	fun typed(to: Retarget) = onChange(settings.copy(modal = modal.copy(to = to)))
+	// What the window changes is the move, as it is when it is changed; what the move does, the settings'.
+	val moving = rememberChanger(modal) { moved -> change { it.copy(modal = moved) } }
 
-	fun done(copy: Boolean) =
-		onChange(
-			settings.copy(
-				acting = modal.kind.moved(settings.acting, modal.id, modal.to, copy),
-				modal = null,
-			),
-		)
+	fun typed(to: Retarget) = moving { it.copy(to = to) }
+
+	// What is moved is the move as it is when it is made, into the actions as they are then.
+	fun done(copying: Boolean) =
+		change {
+			(it.modal as? ActingModal.Moving)
+				?.let { move ->
+					it.copy(acting = move.kind.moved(it.acting, move.id, move.to, copying), modal = null)
+				}
+				?: it
+		}
 
 	val unsaid =
 		when (modal.kind) {
@@ -700,11 +706,15 @@ internal fun MoveModal(
 		tag = "move-modal",
 		buttons = {
 			ButtonRow(
-				Act("Move", "move-apply", modal.to != Retarget.of(entry.spec)) { done(copy = false) },
+				Act(
+					"Move",
+					"move-apply",
+					modal.to != Retarget.of(entry.spec),
+				) { done(copying = false) },
 				secondary =
 					listOf(
 						Act("Cancel", "move-cancel", onClick = { close() }),
-						Act("Copy", "move-copy") { done(copy = true) },
+						Act("Copy", "move-copy") { done(copying = true) },
 					).toPersistentList(),
 			)
 		},
@@ -715,7 +725,11 @@ internal fun MoveModal(
 			ScenesPicker(
 				modal.to.within,
 				catalog.scenes,
-			) { typed(modal.to.copy(within = it.toPersistentList())) }
+				moving
+					.rememberPart(ActingModal.Moving::to) {
+						copy(to = it)
+					}.rememberPart(Retarget::within) { copy(within = it) },
+			)
 		}
 		Labelled(
 			"Extensions",

@@ -137,14 +137,13 @@ internal fun ExcludingPage(
 	onCopy: (String) -> Unit = {},
 	/** What shows the index's file in a window of its folder. */
 	onShowFile: (Path) -> Unit = {},
-	onChange: (ExcludingEdits) -> Unit,
+	change: Changer<ExcludingEdits>,
 ) {
 	val type = LocalType.current
 	// The rules worked out again only when what they are made from changes, and not with each letter typed to add one:
 	// the same rules, so that a row is composed again only where its own rule has changed. What a row changes is made
 	// from the edits as they are when it is clicked.
 	val rules = remember(edits.kept, edits.home) { edits.rules.rules }
-	val change = rememberChanger(edits, onChange)
 
 	PageLayout(
 		"Indexing",
@@ -158,7 +157,7 @@ internal fun ExcludingPage(
 		Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
 			Text("Your rules", style = type.heading)
 			Card {
-				Adding(edits, onChange)
+				Adding(edits, change)
 				rules.filterNot { it.builtIn }.takeIf { it.isNotEmpty() }?.let { own ->
 					Column(Modifier.padding(vertical = Space.s)) {
 						for (rule in own)
@@ -175,7 +174,7 @@ internal fun ExcludingPage(
 					Emphasis.Secondary,
 					enabled = edits.changed,
 					Modifier.testTag("rules-reset"),
-				) { onChange(edits.reset()) }
+				) { change { it.reset() } }
 			}
 			Card {
 				Column(Modifier.padding(vertical = Space.s)) {
@@ -491,7 +490,7 @@ private val PROGRESS_HEIGHT = 4.dp
 
 /** The field a rule is typed into, what it is to do, and what adds it; under them, how it reads, or why it does not. */
 @Composable
-private fun Adding(edits: ExcludingEdits, onChange: (ExcludingEdits) -> Unit) {
+private fun Adding(edits: ExcludingEdits, change: Changer<ExcludingEdits>) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
 	val adding = edits.adding
@@ -523,13 +522,13 @@ private fun Adding(edits: ExcludingEdits, onChange: (ExcludingEdits) -> Unit) {
 		) {
 			Field(
 				adding.text,
-				{ typed -> onChange(edits.typing { copy(text = typed) }) },
+				{ typed -> change { it.typing { copy(text = typed) } } },
 				Modifier.weight(1f).testTag("rule-add-text"),
 				hint = "build/ or ~/Games",
 				onKey = { key ->
 					(key.key == Key.Enter || key.key == Key.NumPadEnter).also {
 						if (it && key.type == KeyEventType.KeyDown)
-							onChange(edits.added())
+							change { it.added() }
 					}
 				},
 				colouring = colouring,
@@ -542,14 +541,14 @@ private fun Adding(edits: ExcludingEdits, onChange: (ExcludingEdits) -> Unit) {
 				::labelOf,
 				Modifier.width(DOING_WIDTH),
 				tag = "rule-add-doing",
-			) { onChange(edits.typing { copy(excluded = it) }) }
+			) { change { current -> current.typing { copy(excluded = it) } } }
 			PushButton(
 				"Add",
 				Emphasis.Secondary,
 				enabled = edits.addable,
 				Modifier.testTag("rule-add"),
 				glyph = Glyph.Plus,
-			) { onChange(edits.added()) }
+			) { change { it.added() } }
 		}
 		when {
 			problem != null ->
@@ -630,7 +629,7 @@ private fun RuleRow(
 			Modifier.width(DOING_WIDTH),
 			tag = "rule-doing:${rule.written}",
 			enabled = rule.on,
-		) { doing -> change { it.doing(rule.written, doing) } }
+		) { to -> change { it.doing(rule.written, to) } }
 		if (!rule.builtIn)
 			ToolButton(
 				Glyph.Close,

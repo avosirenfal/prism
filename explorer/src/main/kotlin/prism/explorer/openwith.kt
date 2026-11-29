@@ -55,6 +55,7 @@ import prism.browser.ListRow
 import prism.browser.LocalPalette
 import prism.browser.LocalType
 import prism.browser.Space
+import prism.browser.rememberChanger
 import prism.desktop.Application
 import prism.desktop.Applications
 import prism.desktop.FileTypes
@@ -210,8 +211,11 @@ fun OpenWithView(choice: Choice, explorer: Explorer, onClose: () -> Unit) {
 	var failure by remember { mutableStateOf<String?>(null) }
 	val filter = remember { FocusRequester() }
 	val chooser = edited ?: loaded ?: return Message("Loading applications…")
-	// What a row does when clicked is made from the chooser as it is then: the rows are not composed again for every
-	// move of the arrows, or letter typed, that leaves them as they were.
+	// What the window's rows and fields change the chooser by, made to it as it is then: the rows are not composed
+	// again for every move of the arrows, or letter typed, that leaves them as they were.
+	val change = rememberChanger(chooser) { edited = it }
+	// What confirming opens with: the chooser as it is when it is confirmed. A Changer changes a value, and does not
+	// say what it is, so what is to be done with the value itself reads it here.
 	val now by rememberUpdatedState(chooser)
 
 	/** The application [chooser] has chosen opened with, as it says: by default, the chooser as it is now. */
@@ -251,7 +255,7 @@ fun OpenWithView(choice: Choice, explorer: Explorer, onClose: () -> Unit) {
 			Text(headingOf(choice, desktop.types), style = type.title)
 			Field(
 				chooser.filter,
-				{ edited = chooser.filtered(it) },
+				{ typed -> change { it.filtered(typed) } },
 				Modifier.fillMaxWidth(),
 				hint = "Search applications",
 				leading = Glyph.Search,
@@ -259,8 +263,8 @@ fun OpenWithView(choice: Choice, explorer: Explorer, onClose: () -> Unit) {
 				onKey = {
 					when {
 						it.type != KeyEventType.KeyDown -> false
-						it.key == Key.DirectionDown -> true.also { edited = chooser.moved(1) }
-						it.key == Key.DirectionUp -> true.also { edited = chooser.moved(-1) }
+						it.key == Key.DirectionDown -> true.also { change { it.moved(1) } }
+						it.key == Key.DirectionUp -> true.also { change { it.moved(-1) } }
 						it.key == Key.Enter || it.key == Key.NumPadEnter -> true.also { confirm() }
 						else -> false
 					}
@@ -289,7 +293,7 @@ fun OpenWithView(choice: Choice, explorer: Explorer, onClose: () -> Unit) {
 									edited = picked
 									confirm(picked)
 								},
-							) { edited = now.copy(chosen = application) }
+							) { change { it.copy(chosen = application) } }
 						}
 					}
 					if (chooser.shown.isEmpty())
@@ -301,11 +305,15 @@ fun OpenWithView(choice: Choice, explorer: Explorer, onClose: () -> Unit) {
 					"Always use for ${describedType(it, desktop.types)}",
 					chooser.always,
 				) { always ->
-					edited = chooser.copy(always = always)
+					change { it.copy(always = always) }
 				}
 			}
 			chooser.newWindow?.let { newWindow ->
-				CheckBox("Open in a new window", newWindow) { edited = chooser.copy(newWindow = it) }
+				CheckBox("Open in a new window", newWindow) { window ->
+					change {
+						it.copy(newWindow = window)
+					}
+				}
 				// Where the application chosen has no way to be asked for one, said: it opens as it always does.
 				chooser.chosen
 					?.takeIf { newWindow && !desktop.launcher.opensNewWindows(it) }

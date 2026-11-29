@@ -74,18 +74,17 @@ internal fun ThumbnailsPage(
 	edits: ThumbnailEdits,
 	facts: ThumbnailFacts,
 	onRelocate: (Relocate) -> Unit,
-	onChange: (ThumbnailEdits) -> Unit,
+	change: Changer<ThumbnailEdits>,
 ) {
 	// The sections under the folder's are given what is kept, and not what is typed for the folder; what they change
 	// is made from the edits as they are when it is changed. So typing a folder does not compose them again.
-	val change = rememberChanger(edits, onChange)
 
 	PageLayout(
 		"Thumbnails",
 		"Small pictures of files, shown in the gallery. They are made the first time a folder is looked " +
 			"at, and kept so they need not be made again.",
 	) {
-		FolderSection(edits, facts, onRelocate, onChange)
+		FolderSection(edits, facts, onRelocate, change)
 		LimitsSection(edits.kept, change)
 		MakingSection(edits.kept, change)
 		ProgramsSection(edits.kept, facts, change)
@@ -98,7 +97,7 @@ private fun FolderSection(
 	edits: ThumbnailEdits,
 	facts: ThumbnailFacts,
 	onRelocate: (Relocate) -> Unit,
-	onChange: (ThumbnailEdits) -> Unit,
+	change: Changer<ThumbnailEdits>,
 ) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
@@ -125,7 +124,7 @@ private fun FolderSection(
 				) {
 					Field(
 						edits.folderShown(facts.default),
-						{ onChange(edits.typing(it)) },
+						{ change { current -> current.typing(it) } },
 						Modifier.weight(1f).testTag("thumbnails-folder"),
 						hint = facts.default.toString(),
 						style = type.mono,

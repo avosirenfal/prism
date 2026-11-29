@@ -97,7 +97,7 @@ import prism.browser.Page as PageLayout
 internal fun BindingsPage(
 	rebinding: Rebinding?,
 	filter: FocusRequester,
-	onChange: (Rebinding) -> Unit,
+	change: Changer<Rebinding>,
 	empty: @Composable () -> Unit = {},
 	above: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -110,7 +110,7 @@ internal fun BindingsPage(
 		if (rebinding == null)
 			Box(Modifier.weight(1f).fillMaxWidth()) { empty() }
 		else
-			Bindings(rebinding, filter, onChange)
+			Bindings(rebinding, filter, change)
 	}
 }
 
@@ -119,7 +119,7 @@ internal fun BindingsPage(
 private fun ColumnScope.Bindings(
 	rebinding: Rebinding,
 	filter: FocusRequester,
-	onChange: (Rebinding) -> Unit,
+	change: Changer<Rebinding>,
 ) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
@@ -129,7 +129,6 @@ private fun ColumnScope.Bindings(
 	// What a row changes is made from the bindings as they are when it is clicked: given this, and no more of the
 	// bindings than its own chords and whether one of its places is waiting for a key, a row is composed again only
 	// when those change, and not for every letter typed into the filter.
-	val change = rememberChanger(rebinding, onChange)
 
 	// Those shown, in their groups, in the order the actions are in: a group with none shown is not there.
 	val groups =
@@ -143,7 +142,7 @@ private fun ColumnScope.Bindings(
 	) {
 		Field(
 			(finding as? Finding.Words)?.text.orEmpty(),
-			{ onChange(rebinding.finding(Finding.Words(it))) },
+			{ change { current -> current.finding(Finding.Words(it)) } },
 			Modifier.weight(1f).testTag("bindings-filter"),
 			hint = "Search actions, groups and keys (${Keyboard.current.primaryName}+F)",
 			leading = Glyph.Search,
@@ -154,8 +153,8 @@ private fun ColumnScope.Bindings(
 			Chip(
 				found.chord.toString(),
 				removeTag = "found:remove",
-				onRemove = { onChange(rebinding.finding(Finding.ALL)) },
-			) { onChange(rebinding.seeking()) }
+				onRemove = { change { it.finding(Finding.ALL) } },
+			) { change { it.seeking() } }
 		}
 		// How many are not as they came, where any is: clicked, only those are shown; clicked again, all.
 		if (rebinding.changed > 0 || finding == Finding.Changed)
@@ -164,14 +163,14 @@ private fun ColumnScope.Bindings(
 				Modifier.testTag("bindings-changed"),
 				strong = finding == Finding.Changed,
 			) {
-				onChange(
-					rebinding.finding(
+				change {
+					it.finding(
 						if (finding == Finding.Changed)
 							Finding.ALL
 						else
 							Finding.Changed,
-					),
-				)
+					)
+				}
 			}
 		Box {
 			ToolButton(
@@ -190,8 +189,12 @@ private fun ColumnScope.Bindings(
 				}
 			}
 			if (seeking != null)
-				FindShortcut(seeking.found, onPressed = { onChange(rebinding.pressed(it)) }) {
-					onChange(rebinding.cancelled())
+				FindShortcut(seeking.found, onPressed = {
+					change { current ->
+						current.pressed(it)
+					}
+				}) {
+					change { it.cancelled() }
 				}
 		}
 	}
@@ -248,7 +251,7 @@ private fun ColumnScope.Bindings(
 		aside =
 			listOf(
 				Act("Reset all", "reset-all", rebinding.changed > 0) {
-					onChange(rebinding.resetAll())
+					change { it.resetAll() }
 				},
 			).toPersistentList(),
 	)
