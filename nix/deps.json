@@ -888,6 +888,15 @@
    "module": "sha256-U1VoySkaPadwXEtAU16s7fhrJI31cKxSZpyQfUu4VYs=",
    "pom": "sha256-yboB7z5omdQs8HDVm6OdVy/FhjvylscpqZciwGR99so="
   },
+  "org/jetbrains/kotlinx#kotlinx-collections-immutable-jvm/0.5.2": {
+   "jar": "sha256-bX+E1URkT6hXu6gykoIM2x4NrkCPpB0tztkD0pAoZGM=",
+   "module": "sha256-GbI+vftb7vYT4RFca+0SyZh/3lV4xS+/SgeI3o6alNQ=",
+   "pom": "sha256-iTJpbRmjX9qnwHQLF1UUnk5L+blpcGbAiS1T4kgfPP4="
+  },
+  "org/jetbrains/kotlinx#kotlinx-collections-immutable/0.5.2": {
+   "module": "sha256-xinMbVeh30fywmGELWc1Tb38nUbO3X/XXqOzMqD6nrY=",
+   "pom": "sha256-KndMqsHiSPlY1ueC25EGh7GTHMcjDgxGXeLkjmvc9zY="
+  },
   "org/jetbrains/kotlinx#kotlinx-coroutines-bom/1.11.0": {
    "pom": "sha256-9lhgvOWKK/rfBf3FFtODM0IfDjh/74fiREnAOUyA0lQ="
   },
