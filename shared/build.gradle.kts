@@ -4,7 +4,7 @@
 // threads needs it, and it is about neither Linux nor any one of them: it depends on nothing but coroutines, for the
 // state a stored value is handed to its readers as.
 plugins {
-	id("prism.kotlin-jvm")
+	id("prism.values")
 }
 
 dependencies {

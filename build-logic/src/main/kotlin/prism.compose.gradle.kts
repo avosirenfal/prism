@@ -5,7 +5,7 @@ import prism.libs
 plugins {
 	id("prism.kotlin-jvm")
 	id("org.jetbrains.compose")
-	id("org.jetbrains.kotlin.plugin.compose")
+	id("prism.compose-stability")
 }
 
 // What replaces it is other artifacts, which the Nix build's list of what Gradle may fetch (nix/deps.json) does
@@ -16,13 +16,6 @@ dependencies {
 
 	implementation(desktop)
 	implementation(libs.library("compose-material3"))
-}
-
-// What the compiler is told is a value though it is another module's: compose-stability.conf says which, and why.
-composeCompiler {
-	stabilityConfigurationFiles.add(
-		rootProject.layout.projectDirectory.file("compose-stability.conf"),
-	)
 }
 
 tasks.withType<Test>().configureEach {

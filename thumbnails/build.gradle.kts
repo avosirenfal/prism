@@ -3,7 +3,7 @@
 // much and how lately each is used; and the queue that makes what a window shows first. It draws nothing itself: what
 // decodes a picture (Skia, in the browser) is given to it.
 plugins {
-	id("prism.kotlin-jvm")
+	id("prism.values")
 	id("org.jetbrains.kotlin.plugin.serialization")
 }
 

@@ -4,7 +4,7 @@
 // (shared-mime-info, desktop entries, mimeapps.list); macOS's is Launch Services' and uniform types'; Windows' is
 // still to add.
 plugins {
-	id("prism.kotlin-jvm")
+	id("prism.values")
 }
 
 dependencies {

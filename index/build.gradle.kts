@@ -2,7 +2,7 @@
 // memory and on disk, and how it is searched. Nothing here watches the disk: the watcher is a module of its own, and
 // the daemon module runs the two together.
 plugins {
-	id("prism.kotlin-jvm")
+	id("prism.values")
 }
 
 dependencies {

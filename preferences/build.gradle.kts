@@ -3,7 +3,7 @@
 // change made in one reaches every other. Nothing of a toolkit or a platform: the daemon holds it, and every window
 // it opens is given it.
 plugins {
-	id("prism.kotlin-jvm")
+	id("prism.values")
 	id("org.jetbrains.kotlin.plugin.serialization")
 }
 
