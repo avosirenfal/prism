@@ -84,6 +84,7 @@ object KeyGroups {
 	val Files = KeyGroup("Files")
 	val History = KeyGroup("History")
 	val Windows = KeyGroup("Windows")
+	val Sidebar = KeyGroup("Sidebar")
 	val Own = KeyGroup("Custom actions", "Run on the selected items.")
 }
 
@@ -192,7 +193,6 @@ enum class Action(
 	ViewList("List view", Scope.Window, KeyGroups.View, "Primary+1"),
 	ViewGallery("Gallery view", Scope.Window, KeyGroups.View, "Primary+2"),
 	ToggleThumbnails("Toggle thumbnails", Scope.Window, KeyGroups.View),
-	ToggleSidebar("Toggle sidebar", Scope.Window, KeyGroups.View, "F9"),
 	ZoomIn(
 		"Zoom in",
 		Scope.Window,
@@ -203,6 +203,15 @@ enum class Action(
 	),
 	ZoomOut("Zoom out", Scope.Window, KeyGroups.View, "Primary+Minus", "Primary+Subtract"),
 	ZoomReset("Reset zoom", Scope.Window, KeyGroups.View, "Primary+0", "Primary+NumPad0"),
+	ToggleSidebar("Toggle sidebar", Scope.Window, KeyGroups.Sidebar, "F9"),
+
+	// The rows of the sidebar as it is shown, the first of the most particular group first: unless a field types the
+	// key, which Shift and a digit are.
+	Sidebar1("Sidebar item 1", Scope.Leftover, KeyGroups.Sidebar, "Shift+1"),
+	Sidebar2("Sidebar item 2", Scope.Leftover, KeyGroups.Sidebar, "Shift+2"),
+	Sidebar3("Sidebar item 3", Scope.Leftover, KeyGroups.Sidebar, "Shift+3"),
+	Sidebar4("Sidebar item 4", Scope.Leftover, KeyGroups.Sidebar, "Shift+4"),
+	Sidebar5("Sidebar item 5", Scope.Leftover, KeyGroups.Sidebar, "Shift+5"),
 	MoveUp("Move up", Scope.Movement, KeyGroups.Cursor, "Up"),
 	MoveDown("Move down", Scope.Movement, KeyGroups.Cursor, "Down"),
 	MoveLeft("Move left", Scope.Movement, KeyGroups.Cursor, "Left"),
@@ -299,6 +308,9 @@ enum class Action(
 
 		/** What a picker does, in the order it is listed. */
 		val PICKING: List<Action> = entries - EXPLORING
+
+		/** What opens each row of the sidebar as it is shown: the first, the first row; the second, the second. */
+		val SIDEBAR: List<Action> = listOf(Sidebar1, Sidebar2, Sidebar3, Sidebar4, Sidebar5)
 	}
 }
 

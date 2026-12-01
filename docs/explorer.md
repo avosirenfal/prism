@@ -190,8 +190,14 @@ Arranging changes the window's sidebar at once, and asks for `Effect.Arrange(qui
 `PreferenceStore`. Every session collects the store's `StateFlow<Preferences>` and makes its sidebar again whenever it
 changes, so every other window follows.
 
+Shift and a digit, one to five ("Sidebar item 1" to "Sidebar item 5", in the Sidebar keys), open the sidebar's rows
+as it shows them, counted from the top across its groups: in a picker, what is pinned for its kind first, then for its
+program, for every picker, for every window, then the file systems; a group folded away counts none of its rows. Each
+of those rows says its key at its end, faint, as a menu says an entry's. They are heard where no field types them
+(`Scope.Leftover`), so Shift+1 still types "!" in the address bar or a name.
+
 The sidebar itself is put away and brought back by the button after the window's menu, or "Toggle sidebar" (F9, in
-the View keys): the listing takes its room, and the toolbar stays as it is. It is kept for the explorer's windows and
+the Sidebar keys): the listing takes its room, and the toolbar stays as it is. It is kept for the explorer's windows and
 for pickers each (`Preferences.sidebarShown`), and reaches every window of that kind as quick access does.
 
 The store is a file, `$XDG_CONFIG_HOME/prism/preferences.json`. A process has one store of it (`preferencesHere`,

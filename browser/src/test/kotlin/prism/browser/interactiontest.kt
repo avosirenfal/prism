@@ -1360,6 +1360,32 @@ class InteractionTest {
 	}
 
 	@Test
+	fun shiftAndADigitOpenThatRowOfTheSidebar_EachRowSayingItsKey() =
+		picking(Choosing.Exploring()) { session ->
+			val rows = session.state.value.sidebarRows
+
+			// The first five rows each say the key that opens them, as a menu says an entry's; the sixth says none.
+			onNodeWithTag(
+				"place-keys:${rows[0].label}",
+				useUnmergedTree = true,
+			).assertTextEquals("Shift+1")
+			onNodeWithTag(
+				"place-keys:${rows[4].label}",
+				useUnmergedTree = true,
+			).assertTextEquals("Shift+5")
+			onNodeWithTag(
+				"place-keys:${rows[5].label}",
+				useUnmergedTree = true,
+			).assertDoesNotExist()
+
+			// From the listing: the first row, the Recents page.
+			row("todo.txt").performClick()
+			focused().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.One) } }
+			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.at == Location.Recents }
+			assertEquals(BrowserEvent.OpenedRecents, openingOf(rows[0]))
+		}
+
+	@Test
 	fun theSidebarIsPutAwayByItsButtonAndItsKey_AndTheListingTakesItsRoom() =
 		picking(Choosing.Exploring()) { session ->
 			val wide =

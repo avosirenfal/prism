@@ -498,6 +498,14 @@ class ExploreTest {
 		assertEquals(listOf(Effect.FoldSidebar(fold, true)), folding.effects)
 		assertTrue(explorerGroup.folded)
 		assertEquals(emptyList<SidebarItem>(), explorerGroup.shown)
+		// The keys that open a row by where it is count what is shown, in order, the most particular first: the
+		// explorer's folded away, the file systems come next.
+		assertEquals(
+			listOf("exports", "art", "downloads") +
+				folding.state.sidebar.drives
+					.map { it.label },
+			folding.state.sidebarRows.map { it.label },
+		)
 		assertFalse(
 			folding.state.sidebar
 				.groups(Context.Explorer)

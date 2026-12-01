@@ -416,6 +416,12 @@ private fun windowAction(
 			Action.ViewList -> BrowserEvent.Viewed(Layout.List)
 			Action.ViewGallery -> BrowserEvent.Viewed(Layout.Gallery)
 			Action.ToggleSidebar -> BrowserEvent.ToggledSidebar
+			// A row of the sidebar as it is shown, where this window has one and the row is there.
+			in Action.SIDEBAR ->
+				state.sidebarRows
+					.takeIf { state.sidebared }
+					?.getOrNull(Action.SIDEBAR.indexOf(action))
+					?.let(::openingOf)
 			Action.ZoomIn -> BrowserEvent.Zoomed(1)
 			Action.ZoomOut -> BrowserEvent.Zoomed(-1)
 			Action.ZoomReset -> BrowserEvent.Unzoomed
@@ -992,15 +998,9 @@ private fun SidebarPane(
 	val type = LocalType.current
 	val sidebar = state.sidebar
 
-	// A picker chooses files for another application: the trash, whose entries it cannot give, is an explorer's.
-	val groups =
-		sidebar.groups(
-			state.context,
-			trash = state.choosing is Choosing.Exploring,
-			program = state.asker?.name,
-		)
-
-	// What the arrows move through: what is shown, a group folded away having nothing shown but its heading.
+	val groups = state.sidebarGroups
+	// What the arrows move through, and what the keys that open a row count: what is shown, a group folded away
+	// having nothing shown but its heading.
 	val items = groups.flatMap { it.shown }
 	val menus = rememberContextMenus<BrowserEvent>()
 	val bindings = LocalBindings.current
@@ -1061,6 +1061,12 @@ private fun SidebarPane(
 
 					PlaceRow(
 						item,
+						// The key that opens it, as a menu says its key beside it: the first rows', by where they are.
+						Action.SIDEBAR
+							.getOrNull(index)
+							?.let(bindings::of)
+							?.firstOrNull()
+							?.toString(),
 						current = isShown(item),
 						keyed = felt.ringed && index == at,
 						opensOnDrop = item.path != state.folder,
@@ -1156,6 +1162,7 @@ private fun GroupHeading(group: Sidebar.Group, onEvent: (BrowserEvent) -> Unit) 
 @Composable
 private fun PlaceRow(
 	item: SidebarItem,
+	keys: String?,
 	current: Boolean,
 	keyed: Boolean,
 	opensOnDrop: Boolean,
@@ -1216,7 +1223,16 @@ private fun PlaceRow(
 			style = if (current) type.strong else type.body,
 			maxLines = 1,
 			overflow = TextOverflow.Ellipsis,
+			modifier = Modifier.weight(1f),
 		)
+		keys?.let {
+			Text(
+				it,
+				style = type.muted.copy(color = palette.textFaint),
+				maxLines = 1,
+				modifier = Modifier.testTag("place-keys:${item.label}"),
+			)
+		}
 	}
 }
 

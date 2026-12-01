@@ -1925,6 +1925,21 @@ data class BrowserState(
 		chose.kind?.let { Context.Picker(it, asker?.key) }
 			?: Context.Explorer
 
+	/**
+	 * The sidebar's groups, as this window shows them: a picker leaves out the trash, whose entries it cannot give
+	 * an application; and a picker's program's group is headed by its name.
+	 */
+	val sidebarGroups: List<Sidebar.Group>
+		get() =
+			sidebar.groups(
+				context,
+				trash = chose is Choosing.Exploring,
+				program = asker?.name,
+			)
+
+	/** The rows of the sidebar as it is shown, in order: none of a group folded away. */
+	val sidebarRows: List<SidebarItem> get() = sidebarGroups.flatMap { it.shown }
+
 	/** What the window is for, as how its listings look goes. */
 	val role: Role get() =
 		if (chose is Choosing.Exploring)
