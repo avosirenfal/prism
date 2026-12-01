@@ -507,6 +507,30 @@ class QuickAccess private constructor(
 	fun keyingDrive(path: Path, keys: List<String>): QuickAccess =
 		of(pins, unpinned, filesystems, drives + (path to keys.toPersistentList()))
 
+	/**
+	 * These, with the keys of each pin and each drive that [edited] has otherwise than [since] had them: as [edited] has
+	 * them, on these pins, whatever else was changed in them meanwhile (a folder pinned, or moved, in another window).
+	 */
+	fun keyedAs(edited: QuickAccess, since: QuickAccess): QuickAccess {
+		fun keysOf(quick: QuickAccess, pin: Pin): List<String>? =
+			quick.pins.firstOrNull { it.spot == pin.spot && it.reach == pin.reach }?.keys
+
+		return of(
+			pins.map { pin ->
+				keysOf(edited, pin)
+					?.takeIf { it != keysOf(since, pin) }
+					?.let { pin.copy(keys = it.toPersistentList()) }
+					?: pin
+			},
+			unpinned,
+			filesystems,
+			(drives.keys + edited.drives.keys + since.drives.keys).associateWith { path ->
+				edited.drives[path].orEmpty().takeIf { it != since.drives[path].orEmpty() }
+					?: drives[path].orEmpty()
+			},
+		)
+	}
+
 	/** These, with the file systems shown under them in the windows for [role], or not. */
 	fun showingFilesystems(role: Role, shown: Boolean): QuickAccess =
 		QuickAccess(pins, unpinned, filesystems.with(role, shown), drives)

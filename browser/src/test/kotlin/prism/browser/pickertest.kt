@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -14,7 +15,10 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.Density
 import java.nio.file.Path
 import java.time.Instant
@@ -45,6 +49,7 @@ import prism.preferences.Kind
 import prism.preferences.Layout
 import prism.preferences.Order
 import prism.preferences.PickerKind
+import prism.preferences.Preferences
 import prism.preferences.QuickAccess
 import prism.preferences.Reach
 import prism.preferences.Role
@@ -255,6 +260,79 @@ class PickerTest {
 				renderedPng(saving(arranging = true), 1100, 760, palette, scale = 2f),
 			)
 		}
+	}
+
+	/**
+	 * The window that binds a key to a place of the sidebar, a key pressed in it: what it would outweigh, and what would
+	 * outweigh it, where each is heard. Drawn in a window of the test's, since the key is pressed in it.
+	 */
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun theWindowThatBindsAKeySaysWhatElseHasIt() {
+		val gimp = AppKey.of("org.gimp.GIMP")!!
+		val downloads = Spot.Folder(home.resolve("Downloads"))
+		val exports = Spot.Folder(home.resolve("Exports"))
+
+		val quick =
+			QuickAccess.DEFAULT
+				.pinning(downloads, Reach.Pickers)
+				.pinning(exports, Reach.Picker(PickerKind.Save))
+				.pinning(Spot.Folder(home.resolve("Art")), Reach.Program(gimp))
+				.let {
+					it.keying(
+						it.pins.indexOfFirst { pin ->
+							pin.spot == exports
+						},
+						listOf("Ctrl+1"),
+					)
+				}.let {
+					it.keying(
+						it.pins.indexOfFirst { pin ->
+							pin.spot == downloads
+						},
+						listOf("Alt+D"),
+					)
+				}
+
+		val state =
+			fixture(Choosing.SaveAs("cat.png")).let {
+				it.copy(
+					sidebar = it.sidebar.copy(quick = quick),
+					asker = Asker(gimp, "GIMP"),
+					binding = Bound.Pinned(downloads, Reach.Pickers),
+				)
+			}
+
+		val keymap = Keymap.of(Preferences.DEFAULT.arranging(quick), state.sidebar)
+
+		for ((tone, palette) in listOf("light" to Palette.Light, "dark" to Palette.Dark))
+			runSkikoComposeUiTest(Size(2200f, 1520f), Density(2f)) {
+				setContent {
+					BrowserTheme(palette) {
+						CompositionLocalProvider(
+							LocalMotion provides false,
+							LocalKeymap provides keymap,
+							LocalBindings provides keymap.heardIn(state.context),
+						) { FileBrowser(state) }
+					}
+				}
+				waitForIdle()
+				onNodeWithTag("bind-field").performKeyInput {
+					withKeyDown(Key.CtrlLeft) { pressKey(Key.One) }
+				}
+				waitForIdle()
+				onNodeWithTag("bind-clash:Overrides", useUnmergedTree = true).assertExists()
+				onNodeWithTag("bind-clash:Overridden by", useUnmergedTree = true).assertExists()
+				screenshot(
+					"bind-$tone",
+					onNodeWithTag("bind").captureToImage().toAwtImage().let { image ->
+						java.io
+							.ByteArrayOutputStream()
+							.also { javax.imageio.ImageIO.write(image, "png", it) }
+							.toByteArray()
+					},
+				)
+			}
 	}
 
 	/**

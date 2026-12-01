@@ -215,9 +215,19 @@ fun FileBrowser(
 	/** What a window's action (or one left to the window) does. */
 	fun act(action: Action): Boolean = windowAction(action, current, stops, latest)
 
+	/** A place of the sidebar opened by its key: where the window has a sidebar to open it from. */
+	fun open(place: OpenPlace): Boolean =
+		current.sidebared.also { sidebared ->
+			if (sidebared)
+				latest(openingOf(place.item))
+		}
+
 	// The mouse's buttons, read from AWT by whoever runs the browser, bound as the keys are.
 	LaunchedEffect(mouseChords, bindings) {
-		mouseChords.collect { chord -> bindings.window(chord)?.let(::act) }
+		mouseChords.collect { chord ->
+			bindings.window(chord)?.let(::act)
+				?: bindings.opened(chord)?.let(::open)
+		}
 	}
 
 	/** The text search [key] opens, opened on everything shown: whether it opens one. */
@@ -270,7 +280,7 @@ fun FileBrowser(
 				.usedBy(keyboard)
 				.zoomedByWheel { latest(BrowserEvent.Zoomed(it)) }
 				.onPreviewKeyEvent { shortcut(it, bindings, ::act) || searched(it) }
-				.onKeyEvent { afterwards(it, bindings, ::act) },
+				.onKeyEvent { afterwards(it, bindings, ::act, ::open) },
 		) {
 			Column(Modifier.fillMaxSize()) {
 				Toolbar(state, stops, onEvent)
@@ -312,6 +322,17 @@ fun FileBrowser(
 			}
 			if (state.arrangingQuick)
 				QuickAccessLayer(state.sidebar, state.context, state.asker?.name, state.home, onEvent)
+			state.binding?.let { bound ->
+				val keymap = LocalKeymap.current
+				val asker = state.asker
+
+				BindLayer(bound, keymap, program = { key ->
+					asker?.takeIf { it.key == key }?.name
+						?: key.id
+				}) { made ->
+					latest(made?.let { BrowserEvent.Rebound(keymap, it) } ?: BrowserEvent.Binding(null))
+				}
+			}
 			state.notice?.let { NoticeLayer(it, onEvent) }
 			// What is waited on, over everything, where nothing is asking: a notice is answered first.
 			if (state.notice == null)
@@ -370,11 +391,14 @@ private fun afterwards(
 	key: KeyEvent,
 	bindings: Bindings,
 	act: (Action) -> Boolean,
+	open: (OpenPlace) -> Boolean,
 ): Boolean {
 	if (key.type != KeyEventType.KeyDown)
 		return false
 
-	return Chord.of(key)?.let(bindings::leftover)?.let(act) ?: false
+	val chord = Chord.of(key) ?: return false
+
+	return bindings.leftover(chord)?.let(act) ?: bindings.opened(chord)?.let(open) ?: false
 }
 
 /**
@@ -1061,12 +1085,15 @@ private fun SidebarPane(
 
 					PlaceRow(
 						item,
-						// The key that opens it, as a menu says its key beside it: the first rows', by where they are.
-						Action.SIDEBAR
-							.getOrNull(index)
-							?.let(bindings::of)
-							?.firstOrNull()
-							?.toString(),
+						// The key that opens it, as a menu says its key beside it: its own, where it has one; else, of
+						// the first rows, the one that opens a row where it is.
+						(
+							bindings.opening(item)
+								?: Action.SIDEBAR
+									.getOrNull(index)
+									?.let(bindings::of)
+									?.firstOrNull()
+						)?.toString(),
 						current = isShown(item),
 						keyed = felt.ringed && index == at,
 						opensOnDrop = item.path != state.folder,
@@ -1638,6 +1665,13 @@ private fun ListingPane(
 						return true
 					}
 				}
+				// A place of the sidebar, opened by its own key.
+				is OpenPlace ->
+					if (state.sidebared) {
+						onEvent(openingOf(action.item))
+
+						return true
+					}
 				// One of the user's own, done to the rows chosen (or the folder shown), where it is offered for them.
 				is Custom -> {
 					val subject = subjectOf(targets())

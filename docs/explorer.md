@@ -196,6 +196,35 @@ program, for every picker, for every window, then the file systems; a group fold
 of those rows says its key at its end, faint, as a menu says an entry's. They are heard where no field types them
 (`Scope.Leftover`), so Shift+1 still types "!" in the address bar or a name.
 
+### Keys, and the windows that hear them
+
+A key is bound to an action of the explorer's, heard in an explorer, and in every picker too where pickers have no keys
+of their own; to an action of the pickers' own, heard in every picker; or to a place of the sidebar, heard wherever the
+place is shown: a pin's keys are kept with the pin (`Pin.keys`), and go with it when it is unpinned, and a drive's are
+kept by where it is mounted (`QuickAccess.drives`), heard wherever the file systems are shown (`keymap.kt`). So one key
+can be two things' in two windows, Ctrl+1 one folder in GIMP's pickers and another in Inkscape's, and two things' in
+one: there the more particular is the one heard, as quick access's groups are ordered (`Windows.specificity`): a kind of
+picker's over a program's, a program's over every picker's, every picker's over an explorer's and every window's. What
+a window hears is its role's actions and its sidebar's places laid on one another in that order, each taking its keys
+from what is under it (`Keymap.heardIn`), so no window has two things to do for one key. A place's key is heard where
+no field types it (`Scope.Leftover`), as Shift and a digit are.
+
+### Binding a key
+
+![The window that binds a key](bind.png)
+
+"Bind shortcut…", in the menu of anything the sidebar shows, opens a window that binds a key to it (`bind.kt`). A key
+pressed in its field, or a mouse button pressed over it (the middle, back or forward), is the key offered; Escape
+leaves, and Tab goes on to the buttons, so neither is offered. Under it: where it works ("Works in", the windows its
+pin is shown in); the keys it has ("Current"), each taken away by its ×; and what else has the key offered, where both
+would be heard (`Keymap.clashes`): what is as particular, which loses the key ("Replaces", in red); what is less
+particular, which keeps it everywhere this is not heard ("Overrides"); and what is more particular, heard instead of
+this where both are ("Overridden by"), each with where. So a key bound for every picker on one of their pins outweighs
+"List view" in pickers, which keeps it in the explorer, and is outweighed in save pickers by what is pinned for them
+with the same key; and a key on a pin for save pickers is no clash for one on a pin for open pickers, since no window
+shows both. "Apply" keeps it, written to the preferences as they are then (`Keymap.applied`): the sets of keys that
+changed, and the keys of the pins and drives that did, on quick access as it is, whatever else changed meanwhile.
+
 The sidebar itself is put away and brought back by the button after the window's menu, or "Toggle sidebar" (F9, in
 the Sidebar keys): the listing takes its room, and the toolbar stays as it is. It is kept for the explorer's windows and
 for pickers each (`Preferences.sidebarShown`), and reaches every window of that kind as quick access does.

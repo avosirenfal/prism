@@ -622,7 +622,7 @@ private fun labelOf(entry: Sidebar.Entry): String =
 	entry.item?.label ?: (entry.pin.spot as? Spot.Own)?.place?.let(::nameOf).orEmpty()
 
 /** What one of prism's own places is called where the desktop does not name it (it is not on this computer). */
-private fun nameOf(builtin: Builtin): String =
+internal fun nameOf(builtin: Builtin): String =
 	when (builtin) {
 		Builtin.Home -> "Home"
 		Builtin.Desktop -> "Desktop"

@@ -798,6 +798,9 @@ tailrec fun Step.settled(services: Services): BrowserState {
 	effects.filterIsInstance<Effect.FoldRecents>().forEach { fold ->
 		services.preferences.update { folding(fold.section, fold.collapsed) }
 	}
+	effects.filterIsInstance<Effect.Rekey>().forEach { rekey ->
+		services.preferences.update { rekey.to.applied(this, since = rekey.from) }
+	}
 	effects.filterIsInstance<Effect.FoldSidebar>().forEach { fold ->
 		services.preferences.update { foldingSidebar(fold.fold, fold.folded) }
 	}

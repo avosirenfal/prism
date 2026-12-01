@@ -10,9 +10,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import prism.preferences.DateFormat
 import prism.preferences.PreferenceStore
-import prism.preferences.Role
 import prism.preferences.Scales
 import prism.preferences.Typography
 import prism.preferences.preferences
@@ -56,29 +57,48 @@ fun HostedBrowser(
 		}
 
 	val set by preferences.preferences.collectAsState()
-	// A picker's keys are its own where the user has given pickers their own; what a session is, it stays.
-	val role =
-		remember(session) {
-			if (session.state.value.choosing is Choosing.Exploring)
-				Role.Explorer
-			else
-				Role.Picker
-		}
-	val bindings = remember(set, role) { Bindings.of(set, role) }
 
 	HostedWindow(window, palette, set.typography, set.dates) {
-		CompositionLocalProvider(
-			LocalBindings provides bindings,
-			LocalSidebarScale provides
-				set.scales.sidebar.coerceIn(
-					Scales.SMALLEST,
-					Scales.LARGEST,
-				),
-			LocalRows provides set.rows,
-		) {
-			Box(Modifier.fillMaxSize().mouseChords { chords.tryEmit(it) }) {
-				SessionBrowser(session, mouseChords = chords)
+		HearingKeys(session, preferences) {
+			CompositionLocalProvider(
+				LocalSidebarScale provides
+					set.scales.sidebar.coerceIn(
+						Scales.SMALLEST,
+						Scales.LARGEST,
+					),
+				LocalRows provides set.rows,
+			) {
+				Box(Modifier.fillMaxSize().mouseChords { chords.tryEmit(it) }) {
+					SessionBrowser(session, mouseChords = chords)
+				}
 			}
 		}
 	}
+}
+
+/**
+ * [content], hearing the keys [session]'s window hears as [preferences] bind them ([LocalBindings]), with every key
+ * they bind to say what a key bound anew would clash with ([LocalKeymap]): changing as the preferences change, and as
+ * what the window's sidebar shows does.
+ */
+@Composable
+fun HearingKeys(
+	session: Session,
+	preferences: PreferenceStore,
+	content: @Composable () -> Unit,
+) {
+	val set by preferences.preferences.collectAsState()
+	// Which window this is, and what its sidebar shows: what decides which keys it hears. What a session is, it stays;
+	// what its sidebar shows changes as the preferences do.
+	val seen by remember(session) {
+		session.state.map { it.sidebar to it.context }.distinctUntilChanged()
+	}.collectAsState(session.state.value.let { it.sidebar to it.context })
+	val keymap = remember(set, seen.first) { Keymap.of(set, seen.first) }
+	val bindings = remember(keymap, seen.second) { keymap.heardIn(seen.second) }
+
+	CompositionLocalProvider(
+		LocalBindings provides bindings,
+		LocalKeymap provides keymap,
+		content = content,
+	)
 }

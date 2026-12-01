@@ -571,6 +571,16 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 			}
 		is BrowserEvent.Arranged -> state.arranging(event.quick)
 		is BrowserEvent.ArrangingQuickAccess -> Step(state.copy(arrangingQuick = event.open))
+		is BrowserEvent.Binding -> Step(state.copy(binding = event.bound))
+		// The sidebar shows what the keys of its places are at once, as quick access arranged does.
+		is BrowserEvent.Rebound ->
+			Step(
+				state.copy(
+					binding = null,
+					sidebar = state.sidebar.copy(quick = event.to.sidebar.quick),
+				),
+				listOf(Effect.Rekey(event.from, event.to)).toPersistentList(),
+			)
 		// Where the terminal chosen has no place for a folder, nothing opens one in a folder: its menu item is off.
 		is BrowserEvent.OpenedTerminal ->
 			(event.folder ?: state.folder)

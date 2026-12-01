@@ -181,6 +181,7 @@ val BUILTINS: Map<String, Builtin> =
 		),
 		Builtin("builtin.pin-picker", "Pin only for this picker", "Pickers only"),
 		Builtin("builtin.unpin", "Unpin from sidebar", "Items in the sidebar"),
+		Builtin("builtin.bind", "Bind shortcut…", "Items in the sidebar"),
 		Builtin("builtin.terminal", "Open terminal here", "Explorer only"),
 		Builtin("builtin.trash", "Move to trash"),
 		Builtin("builtin.erase", "Delete permanently", "Explorer only"),
@@ -309,6 +310,7 @@ private val SIDEBAR_HOLDS =
 		"builtin.open-in-new-window",
 		"builtin.properties",
 		"builtin.unpin",
+		"builtin.bind",
 		"builtin.arrange",
 	)
 
@@ -394,6 +396,7 @@ private val SIDEBAR: List<Placed> =
 		LINE,
 		slot("builtin.properties"),
 		LINE,
+		slot("builtin.bind"),
 		slot("builtin.unpin", SHIFT),
 		slot("builtin.arrange"),
 	)

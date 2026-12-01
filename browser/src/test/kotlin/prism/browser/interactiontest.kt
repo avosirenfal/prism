@@ -40,6 +40,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -160,14 +161,16 @@ class InteractionTest {
 
 			running[0] = session
 			BrowserTheme {
-				// The keys as a window has them: the defaults, and those of the actions that ship.
-				CompositionLocalProvider(
-					LocalBindings provides Bindings.of(Preferences()),
-					// Nothing moves for its own sake, so that the view comes to rest and can be looked at.
-					LocalMotion provides false,
-					LocalScrollSpeed provides speed,
-				) {
-					Box(width?.let { Modifier.width(it.value) } ?: Modifier) { SessionBrowser(session) }
+				// The keys as a window has them: the defaults, those of the actions that ship, and those its sidebar's
+				// places are given, as the preferences bind them.
+				HearingKeys(session, preferences) {
+					CompositionLocalProvider(
+						// Nothing moves for its own sake, so that the view comes to rest and can be looked at.
+						LocalMotion provides false,
+						LocalScrollSpeed provides speed,
+					) {
+						Box(width?.let { Modifier.width(it.value) } ?: Modifier) { SessionBrowser(session) }
+					}
 				}
 			}
 		}
@@ -1383,6 +1386,51 @@ class InteractionTest {
 			focused().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.One) } }
 			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.at == Location.Recents }
 			assertEquals(BrowserEvent.OpenedRecents, openingOf(rows[0]))
+		}
+
+	@Test
+	fun aShortcutIsBoundToARowOfTheSidebarFromItsMenu_SayingWhatElseHasIt() =
+		picking(Choosing.Exploring()) { session ->
+			fun quick() = session.state.value.sidebar.quick
+
+			// From the row's menu, the window that binds a key to it: for every window, as the row is pinned.
+			onNodeWithTag("place:Music").performMouseInput { rightClick(center) }
+			onNodeWithTag("menu:Bind shortcut…").performClick()
+			onNodeWithTag("bind").assertExists()
+			onNodeWithTag("bind-label", useUnmergedTree = true).assertTextEquals("Music")
+			onNodeWithTag(
+				"bind-where",
+				useUnmergedTree = true,
+			).assertTextEquals("Explorer and pickers")
+			onNodeWithTag("bind-none", useUnmergedTree = true).assertExists()
+			onNodeWithTag("bind-apply").assertIsNotEnabled()
+
+			// Ctrl+1 is the list's, in every window, as particular: it would be taken from it.
+			onNodeWithTag("bind-field").performKeyInput {
+				withKeyDown(Key.CtrlLeft) { pressKey(Key.One) }
+			}
+			waitForIdle()
+			onNodeWithTag("bind-pressed", useUnmergedTree = true).assertTextEquals("Ctrl+1")
+			onNodeWithTag("bind-clash:Replaces", useUnmergedTree = true).assertExists()
+			onNode(
+				hasText("List view · Explorer and pickers"),
+				useUnmergedTree = true,
+			).assertExists()
+			onNodeWithTag("bind-apply").performClick()
+			waitUntil(timeoutMillis = TIMEOUT) {
+				quick().pins.any { it.spot == Spot.Own(Builtin.Music) && it.keys == listOf("Ctrl+1") }
+			}
+			onNodeWithTag("bind").assertDoesNotExist()
+			// The row says its own key now; and the key opens it, from the listing.
+			onNodeWithTag("place-keys:Music", useUnmergedTree = true).assertTextEquals("Ctrl+1")
+			row("todo.txt").performClick()
+			focused().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.One) } }
+			waitUntil(timeoutMillis = TIMEOUT) {
+				session.state.value.folder
+					?.fileName
+					?.toString() ==
+					"Music"
+			}
 		}
 
 	@Test

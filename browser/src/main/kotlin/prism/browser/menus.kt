@@ -836,6 +836,11 @@ private fun sidebarSlots(
 				}
 			}
 		}
+		state.sidebar.boundOf(item, state.context)?.let { bound ->
+			slot("builtin.bind") {
+				item("Bind shortcut…", BrowserEvent.Binding(bound), id = "builtin.bind")
+			}
+		}
 		if (item !is SidebarItem.Drive) {
 			unpinning(item)
 			slot("builtin.arrange") {

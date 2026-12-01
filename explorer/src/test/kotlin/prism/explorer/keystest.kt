@@ -94,6 +94,7 @@ class KeysTest {
 				KeyGroups.Places,
 				KeyGroups.Finding,
 				KeyGroups.View,
+				KeyGroups.Sidebar,
 				KeyGroups.Cursor,
 				KeyGroups.Choosing,
 				KeyGroups.Files,

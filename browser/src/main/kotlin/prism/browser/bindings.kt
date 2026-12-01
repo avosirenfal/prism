@@ -596,6 +596,19 @@ class Bindings(
 	/** What [chord] does where whatever had the keyboard did not use it. */
 	fun leftover(chord: Chord): Action? = find(chord) { it == Scope.Leftover } as? Action
 
+	/** The first key that opens [item], a row of the sidebar, where any does. */
+	fun opening(item: SidebarItem): Chord? =
+		chords.entries
+			.firstOrNull { (bound, its) ->
+				bound is OpenPlace && bound.item == item &&
+					its.isNotEmpty()
+			}?.value
+			?.first()
+
+	/** The place of the sidebar [chord] opens, where whatever had the keyboard did not use it. */
+	fun opened(chord: Chord): OpenPlace? =
+		byChord[chord]?.filterIsInstance<OpenPlace>()?.firstOrNull()
+
 	/** These, with [action]'s chords [chords]. */
 	fun with(action: Bindable, chords: List<Chord>): Bindings =
 		Bindings(this.chords + (action to chords), keyboard)
@@ -659,7 +672,7 @@ class Bindings(
 	 * heard where [action]'s is. What is heard only in the search's window shares no chord with what is heard
 	 * outside it.
 	 */
-	private fun same(action: Bindable, chord: Chord, other: Bindable, its: Chord): Boolean =
+	internal fun same(action: Bindable, chord: Chord, other: Bindable, its: Chord): Boolean =
 		action.inSearch == other.inSearch &&
 			(
 				its == chord ||

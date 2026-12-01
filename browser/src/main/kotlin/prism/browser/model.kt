@@ -1471,15 +1471,18 @@ data class Sidebar(
 	): List<Group> {
 		val pinned = quick.shownIn(context)
 
+		// A place is the same place however it is pinned: one of prism's own folders, and a folder pinned at its path.
+		fun placeOf(item: SidebarItem): Any = item.path ?: item
+
 		val placed =
 			reachesOf(context).fold(emptyList<Pair<Reach, List<SidebarItem>>>()) { groups, reach ->
-				val before = groups.flatMap { it.second }.toSet()
+				val before = groups.flatMap { it.second }.map(::placeOf).toSet()
 				val items =
 					pinned
 						.filter { it.reach.grouped == reach }
 						.mapNotNull { itemOf(it.spot) }
-						.filter { (trash || it != SidebarItem.Trash) && it !in before }
-						.distinct()
+						.filter { (trash || it != SidebarItem.Trash) && placeOf(it) !in before }
+						.distinctBy(::placeOf)
 
 				groups + (reach to items)
 			}
@@ -1571,6 +1574,23 @@ data class Sidebar(
 
 	/** Whether a window for [context] has [path] in its quick access. */
 	fun shows(path: Path, context: Context): Boolean = quick.shows(spotOf(path), context)
+
+	/**
+	 * What a key bound to [item], a row of the sidebar of a window for [context], is bound to: the pin it is shown for
+	 * there, the most particular of those that show it; or the drive. None, for a row no pin shows there.
+	 */
+	fun boundOf(item: SidebarItem, context: Context): Bound? =
+		when (item) {
+			is SidebarItem.Drive -> Bound.Drive(item.path)
+			else ->
+				item.spot?.let { spot ->
+					quick
+						.shownIn(context)
+						.filter { it.spot == spot }
+						.maxByOrNull { it.reach.specificity }
+						?.let { Bound.Pinned(it.spot, it.reach) }
+				}
+		}
 
 	/** What [spot] shows: one of prism's pages, or one of its own folders where it is there; or a folder pinned. */
 	fun itemOf(spot: Spot): SidebarItem? =
@@ -1823,6 +1843,8 @@ data class BrowserState(
 	val acceptLabel: String? = null,
 	/** Whether the window that arranges quick access is open over the browser. */
 	val arrangingQuick: Boolean = false,
+	/** What the window that binds a key is open for, over the browser: none, where it is not open. */
+	val binding: Bound? = null,
 	/**
 	 * The program the picker is for, where the desktop could tell which: whose recent folders are its own, and whose
 	 * pins its sidebar shows.

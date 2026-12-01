@@ -462,6 +462,14 @@ class ExploreTest {
 			),
 			headed(Context.Picker(PickerKind.Open, AppKey.of("org.inkscape.Inkscape"))).take(2),
 		)
+
+		// The home folder pinned as a folder, by hand, beside prism's own: one place, shown once.
+		val twice = sidebar.copy(quick = quick.pinning(Spot.Folder(root), Reach.Everywhere))
+
+		assertEquals(
+			1,
+			twice.groups(Context.Explorer).flatMap { it.items }.count { it.path == root },
+		)
 		// A program's heading is its id where nothing names it; the explorer shows none of it.
 		assertEquals("org.gimp.GIMP" to listOf("art"), headed(saves)[1])
 		assertEquals(

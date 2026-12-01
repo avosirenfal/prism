@@ -526,6 +526,10 @@ class Session(
 				scope.launch(io) {
 					services.preferences.update { showingSidebar(effect.role, effect.shown) }
 				}
+			is Effect.Rekey ->
+				scope.launch(io) {
+					services.preferences.update { effect.to.applied(this, since = effect.from) }
+				}
 			is Effect.FoldSidebar ->
 				scope.launch(io) {
 					services.preferences.update { foldingSidebar(effect.fold, effect.folded) }

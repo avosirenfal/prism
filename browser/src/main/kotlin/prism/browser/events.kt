@@ -565,6 +565,20 @@ sealed interface BrowserEvent : Input {
 		val open: Boolean,
 	) : BrowserEvent
 
+	/** The window that binds a key opened for [bound], or closed, where it is none. */
+	data class Binding(
+		val bound: Bound?,
+	) : BrowserEvent
+
+	/**
+	 * Keys bound as [to] has them, where they were as [from] had them: a preference, so every window hears them; and
+	 * the window that binds them closed.
+	 */
+	data class Rebound(
+		val from: Keymap,
+		val to: Keymap,
+	) : BrowserEvent
+
 	/** A terminal opened in [folder]: the folder shown, where null. */
 	data class OpenedTerminal(
 		val folder: Path? = null,
@@ -1533,6 +1547,12 @@ sealed interface Effect {
 	data class FoldRecents(
 		val section: RecentSection,
 		val collapsed: Boolean,
+	) : Effect
+
+	/** The keys bound as [to] has them, where [from] had them otherwise: a preference, so every window hears them. */
+	data class Rekey(
+		val from: Keymap,
+		val to: Keymap,
 	) : Effect
 
 	/** [fold] of the sidebar kept [folded] away, or open: a preference, so every window, and the next, has it so. */
