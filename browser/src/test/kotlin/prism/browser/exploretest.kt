@@ -29,14 +29,20 @@ import prism.desktop.Places
 import prism.desktop.Read
 import prism.desktop.TerminalChoice
 import prism.desktop.freedesktop.FreedesktopTrash
+import prism.preferences.AppKey
 import prism.preferences.Builtin
+import prism.preferences.Context
+import prism.preferences.Fold
 import prism.preferences.Held
 import prism.preferences.MemoryPreferences
+import prism.preferences.PickerKind
+import prism.preferences.Pin
 import prism.preferences.Preferences
 import prism.preferences.QuickAccess
-import prism.preferences.QuickItem
+import prism.preferences.Reach
 import prism.preferences.Role
 import prism.preferences.ShownIn
+import prism.preferences.Spot
 import prism.preferences.preferences
 
 /**
@@ -302,9 +308,11 @@ class ExploreTest {
 	fun aPlacePinnedIsTheUsersPreferenceAndEveryWindowsSidebarFollowsIt() {
 		made("projects/x.txt")
 
+		val projects = root.resolve("projects")
+		val picker = Context.Picker(PickerKind.Open)
 		val explorer = explorer()
-		val pinning = step(explorer, BrowserEvent.Pinned(root.resolve("projects")))
-		val pinned = QuickAccess.DEFAULT.pinning(root.resolve("projects"), Role.Explorer)
+		val pinning = step(explorer, BrowserEvent.Pinned(projects, Reach.Everywhere))
+		val pinned = QuickAccess.DEFAULT.pinning(Spot.Folder(projects), Reach.Everywhere)
 
 		assertEquals(listOf(Effect.Arrange(pinned)), pinning.effects)
 		pinning.settled(services())
@@ -317,67 +325,203 @@ class ExploreTest {
 				Answer.Placed(sidebarOf(desktop.places, root, preferences.preferences.value)),
 			).state
 
-		val shown = placed.sidebar.shown(Role.Explorer)
+		fun headed(sidebar: Sidebar, context: Context) =
+			sidebar.groups(context, trash = context == Context.Explorer).map { group ->
+				group.heading to group.items.map { it.label }
+			}
+
+		val quick = listOf("Recents", "System", "Home", "Trash", "projects")
 
 		assertEquals(
-			listOf("Recents", "System", "Home", "Trash", "projects"),
-			shown.map { it.label },
+			Sidebar.QUICK_ACCESS to quick,
+			headed(placed.sidebar, Context.Explorer).first(),
 		)
-		assertInstanceOf(SidebarItem.Pinned::class.java, shown.last())
-		// A folder new to quick access is shown in pickers too, until that is narrowed.
-		assertEquals(shown, placed.sidebar.shown(Role.Picker))
+		assertInstanceOf(
+			SidebarItem.Pinned::class.java,
+			placed.sidebar
+				.groups(Context.Explorer)
+				.first()
+				.items
+				.last(),
+		)
+		// Pinned in the explorer, it is pinned for every window: in a picker, under the explorer's heading, without the
+		// trash, whose entries no picker gives.
+		assertEquals(
+			"Explorer quick access" to quick - "Trash",
+			headed(placed.sidebar, picker).first(),
+		)
 
-		// One of prism's own is hidden, never removed; a folder pinned is unpinned. Both, from the windows of this
-		// one's kind alone: an explorer's are the explorer's, and a picker still shows them.
-		val home = shown.single { it is SidebarItem.Own }
+		// Taken off the explorer's windows, one of prism's own and a folder alike are the pickers' alone.
+		val home =
+			placed.sidebar.groups(Context.Explorer).first().items.single {
+				it is SidebarItem.Own
+			}
 
 		assertEquals(
-			listOf(Effect.Arrange(pinned.showing(Builtin.Home, Role.Explorer, false))),
+			listOf(Effect.Arrange(pinned.unpinning(Spot.Own(Builtin.Home), Context.Explorer))),
 			step(placed, BrowserEvent.Unpinned(home)).effects,
 		)
-		assertEquals(
-			listOf(Effect.Arrange(pinned.unpinning(root.resolve("projects"), Role.Explorer))),
-			step(placed, BrowserEvent.Unpinned(shown.last())).effects,
-		)
 
-		val unpinned = step(placed, BrowserEvent.Unpinned(shown.last())).state
+		val unpinned =
+			step(
+				placed,
+				BrowserEvent.Unpinned(
+					SidebarItem.Pinned(Place("projects", Place.Kind.Folder, projects)),
+				),
+			).state
 
 		assertEquals(
-			listOf("Recents", "System", "Home", "Trash"),
-			unpinned.sidebar.shown(Role.Explorer).map { it.label },
+			Sidebar.QUICK_ACCESS to listOf("Recents", "System", "Home", "Trash"),
+			headed(unpinned.sidebar, Context.Explorer).first(),
 		)
 		assertEquals(
-			listOf("Recents", "System", "Home", "Trash", "projects"),
-			unpinned.sidebar.shown(Role.Picker).map { it.label },
+			listOf(
+				"Picker quick access" to listOf("projects"),
+				"Explorer quick access" to listOf("Recents", "System", "Home"),
+			),
+			headed(unpinned.sidebar, picker).take(2),
 		)
-		// Pinned again in the explorer, it is the same entry, shown there again.
+		// Pinned again in the explorer, it is pinned as it was, for every window, where it was.
 		assertEquals(
 			listOf(Effect.Arrange(pinned)),
-			step(unpinned, BrowserEvent.Pinned(root.resolve("projects"))).effects,
+			step(unpinned, BrowserEvent.Pinned(projects, Reach.Everywhere)).effects,
 		)
 
 		// The file systems under quick access, where quick access says a window of this kind shows them.
 		assertEquals(
-			listOf("Quick access", Sidebar.FILESYSTEMS),
-			placed.sidebar.groups(Role.Explorer).map { it.heading },
+			listOf(Sidebar.QUICK_ACCESS, Sidebar.FILESYSTEMS),
+			placed.sidebar.groups(Context.Explorer).map { it.heading },
 		)
 
 		val without =
-			placed.sidebar.copy(quick = pinned.showingFilesystems(Role.Explorer, false))
+			placed.sidebar.copy(
+				quick = pinned.showingFilesystems(Role.Explorer, false),
+			)
 
-		assertEquals(listOf("Quick access"), without.groups(Role.Explorer).map { it.heading })
 		assertEquals(
-			listOf("Quick access", Sidebar.FILESYSTEMS),
-			without.groups(Role.Picker).map { it.heading },
+			listOf(Sidebar.QUICK_ACCESS),
+			without.groups(Context.Explorer).map {
+				it.heading
+			},
 		)
-		// Pinning what quick access shows changes nothing; pinning one of prism's own that is hidden shows it again.
-		assertEquals(emptyList<Effect>(), step(placed, BrowserEvent.Pinned(root)).effects)
+		assertEquals(
+			listOf("Explorer quick access", Sidebar.FILESYSTEMS),
+			without.groups(picker).map { it.heading },
+		)
+		// Pinning what quick access shows changes nothing; pinning one of prism's own taken off pins it as it was.
+		assertEquals(
+			emptyList<Effect>(),
+			step(placed, BrowserEvent.Pinned(root, Reach.Everywhere)).effects,
+		)
 
 		val hidden = step(placed, BrowserEvent.Unpinned(home)).state
 
 		assertEquals(
 			listOf(Effect.Arrange(pinned)),
-			step(hidden, BrowserEvent.Pinned(root)).effects,
+			step(hidden, BrowserEvent.Pinned(root, Reach.Everywhere)).effects,
+		)
+	}
+
+	@Test
+	fun aPickersSidebarShowsWhatIsPinnedForItsKindAndItsProgramFirst_EachPlaceOnce_AndFoldsAway() {
+		made("art/a.png", "exports/b.png", "downloads/c.txt")
+
+		val gimp = AppKey.of("org.gimp.GIMP")!!
+		val saves = Context.Picker(PickerKind.Save, gimp)
+		val art = root.resolve("art")
+		val exports = root.resolve("exports")
+		val downloads = root.resolve("downloads")
+		val quick =
+			QuickAccess.DEFAULT
+				.pinning(Spot.Folder(downloads), Reach.Pickers)
+				.pinning(Spot.Folder(art), Reach.Program(gimp))
+				.pinning(Spot.Folder(exports), Reach.Picker(PickerKind.Save))
+				// Pinned for every picker too, it is shown once, where it is pinned most particularly.
+				.pinning(Spot.Folder(exports), Reach.Pickers)
+		val sidebar = sidebarOf(desktop.places, root, Preferences.DEFAULT.arranging(quick))
+
+		fun headed(context: Context, program: String? = null) =
+			sidebar.groups(context, trash = false, program = program).map { group ->
+				group.heading to group.items.map { it.label }
+			}
+
+		assertEquals(
+			listOf(
+				"Save pickers" to listOf("exports"),
+				"GIMP" to listOf("art"),
+				"Picker quick access" to listOf("downloads"),
+				"Explorer quick access" to listOf("Recents", "System", "Home"),
+			),
+			headed(saves, "GIMP").take(4),
+		)
+		// Another program's, or another kind's, shows none of what is pinned for GIMP's, or for saving.
+		assertEquals(
+			listOf(
+				"Picker quick access" to listOf("downloads", "exports"),
+				"Explorer quick access" to listOf("Recents", "System", "Home"),
+			),
+			headed(Context.Picker(PickerKind.Open, AppKey.of("org.inkscape.Inkscape"))).take(2),
+		)
+		// A program's heading is its id where nothing names it; the explorer shows none of it.
+		assertEquals("org.gimp.GIMP" to listOf("art"), headed(saves)[1])
+		assertEquals(
+			listOf(Sidebar.QUICK_ACCESS to listOf("Recents", "System", "Home", "Trash")),
+			sidebar.groups(Context.Explorer).take(1).map {
+				it.heading to
+					it.items.map { item -> item.label }
+			},
+		)
+		// Only the first of quick access's groups opens the window that arranges it.
+		assertEquals(
+			listOf(true, false, false, false),
+			sidebar.groups(saves).take(4).map {
+				it.arranged
+			},
+		)
+
+		// Folded away, a group's heading alone is shown, in every picker; the explorer's own group stays as it is.
+		val state =
+			opened(
+				Choosing.SaveAs("a.png"),
+				root,
+				root,
+				sidebar,
+			).state.copy(asker = Asker(gimp, "GIMP"))
+
+		val fold = Fold.Quick(Role.Picker, Reach.Everywhere)
+		val folding = step(state, BrowserEvent.Folded(fold, true))
+		val explorerGroup =
+			folding.state.sidebar
+				.groups(saves)
+				.single { it.fold == fold }
+
+		assertEquals(listOf(Effect.FoldSidebar(fold, true)), folding.effects)
+		assertTrue(explorerGroup.folded)
+		assertEquals(emptyList<SidebarItem>(), explorerGroup.shown)
+		assertFalse(
+			folding.state.sidebar
+				.groups(Context.Explorer)
+				.first()
+				.folded,
+		)
+		folding.settled(services())
+		assertEquals(setOf(fold), preferences.preferences.value.sidebarFolded)
+		assertEquals(
+			setOf(fold),
+			sidebarOf(desktop.places, root, preferences.preferences.value).folded,
+		)
+
+		// Pinned from the picker, a folder is pinned for every picker, for the program, or for its kind, as it says.
+		val pictures = root.resolve("art")
+
+		assertEquals(
+			quick.pinning(Spot.Folder(pictures), Reach.Pickers),
+			(
+				step(
+					state,
+					BrowserEvent.Pinned(pictures, Reach.Pickers),
+				).effects.single() as Effect.Arrange
+			).quick,
 		)
 	}
 
@@ -431,26 +575,32 @@ class ExploreTest {
 
 		val quick = quickAccessOf(older, known)
 
-		// The pins in their order, prism's own among them; those of prism's own they left out, hidden, since the user
-		// had unpinned them; and the Recents page, the System page and the trash, which are newer than they are, shown,
-		// where prism's own order puts them: the two pages before the first of prism's own, the trash after the last.
+		// The pins in their order, for every window, prism's own among them; those of prism's own they left out,
+		// unpinned, since the user had unpinned them; and the Recents page, the System page and the trash, which are
+		// newer than they are, pinned where prism's own order puts them: the two pages before the first of prism's
+		// own, the trash after the last.
 		assertEquals(
 			listOf(
-				QuickItem.Own(Builtin.Recents),
-				QuickItem.Own(Builtin.System),
-				QuickItem.Own(Builtin.Documents),
-				QuickItem.Pinned(Path.of("/srv/media")),
-				QuickItem.Own(Builtin.Home),
-				QuickItem.Own(Builtin.Desktop, ShownIn.NOWHERE),
-				QuickItem.Own(Builtin.Downloads, ShownIn.NOWHERE),
-				QuickItem.Own(Builtin.Pictures, ShownIn.NOWHERE),
-				QuickItem.Own(Builtin.Music, ShownIn.NOWHERE),
-				QuickItem.Own(Builtin.Videos, ShownIn.NOWHERE),
-				QuickItem.Own(Builtin.Trash),
+				Pin(Spot.Own(Builtin.Recents)),
+				Pin(Spot.Own(Builtin.System)),
+				Pin(Spot.Own(Builtin.Documents)),
+				Pin(Spot.Folder(Path.of("/srv/media"))),
+				Pin(Spot.Own(Builtin.Home)),
+				Pin(Spot.Own(Builtin.Trash)),
 			),
-			quick.items,
+			quick.pins,
 		)
-		// Nothing written by an older version: prism's own, every one shown.
+		assertEquals(
+			setOf(
+				Builtin.Desktop,
+				Builtin.Downloads,
+				Builtin.Pictures,
+				Builtin.Music,
+				Builtin.Videos,
+			),
+			quick.unpinned,
+		)
+		// Nothing written by an older version: prism's own, every one pinned for every window.
 		assertEquals(QuickAccess.DEFAULT, quickAccessOf(Preferences(), known))
 		// Once arranged, what the older version wrote is forgotten.
 		assertEquals(null, older.arranging(quick).pinned)

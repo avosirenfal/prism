@@ -5,21 +5,25 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
-import prism.browser.AppKey
+import prism.browser.Asker
 import prism.browser.Choosing
+import prism.browser.FileKind
 import prism.browser.Recents
 import prism.browser.TypeFilter
 import prism.browser.titleOf
+import prism.desktop.Applications
 import prism.desktop.FileTypes
 import prism.desktop.MimeType
 import prism.explorer.Answered
 import prism.explorer.Asking
+import prism.portal.AppId
 import prism.portal.Asked
 import prism.portal.ChooserRequest
 import prism.portal.FileFilter
 import prism.portal.Parent
 import prism.portal.Picked
 import prism.portal.initialChoices
+import prism.preferences.AppKey
 import prism.browser.Outcome as Ended
 
 /*
@@ -37,7 +41,7 @@ fun askingOf(
 	types: FileTypes,
 	home: Path,
 	recents: Recents = Recents(),
-	asker: AppKey? = null,
+	asker: Asker? = null,
 ): Asking {
 	val asked = request.asked
 
@@ -53,11 +57,20 @@ fun askingOf(
 				Choosing.SaveAs(
 					asked.name ?: asked.file?.fileName?.toString() ?: "",
 				)
-			is Asked.SavingMany -> Choosing.Folder()
+			is Asked.SavingMany -> Choosing.Folder(saving = true)
 		}
 
-	val folder = startOf(asked, asker, recents, home)
 	val (filters, filter) = filtersOf(asked, types)
+
+	// Where the picker opens goes by what kind of file it is for: what the filter in use at first admits.
+	val folder =
+		startOf(
+			asked,
+			asker?.key,
+			recents,
+			home,
+			filter ?: filters.firstOrNull()?.first,
+		)
 
 	return Asking(
 		title = asked.title.ifBlank { titleOf(choosing) },
@@ -72,17 +85,32 @@ fun askingOf(
 }
 
 /**
+ * The program [app] is, as the portal names it, and as the user does: what its desktop entry among [applications] calls
+ * it, and its id where none does; none, where the portal could not tell which.
+ */
+fun askerOf(app: AppId?, applications: Applications): Asker? =
+	AppKey.of(app?.id)?.let { key ->
+		Asker(
+			key,
+			applications.all().firstOrNull { it.id.removeSuffix(".desktop") == key.id }?.name
+				?: key.id,
+		)
+	}
+
+/**
  * Where the picker for [asked] opens: in the folder the application names (the one to show, or the one the file it
  * would save over is in), where that is [there]; otherwise where [app] was last answered from that is still there
- * ([Recents.start]: a picker of files, in the folder of the file it was last answered with, and failing that the
- * folder it last was; then any application's, the same way; a picker of folders, by the folders alone); and with
- * none of those, at [home].
+ * ([Recents.start]: a picker of files, where a file of the kind it is for ([kindsOf], by [filter], the filter in use
+ * at first) was last opened, or saved, by that program, and failing that by any; then in the folder of the file it was
+ * last answered with, and failing that the folder it last was; then any program's, the same way; a picker of folders,
+ * by the folders alone); and with none of those, at [home].
  */
 internal fun startOf(
 	asked: Asked,
 	app: AppKey?,
 	recents: Recents,
 	home: Path,
+	filter: TypeFilter? = null,
 	there: (Path) -> Boolean = { Files.isDirectory(it) },
 ): Path =
 	when (asked) {
@@ -90,8 +118,40 @@ internal fun startOf(
 		is Asked.Saving -> asked.folder ?: asked.file?.parent
 		is Asked.SavingMany -> asked.folder
 	}?.takeIf(there)
-		?: recents.start(app, picksFiles = picksFiles(asked), there)
+		?: recents.start(
+			app,
+			picksFiles(asked),
+			kindsOf(asked, filter),
+			directionOf(asked),
+			there,
+		)
 		?: home
+
+/**
+ * What kinds of file [asked] is for, as where such files were last picked goes: a save's, the kind of the name it
+ * suggests, or, where that has no extension, what its [filter] admits; an open's, what its [filter] admits. None, for
+ * a folder, or several files saved into one.
+ */
+internal fun kindsOf(asked: Asked, filter: TypeFilter?): Set<FileKind> {
+	val admitted = filter?.patterns?.let(FileKind::ofPatterns).orEmpty()
+
+	return when (asked) {
+		is Asked.Saving ->
+			(asked.name ?: asked.file?.fileName?.toString())
+				?.let(FileKind::of)
+				?.takeIf { it.isNotEmpty() }
+				?: admitted
+		is Asked.Opening -> if (asked.directory) emptySet() else admitted
+		is Asked.SavingMany -> emptySet()
+	}
+}
+
+/** Whether what [asked] picks is to be opened or saved. */
+private fun directionOf(asked: Asked): prism.browser.Picked =
+	when (asked) {
+		is Asked.Saving, is Asked.SavingMany -> prism.browser.Picked.Saved
+		is Asked.Opening -> prism.browser.Picked.Opened
+	}
 
 /** Whether what [asked] asks for is files: to open, or one to save; not a folder, to open or to save many into. */
 private fun picksFiles(asked: Asked): Boolean =

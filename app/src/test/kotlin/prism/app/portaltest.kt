@@ -14,8 +14,9 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import prism.browser.AppKey
+import prism.browser.Asker
 import prism.browser.Choosing
+import prism.browser.KindFolders
 import prism.browser.Recently
 import prism.browser.Recents
 import prism.browser.TypeFilter
@@ -33,7 +34,9 @@ import prism.portal.FileFilter
 import prism.portal.FilterRule
 import prism.portal.Parent
 import prism.portal.Picked
+import prism.preferences.AppKey
 import prism.browser.Outcome as Ended
+import prism.browser.Picked as BrowsedPicked
 
 /**
  * prism as the portal's file chooser, between the bus and the picker: what a request asks made into a picker, what
@@ -161,11 +164,59 @@ class PortalTest {
 		// Told a folder that is not there: as if it had not been told.
 		assertEquals(own, start(opening(folder = gone), app))
 
+		// For a kind of file: where the program last opened, or saved, one of that kind; a save by the name it
+		// suggests, an open by the filter in use at first.
+		val pictures = root.resolve("pictures").createDirectories()
+		val exports = root.resolve("exports").createDirectories()
+
+		val kinds =
+			withFile.copy(
+				byKind =
+					KindFolders.NONE
+						.picked(
+							listOf(pictures.resolve("a.png")),
+							app,
+							BrowsedPicked.Opened,
+							Instant.parse("2026-11-12T07:00:00Z"),
+						).picked(
+							listOf(exports.resolve("b.png")),
+							app,
+							BrowsedPicked.Saved,
+							Instant.parse("2026-11-12T07:30:00Z"),
+						),
+			)
+
+		val images = TypeFilter("Images", persistentListOf("*.png", "*.jpg"))
+
+		assertEquals(pictures, startOf(opening(), app, kinds, root, images))
+		assertEquals(
+			exports,
+			startOf(
+				Asked.Saving("", null, emptyList(), emptyList(), null, "cat.png", null, null),
+				app,
+				kinds,
+				root,
+			),
+		)
+		// Every file admitted, or a name of a kind nobody picked: as before.
+		assertEquals(filed, startOf(opening(), app, kinds, root, TypeFilter.ALL_FILES))
+		assertEquals(
+			filed,
+			startOf(
+				Asked.Saving("", null, emptyList(), emptyList(), null, "notes.txt", null, null),
+				app,
+				kinds,
+				root,
+			),
+		)
+		// A folder picker, whatever its filter, by its folders.
+		assertEquals(own, startOf(opening(directory = true), app, kinds, root, images))
+
 		// And the picker made for the request opens there, for whoever asked.
-		val asking = askingOf(request(opening()), types, root, recents, app)
+		val asking = askingOf(request(opening()), types, root, recents, Asker(app, "Example"))
 
 		assertEquals(own, asking.folder)
-		assertEquals(app, asking.asker)
+		assertEquals(Asker(app, "Example"), asking.asker)
 		assertEquals(root, askingOf(request(opening()), types, root).folder)
 	}
 
@@ -210,8 +261,9 @@ class PortalTest {
 				root,
 			).choosing,
 		)
+		// Several files to save are saved into a folder: one picked as a folder picker picks one, for saving into.
 		assertEquals(
-			Choosing.Folder(),
+			Choosing.Folder(saving = true),
 			askingOf(
 				request(Asked.SavingMany("", null, emptyList(), null, listOf("a"))),
 				types,

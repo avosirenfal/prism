@@ -75,17 +75,21 @@ import prism.desktop.freedesktop.FreedesktopTrash
 import prism.desktop.freedesktop.XdgPlaces
 import prism.preferences.Builtin
 import prism.preferences.ColumnId
+import prism.preferences.Context
 import prism.preferences.Hidden
 import prism.preferences.JumpPause
 import prism.preferences.Layout
 import prism.preferences.MemoryPreferences
+import prism.preferences.PickerKind
+import prism.preferences.Pin
 import prism.preferences.PreferenceStore
 import prism.preferences.Preferences
 import prism.preferences.QuickAccess
-import prism.preferences.QuickItem
+import prism.preferences.Reach
 import prism.preferences.ScrollSpeed
 import prism.preferences.ShownIn
 import prism.preferences.Sort
+import prism.preferences.Spot
 import prism.preferences.preferences
 import prism.preferences.Role as WindowRole
 
@@ -177,7 +181,12 @@ class InteractionTest {
 
 	/** Whether what is tagged [tag] is in sight, all of it. */
 	private fun ComposeUiTest.inSight(tag: String): Boolean =
-		runCatching { onNodeWithTag(tag).assertIsDisplayed() }.isSuccess
+		runCatching {
+			// Whole, not a sliver of it at the edge of what scrolls, which a press at its middle would miss.
+			val node = onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
+
+			node.boundsInRoot.height >= node.size.height - 0.5f
+		}.getOrDefault(false)
 
 	/**
 	 * The entries of the window that arranges quick access wheeled down until what is tagged [tag] is in sight, as a
@@ -1069,47 +1078,51 @@ class InteractionTest {
 		}
 
 	@Test
-	fun quickAccessIsArrangedInAWindowOfItsOwn_WhereOneOfPrismsOwnIsHiddenNotRemoved() =
+	fun quickAccessIsArrangedInAWindowOfItsOwn_ASectionForEachGroup() =
 		picking(Choosing.Exploring()) { session ->
+			fun quick() = session.state.value.sidebar.quick
+
+			fun indexOf(place: Builtin) = quick().pins.indexOf(Pin(Spot.Own(place)))
+
+			val music = Spot.Own(Builtin.Music)
+
 			onNodeWithTag("place:Music").assertExists()
 
-			// The button beside quick access's heading opens its window.
+			// The button beside quick access's heading opens its window: the explorer's section, and the pickers', which
+			// an explorer arranges though it shows them nowhere.
 			onNodeWithTag("arrange-quick-access").performClick()
 			onNodeWithTag("quick-access").assertExists()
-			// Prism's own have boxes, and no way to remove them; the explorer's unticked, one goes from this window's
-			// sidebar, and is still the pickers'.
-			onNodeWithTag("remove:Music").assertDoesNotExist()
+			onNodeWithTag("section:Explorer quick access").assertExists()
+			onNodeWithTag("section:Picker quick access").assertExists()
 			// Nothing changed yet, there is nothing to apply.
 			onNodeWithTag("apply").assertIsNotEnabled()
 			onNodeWithTag("buttons-note").assertTextEquals("")
-			wheelTo("explorer:Music")
-			onNodeWithTag("explorer:Music").performClick()
+			// Unticked for pickers, it is the explorer's alone: changed in the window alone, until it is applied.
+			wheelTo("pickers:Music")
+			onNodeWithTag("pickers:Music").performClick()
 			waitForIdle()
-			// Changed in the window alone: the sidebar behind is as it was, until it is applied.
 			onNodeWithTag("buttons-note").assertTextEquals("Unsaved changes")
+			assertTrue(quick().shows(music, Context.Picker(PickerKind.Open)))
+			onNodeWithTag("apply").performClick()
+			waitUntil(timeoutMillis = TIMEOUT) {
+				!quick().shows(music, Context.Picker(PickerKind.Open))
+			}
+			assertTrue(quick().shows(music, Context.Explorer))
 			onNodeWithTag("place:Music").assertExists()
-			assertTrue(
-				session.state.value.sidebar.quick
-					.shows(Builtin.Music, WindowRole.Explorer),
-			)
+			// Applied, the window stays, with nothing more to apply.
+			onNodeWithTag("quick-access").assertExists()
+			onNodeWithTag("apply").assertIsNotEnabled()
+
+			// Unpinned, one of prism's own goes from every window, and stays unpinned.
+			onNodeWithTag("remove:Music").performClick()
 			onNodeWithTag("apply").performClick()
 			waitUntil(timeoutMillis = TIMEOUT) {
 				onAllNodes(hasTestTag("place:Music")).fetchSemanticsNodes().isEmpty()
 			}
-			// Applied, the window stays, with nothing more to apply.
-			onNodeWithTag("quick-access").assertExists()
-			onNodeWithTag("apply").assertIsNotEnabled()
-			assertFalse(
-				session.state.value.sidebar.quick
-					.shows(Builtin.Music, WindowRole.Explorer),
-			)
-			assertTrue(
-				session.state.value.sidebar.quick
-					.shows(Builtin.Music, WindowRole.Picker),
-			)
+			assertEquals(setOf(Builtin.Music), quick().unpinned)
 
 			// The trash, last of them, is past what the window has room for: scrolled to, as the wheel does.
-			onNodeWithTag("quick:Music").performMouseInput {
+			onNodeWithTag("quick:Videos").performMouseInput {
 				moveTo(center)
 				scroll(40f)
 				// The pointer away again, for the finger that drags an entry further on.
@@ -1118,16 +1131,11 @@ class InteractionTest {
 			waitForIdle()
 
 			// Moved, it is moved in what the sidebar shows from.
-			val trashWas =
-				session.state.value.sidebar.quick.items
-					.indexOf(QuickItem.Own(Builtin.Trash))
+			val trashWas = indexOf(Builtin.Trash)
 
 			onNodeWithTag("up:Trash").performClick()
 			onNodeWithTag("apply").performClick()
-			waitUntil(timeoutMillis = TIMEOUT) {
-				session.state.value.sidebar.quick.items
-					.indexOf(QuickItem.Own(Builtin.Trash)) == trashWas - 1
-			}
+			waitUntil(timeoutMillis = TIMEOUT) { indexOf(Builtin.Trash) == trashWas - 1 }
 
 			// Undone in the window, it is back where it was; done again, moved again. The browser's own undo, of what
 			// it did to the disk, is not this.
@@ -1141,25 +1149,18 @@ class InteractionTest {
 
 			quickKeys { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
 			onNodeWithTag("apply").performClick()
-			waitUntil(timeoutMillis = TIMEOUT) {
-				session.state.value.sidebar.quick.items
-					.indexOf(QuickItem.Own(Builtin.Trash)) == trashWas
-			}
+			waitUntil(timeoutMillis = TIMEOUT) { indexOf(Builtin.Trash) == trashWas }
 			quickKeys {
 				withKeyDown(
 					Key.CtrlLeft,
 				) { withKeyDown(Key.ShiftLeft) { pressKey(Key.Z) } }
 			}
 			onNodeWithTag("apply").performClick()
-			waitUntil(timeoutMillis = TIMEOUT) {
-				session.state.value.sidebar.quick.items
-					.indexOf(QuickItem.Own(Builtin.Trash)) == trashWas - 1
-			}
+			waitUntil(timeoutMillis = TIMEOUT) { indexOf(Builtin.Trash) == trashWas - 1 }
 			assertEquals(undoneBefore, session.state.value.changes)
 
 			// Dragged by its grip, an entry goes where it is let go: the trash, up past the two above it.
-			val before = session.state.value.sidebar.quick.items
-			val trashAt = before.indexOf(QuickItem.Own(Builtin.Trash))
+			val trashAt = indexOf(Builtin.Trash)
 
 			val line =
 				onNodeWithTag("quick:Trash")
@@ -1173,10 +1174,20 @@ class InteractionTest {
 				up()
 			}
 			onNodeWithTag("apply").performClick()
-			waitUntil(timeoutMillis = TIMEOUT) {
-				session.state.value.sidebar.quick.items
-					.indexOf(QuickItem.Own(Builtin.Trash)) == trashAt - 2
+			waitUntil(timeoutMillis = TIMEOUT) { indexOf(Builtin.Trash) == trashAt - 2 }
+
+			// Dragged under another section's heading, it is pinned for that section's windows: the videos, down into
+			// the pickers', which has nothing in it yet.
+			onNodeWithTag("grip:Videos").performTouchInput {
+				down(center)
+				repeat(10) { moveBy(Offset(0f, line * 0.25f)) }
+				up()
 			}
+			onNodeWithTag("apply").performClick()
+			waitUntil(timeoutMillis = TIMEOUT) {
+				quick().pins.any { it == Pin(Spot.Own(Builtin.Videos), Reach.Pickers) }
+			}
+			onNodeWithTag("place:Videos").assertDoesNotExist()
 			onNodeWithTag("done").performClick()
 			waitUntil(timeoutMillis = TIMEOUT) {
 				onAllNodes(hasTestTag("quick-access")).fetchSemanticsNodes().isEmpty()
@@ -1184,10 +1195,10 @@ class InteractionTest {
 
 			// Opened again, and something changed: closed, or left by Escape wherever in it the keyboard is, what
 			// was not applied is not kept, as a settings window's is not.
-			val applied = session.state.value.sidebar.quick
+			val applied = quick()
 
 			onNodeWithTag("arrange-quick-access").performClick()
-			onNodeWithTag("all:picker").performClick()
+			onNodeWithTag("all:pickers").performClick()
 			waitForIdle()
 			onNodeWithTag("apply").assertIsEnabled()
 			onNode(isFocused() and hasAnyAncestor(hasTestTag("quick-access"))).performKeyInput {
@@ -1196,45 +1207,56 @@ class InteractionTest {
 			waitUntil(timeoutMillis = TIMEOUT) {
 				onAllNodes(hasTestTag("quick-access")).fetchSemanticsNodes().isEmpty()
 			}
-			assertEquals(applied, session.state.value.sidebar.quick)
+			assertEquals(applied, quick())
 
 			// And opened once more it is as it is kept, with nothing of what was left behind.
 			onNodeWithTag("arrange-quick-access").performClick()
 			onNodeWithTag("apply").assertIsNotEnabled()
-			onNodeWithTag("all:picker").assertIsOn()
+			onNodeWithTag("all:pickers").assertIsOn()
 			onNodeWithTag("done").performClick()
 		}
 
 	@Test
-	fun quickAccessIsAMatrixOfWhichWindowsShowEachEntry_AndTheFileSystemsUnderIt() =
+	fun quickAccessSaysWhetherPickersShowEachOfTheExplorersPins_AndWhereTheFileSystemsAreShown() =
 		picking(Choosing.Exploring()) { session ->
 			fun quick() = session.state.value.sidebar.quick
+
+			fun explorerPins() =
+				quick().pins.filter {
+					it.reach == Reach.Everywhere ||
+						it.reach == Reach.Explorer
+				}
 
 			onNodeWithTag("place:Root").assertExists()
 			onNodeWithTag("arrange-quick-access").performClick()
 
-			// The box over a column stands for every box under it: all ticked, it clears them; cleared, it ticks
-			// them; and it is barred where some are ticked and some not.
-			onNodeWithTag("all:picker").assertIsOn()
-			onNodeWithTag("all:picker").performClick()
+			// The box over the explorer's pins stands for every one's box saying whether pickers show it too: all
+			// ticked, it clears them; cleared, it ticks them; and it is barred where some are ticked and some not.
+			onNodeWithTag("all:pickers").assertIsOn()
+			onNodeWithTag("all:pickers").performClick()
 			onNodeWithTag("apply").performClick()
-			waitUntil(timeoutMillis = TIMEOUT) { quick().items.none { it.shown.picker } }
-			assertTrue(quick().items.all { it.shown.explorer })
-			onNodeWithTag("all:picker").assertIsOff()
-			onNodeWithTag("picker:Home").performClick()
+			waitUntil(
+				timeoutMillis = TIMEOUT,
+			) { explorerPins().all { it.reach == Reach.Explorer } }
+			onNodeWithTag("all:pickers").assertIsOff()
+			onNodeWithTag("pickers:Home").performClick()
 			onNodeWithTag("apply").performClick()
-			waitUntil(timeoutMillis = TIMEOUT) { quick().shows(Builtin.Home, WindowRole.Picker) }
-			onNodeWithTag("all:picker").assert(
+			waitUntil(timeoutMillis = TIMEOUT) {
+				quick().shows(Spot.Own(Builtin.Home), Context.Picker(PickerKind.Open))
+			}
+			onNodeWithTag("all:pickers").assert(
 				SemanticsMatcher.expectValue(
 					SemanticsProperties.ToggleableState,
 					ToggleableState.Indeterminate,
 				),
 			)
-			onNodeWithTag("all:picker").performClick()
+			onNodeWithTag("all:pickers").performClick()
 			onNodeWithTag("apply").performClick()
-			waitUntil(timeoutMillis = TIMEOUT) { quick().items.all { it.shown.picker } }
+			waitUntil(
+				timeoutMillis = TIMEOUT,
+			) { explorerPins().all { it.reach == Reach.Everywhere } }
 
-			// The file systems, apart from the entries: unticked for the explorer, they go from this sidebar.
+			// The file systems, apart from the sections: unticked for the explorer, they go from this sidebar.
 			onNodeWithTag("filesystems:explorer").performClick()
 			onNodeWithTag("apply").performClick()
 			waitUntil(timeoutMillis = TIMEOUT) {
@@ -1247,18 +1269,31 @@ class InteractionTest {
 				onAllNodes(hasTestTag("place:Root")).fetchSemanticsNodes().isNotEmpty()
 			}
 
-			// A folder typed from the home folder, as a path is typed anywhere: pinned, and shown.
+			// A folder typed from the home folder, as a path is typed anywhere: pinned for every window, an explorer's
+			// own choice, and shown.
+			val taxes = Spot.Folder(work.resolve("Documents/Taxes"))
+
 			onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("pin-path")))
 				.performTextInput("~/Documents/Taxes")
 			onNodeWithTag("pin").performClick()
 			onNodeWithTag("apply").performClick()
-			waitUntil(timeoutMillis = TIMEOUT) { work.resolve("Documents/Taxes") in quick().pins }
+			waitUntil(timeoutMillis = TIMEOUT) { Pin(taxes) in quick().pins }
 			onNodeWithTag("place:Taxes").assertExists()
-			// It has a way out, which prism's own have not: taken away, it is in neither kind of window.
+			// Unpinned, it is in neither kind of window.
 			wheelTo("remove:Taxes")
 			onNodeWithTag("remove:Taxes").performClick()
 			onNodeWithTag("apply").performClick()
-			waitUntil(timeoutMillis = TIMEOUT) { quick().pins.isEmpty() }
+			waitUntil(timeoutMillis = TIMEOUT) { quick().pins.none { it.spot == taxes } }
+
+			// Pinned for the pickers alone, as the choice beside the field says, it is in the pickers' section.
+			onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("pin-path")))
+				.performTextInput("~/Documents/Taxes")
+			onNodeWithTag("pin-for").performClick()
+			onNodeWithTag("option:Picker quick access").performClick()
+			onNodeWithTag("pin").performClick()
+			onNodeWithTag("apply").performClick()
+			waitUntil(timeoutMillis = TIMEOUT) { Pin(taxes, Reach.Pickers) in quick().pins }
+			onNodeWithTag("place:Taxes").assertDoesNotExist()
 			onNodeWithTag("done").performClick()
 		}
 
@@ -1271,7 +1306,7 @@ class InteractionTest {
 		preferences.update {
 			arranging(
 				folders.fold(QuickAccess.DEFAULT) { quick, name ->
-					quick.pinning(work.resolve("pins/$name"), WindowRole.Explorer)
+					quick.pinning(Spot.Folder(work.resolve("pins/$name")), Reach.Everywhere)
 				},
 			)
 		}
@@ -1279,14 +1314,13 @@ class InteractionTest {
 		picking(Choosing.Exploring(), preferences = preferences) { session ->
 			fun at(name: String) =
 				session.state.value.sidebar.quick.pins
-					.indexOf(work.resolve("pins/$name"))
+					.indexOf(Pin(Spot.Folder(work.resolve("pins/$name"))))
 
-			waitUntil(timeoutMillis = TIMEOUT) { at("pin-120") == 119 }
+			waitUntil(timeoutMillis = TIMEOUT) { at("pin-120") == 129 }
 			onNodeWithTag("arrange-quick-access").performClick()
 			onNodeWithTag("quick-access").assertExists()
 
-			// What is over the entries and under them stays in sight, however many there are; the last is not.
-			onNodeWithTag("all:explorer").assertIsDisplayed()
+			// What is under the sections stays in sight, however many pins there are; the last is not.
 			onNodeWithTag("quick-filesystems").assertIsDisplayed()
 			onNodeWithTag("pin-path").assertIsDisplayed()
 			onNodeWithTag("done").assertIsDisplayed()

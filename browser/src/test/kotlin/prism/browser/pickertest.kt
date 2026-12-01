@@ -24,6 +24,7 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.createDirectory
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.toPersistentSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -33,16 +34,22 @@ import org.junit.jupiter.api.io.TempDir
 import prism.browser.Fixtures.home
 import prism.browser.Fixtures.picker
 import prism.desktop.freedesktop.XdgPlaces
+import prism.preferences.AppKey
 import prism.preferences.Builtin
 import prism.preferences.ColumnId
+import prism.preferences.Context
 import prism.preferences.DateFormat
+import prism.preferences.Fold
 import prism.preferences.Hidden
 import prism.preferences.Kind
 import prism.preferences.Layout
 import prism.preferences.Order
+import prism.preferences.PickerKind
 import prism.preferences.QuickAccess
+import prism.preferences.Reach
 import prism.preferences.Role
 import prism.preferences.Sort
+import prism.preferences.Spot
 
 /**
  * The picker's model, its source and its drawing. The model's rules are checked as values; the view is composed and
@@ -135,23 +142,30 @@ class PickerTest {
 				state.copy(sidebar = state.sidebar.copy(quick = quick), arrangingQuick = true)
 			}
 
-		// A few entries, each kind of window showing some of them, and the file systems the explorer's alone.
+		// A few pins, some the explorer's alone, some the pickers', one of prism's own unpinned, and the file systems
+		// the explorer's alone.
+		val explorer = Context.Explorer
+		val picker = Context.Picker(PickerKind.Open)
+
 		val few =
 			QuickAccess.DEFAULT
-				.pinning(home.resolve("Projects"), Role.Explorer)
-				.pinning(Path("/srv/media"), Role.Explorer)
-				.showing(Builtin.Music, Role.Picker, false)
-				.showing(Builtin.Videos, Role.Picker, false)
-				.showing(Builtin.Trash, Role.Picker, false)
-				.unpinning(Path("/srv/media"), Role.Explorer)
-				.showing(Builtin.Desktop, Role.Explorer, false)
-				.showing(Builtin.Desktop, Role.Picker, false)
+				.pinning(Spot.Folder(home.resolve("Projects")), Reach.Everywhere)
+				.pinning(Spot.Folder(Path("/srv/media")), Reach.Everywhere)
+				.unpinning(Spot.Own(Builtin.Music), picker)
+				.unpinning(Spot.Own(Builtin.Videos), picker)
+				.unpinning(Spot.Own(Builtin.Trash), picker)
+				.unpinning(Spot.Folder(Path("/srv/media")), explorer)
+				.unpinning(Spot.Own(Builtin.Desktop), explorer)
+				.unpinning(Spot.Own(Builtin.Desktop), picker)
 				.showingFilesystems(Role.Picker, false)
 
 		// And hundreds of folders pinned, which scroll between what is over them and what is under.
 		val many =
 			(1..200).fold(QuickAccess.DEFAULT) { quick, at ->
-				quick.pinning(Path("/data/projects/project-%03d".format(at)), Role.Explorer)
+				quick.pinning(
+					Spot.Folder(Path("/data/projects/project-%03d".format(at))),
+					Reach.Everywhere,
+				)
 			}
 
 		for ((name, palette) in listOf("light" to Palette.Light, "dark" to Palette.Dark)) {
@@ -181,6 +195,64 @@ class PickerTest {
 			screenshot(
 				"sidebar-closed-narrow-$name",
 				renderedPng(closed, 760, 560, palette, scale = 2f),
+			)
+		}
+	}
+
+	@Test
+	fun aPickersSidebarGroupsWhatIsPinnedForIt_AndItsWindowArrangesEachGroup() {
+		val gimp = AppKey.of("org.gimp.GIMP")!!
+		val quick =
+			QuickAccess.DEFAULT
+				.pinning(Spot.Folder(home.resolve("Exports")), Reach.Picker(PickerKind.Save))
+				.pinning(Spot.Folder(home.resolve("Art")), Reach.Program(gimp))
+				.pinning(Spot.Folder(home.resolve("Art/Textures")), Reach.Program(gimp))
+				.pinning(Spot.Folder(Path("/srv/media")), Reach.Pickers)
+				.unpinning(Spot.Own(Builtin.Music), Context.Picker(PickerKind.Save))
+				.unpinning(Spot.Own(Builtin.Videos), Context.Picker(PickerKind.Save))
+
+		fun saving(folded: Set<Fold> = emptySet(), arranging: Boolean = false) =
+			fixture(Choosing.SaveAs("cat.png")).let { state ->
+				state.copy(
+					sidebar = state.sidebar.copy(quick = quick, folded = folded.toPersistentSet()),
+					asker = Asker(gimp, "GIMP"),
+					arrangingQuick = arranging,
+				)
+			}
+
+		val groups = saving().sidebar.groups(saving().context, trash = false, program = "GIMP")
+
+		assertEquals(
+			listOf(
+				"Save pickers",
+				"GIMP",
+				"Picker quick access",
+				"Explorer quick access",
+				Sidebar.FILESYSTEMS,
+			),
+			groups.map { it.heading },
+		)
+
+		for ((name, palette) in listOf("light" to Palette.Light, "dark" to Palette.Dark)) {
+			screenshot(
+				"sidebar-picker-$name",
+				renderedPng(saving(), 1100, 760, palette, scale = 2f),
+			)
+			screenshot(
+				"sidebar-picker-folded-$name",
+				renderedPng(
+					saving(
+						setOf(Fold.Quick(Role.Picker, Reach.Everywhere), Fold.Filesystems(Role.Picker)),
+					),
+					1100,
+					760,
+					palette,
+					scale = 2f,
+				),
+			)
+			screenshot(
+				"quick-picker-$name",
+				renderedPng(saving(arranging = true), 1100, 760, palette, scale = 2f),
 			)
 		}
 	}
@@ -218,8 +290,8 @@ class PickerTest {
 				onNodeWithTag("apply").assertIsNotEnabled()
 				drawn("quick-clean-$tone")
 
-				onNodeWithTag("picker:Home").performClick()
-				onNodeWithTag("explorer:Documents").performClick()
+				onNodeWithTag("pickers:Home").performClick()
+				onNodeWithTag("remove:Documents").performClick()
 				waitForIdle()
 				onNodeWithTag("apply").assertIsEnabled()
 				onNodeWithTag("buttons-note").assertTextEquals("Unsaved changes")
@@ -247,7 +319,7 @@ class PickerTest {
 					state.copy(
 						sidebar =
 							state.sidebar.copy(
-								quick = state.sidebar.quick.pinning(folder, Role.Explorer),
+								quick = state.sidebar.quick.pinning(Spot.Folder(folder), Reach.Everywhere),
 							),
 					)
 			}
@@ -272,7 +344,7 @@ class PickerTest {
 			assertTrue(listed("Taxes"))
 			onNodeWithTag("apply").assertIsNotEnabled()
 
-			onNodeWithTag("picker:Home").performClick()
+			onNodeWithTag("pickers:Home").performClick()
 			waitForIdle()
 			pinnedElsewhere(letters)
 			waitForIdle()
@@ -280,8 +352,14 @@ class PickerTest {
 			onNodeWithTag("apply").assertIsEnabled()
 			onNodeWithTag("apply").performClick()
 			waitForIdle()
-			assertEquals(listOf(taxes), state.sidebar.quick.pins)
-			assertFalse(state.sidebar.quick.shows(Builtin.Home, Role.Picker))
+			assertEquals(
+				listOf(taxes),
+				state.sidebar.quick.pins
+					.mapNotNull { (it.spot as? Spot.Folder)?.path },
+			)
+			assertFalse(
+				state.sidebar.quick.shows(Spot.Own(Builtin.Home), Context.Picker(PickerKind.Open)),
+			)
 			onNodeWithTag("apply").assertIsNotEnabled()
 		}
 

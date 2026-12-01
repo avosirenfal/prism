@@ -5,6 +5,7 @@ import java.nio.file.Path
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.persistentListOf
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -24,6 +25,8 @@ import prism.shared.orElse
  * and written is prism.shared's to test (StoredTest); here is what is the preferences' own.
  */
 class PreferencesTest {
+	private val GIMP = AppKey.of("org.gimp.GIMP")!!
+
 	@TempDir
 	lateinit var folder: Path
 
@@ -158,12 +161,18 @@ class PreferencesTest {
 			Preferences.DEFAULT
 				.arranging(
 					QuickAccess.DEFAULT
-						.pinning(Path.of("/home/avery/Projects"), Role.Explorer)
-						.pinning(Path.of("/mnt/data"), Role.Picker)
-						.showing(Builtin.Music, Role.Explorer, false)
+						.pinning(Spot.Folder(Path.of("/home/avery/Projects")), Reach.Everywhere)
+						.pinning(Spot.Folder(Path.of("/mnt/data")), Reach.Pickers)
+						.pinning(Spot.Folder(Path.of("/srv/art")), Reach.Program(GIMP))
+						.pinning(Spot.Folder(Path.of("/srv/exports")), Reach.Picker(PickerKind.Save))
+						.unpinning(Spot.Own(Builtin.Music), Context.Explorer)
+						.keying(0, listOf("Ctrl+1", "Mouse Forward"))
+						.keyingDrive(Path.of("/media/usb"), listOf("Ctrl+U"))
 						.showingFilesystems(Role.Picker, false)
-						.moved(7, -7),
-				).binding("SearchIndex", listOf("Ctrl+Space"))
+						.moved(Moved.of(7, 0)),
+				).foldingSidebar(Fold.Quick(Role.Picker, Reach.Everywhere), true)
+				.foldingSidebar(Fold.Filesystems(Role.Explorer), true)
+				.binding("SearchIndex", listOf("Ctrl+Space"))
 				.binding("Back", listOf("Mouse Back", "Alt+Left"))
 				.copy(
 					terminal = TerminalChoice.Named("foot"),
@@ -190,7 +199,9 @@ class PreferencesTest {
 			assertEquals(Preferences.DEFAULT, store.preferences.value)
 			assertNotNull(store.problem)
 
-			store.update { arranging(QuickAccess.DEFAULT.pinning(Path.of("/srv"), Role.Explorer)) }
+			store.update {
+				arranging(QuickAccess.DEFAULT.pinning(Spot.Folder(Path.of("/srv")), Reach.Everywhere))
+			}
 
 			assertNull(store.problem)
 			assertEquals(
@@ -340,65 +351,128 @@ class PreferencesTest {
 	}
 
 	@Test
-	fun eachEntryOfQuickAccessIsShownInTheExplorerOrThePickersOrBoth_AsAreTheFileSystems() {
-		val projects = Path.of("/home/avery/Projects")
-		val quick = QuickAccess.DEFAULT.pinning(projects, Role.Picker)
+	fun aPinIsShownInTheWindowsItsReachSays_APickerByItsKindAndItsProgram() {
+		val explorer = Context.Explorer
+		val gimpOpens = Context.Picker(PickerKind.Open, GIMP)
+		val gimpSaves = Context.Picker(PickerKind.Save, GIMP)
+		val inkscapeSaves = Context.Picker(PickerKind.Save, AppKey.of("org.inkscape.Inkscape"))
+		val nobodyPicksAFolder = Context.Picker(PickerKind.Folder)
+		val every = listOf(explorer, gimpOpens, gimpSaves, inkscapeSaves, nobodyPicksAFolder)
 
-		// A folder new to quick access is shown everywhere, whichever window pinned it.
-		assertEquals(ShownIn.EVERYWHERE, quick.items.last().shown)
+		fun showing(reach: Reach) = every.filter(reach::shows)
 
-		// Taken off in one kind of window, it is still the other's; taken off in both, it is gone.
-		val pickers = quick.unpinning(projects, Role.Explorer)
+		assertEquals(every, showing(Reach.Everywhere))
+		assertEquals(listOf(explorer), showing(Reach.Explorer))
+		assertEquals(every - explorer, showing(Reach.Pickers))
+		assertEquals(listOf(gimpOpens, gimpSaves), showing(Reach.Program(GIMP)))
+		assertEquals(listOf(gimpSaves, inkscapeSaves), showing(Reach.Picker(PickerKind.Save)))
 
-		assertEquals(ShownIn(explorer = false, picker = true), pickers.items.last().shown)
-		assertEquals(listOf(projects), pickers.pins)
-		assertEquals(emptyList<Path>(), pickers.unpinning(projects, Role.Picker).pins)
-		// Pinned again where it is not shown, it is the same entry, shown there too: in its place, not at the end.
-		assertEquals(quick, pickers.pinning(projects, Role.Explorer))
+		// What a window pins for unless told otherwise: an explorer every window, a picker every picker.
+		assertEquals(Reach.Everywhere, Reach.of(explorer))
+		assertEquals(Reach.Pickers, Reach.of(gimpSaves))
 
-		// One of prism's own is hidden from one kind of window and shown in the other.
-		val hidden = quick.showing(Builtin.Music, Role.Picker, false)
-
-		assertTrue(hidden.shows(Builtin.Music, Role.Explorer))
-		assertFalse(hidden.shows(Builtin.Music, Role.Picker))
-
-		// Every entry at once, for one kind of window; the other's are as they were.
-		val none = hidden.showingAll(Role.Explorer, false)
-
-		assertTrue(none.items.none { it.shown.explorer })
-		assertEquals(hidden.items.map { it.shown.picker }, none.items.map { it.shown.picker })
+		// The more particular, the more it is: what a picker's sidebar shows first.
 		assertEquals(
-			hidden.items.map { it.showing(it.shown.with(Role.Explorer, true)) },
-			none.showingAll(Role.Explorer, true).items,
-		)
-
-		// The file systems under it, each kind of window its own.
-		assertEquals(ShownIn.EVERYWHERE, quick.filesystems)
-		assertEquals(
-			ShownIn(explorer = true, picker = false),
-			quick.showingFilesystems(Role.Picker, false).filesystems,
-		)
-		// And they stay as they are whatever is done to the entries.
-		assertEquals(
-			ShownIn(explorer = true, picker = false),
-			quick
-				.showingFilesystems(Role.Picker, false)
-				.moved(0, 3)
-				.pinning(Path.of("/srv"), Role.Explorer)
-				.removing(projects)
-				.showingAll(Role.Picker, false)
-				.filesystems,
+			listOf(
+				Reach.Picker(PickerKind.Save),
+				Reach.Program(GIMP),
+				Reach.Pickers,
+				Reach.Everywhere,
+			),
+			listOf(
+				Reach.Everywhere,
+				Reach.Pickers,
+				Reach.Program(GIMP),
+				Reach.Picker(PickerKind.Save),
+			).sortedByDescending { it.specificity },
 		)
 	}
 
 	@Test
-	fun quickAccessAsAnOlderVersionWroteItIsShownInEveryWindowAsItWasShownAtAll() {
+	fun aPinTakenOffTheWindowsOfOneRoleIsStillTheOthers_AndPrismsOwnUnpinnedFromEveryWindowStaysSo() {
+		val projects = Spot.Folder(Path.of("/home/avery/Projects"))
+		val pickers = Context.Picker(PickerKind.Open, GIMP)
+		val everywhere = QuickAccess.DEFAULT.pinning(projects, Reach.Everywhere)
+
+		fun reachesOf(quick: QuickAccess, spot: Spot) =
+			quick.pins
+				.filter {
+					it.spot == spot
+				}.map { it.reach }
+
+		// A pin for every window, taken off an explorer's, is the pickers'; taken off theirs too, it is gone.
+		val unexplored = everywhere.unpinning(projects, Context.Explorer)
+
+		assertEquals(listOf(Reach.Pickers), reachesOf(unexplored, projects))
+		assertEquals(
+			emptyList<Reach>(),
+			reachesOf(unexplored.unpinning(projects, pickers), projects),
+		)
+		// Taken off the pickers', it is the explorer's alone.
+		assertEquals(
+			listOf(Reach.Explorer),
+			reachesOf(everywhere.unpinning(projects, pickers), projects),
+		)
+		// Pinned again where it was taken off, it is pinned as it was, where it was: one pin, not two.
+		assertEquals(everywhere, unexplored.pinning(projects, Reach.Everywhere))
+		assertEquals(
+			everywhere,
+			everywhere.unpinning(projects, pickers).pinning(projects, Reach.Pickers),
+		)
+		// Pinned for the windows that show it already, nothing changes.
+		assertEquals(everywhere, everywhere.pinning(projects, Reach.Pickers))
+
+		// Whatever the picker shows it for goes: for the program, and for every picker, at once.
+		val twice =
+			QuickAccess.DEFAULT
+				.pinning(projects, Reach.Program(GIMP))
+				.pinning(projects, Reach.Pickers)
+				.pinning(projects, Reach.Program(AppKey.of("org.inkscape.Inkscape")!!))
+
+		assertEquals(
+			listOf(Reach.Program(AppKey.of("org.inkscape.Inkscape")!!)),
+			reachesOf(twice.unpinning(projects, pickers), projects),
+		)
+		// And a window that does not show it changes nothing: an explorer shows none of what is pinned for pickers.
+		assertEquals(twice, twice.unpinning(projects, Context.Explorer))
+
+		// One of prism's own, unpinned from every window, is kept unpinned, and is not put back as a new one would be.
+		val music = Spot.Own(Builtin.Music)
+
+		val noMusic =
+			QuickAccess.DEFAULT
+				.unpinning(
+					music,
+					Context.Explorer,
+				).unpinning(music, pickers)
+
+		assertEquals(setOf(Builtin.Music), noMusic.unpinned)
+		assertEquals(noMusic, QuickAccess.of(noMusic.pins, noMusic.unpinned))
+		// Pinned again anywhere, it is no longer unpinned.
+		assertEquals(emptySet<Builtin>(), noMusic.pinning(music, Reach.Pickers).unpinned)
+		// Still pinned for the pickers, it is not unpinned: only what no window shows is.
+		assertEquals(
+			emptySet<Builtin>(),
+			QuickAccess.DEFAULT.unpinning(music, Context.Explorer).unpinned,
+		)
+	}
+
+	@Test
+	fun quickAccessAsOlderVersionsWroteItIsPinnedAsItWasShown_AndAsItIsWrittenNowItIsReadBack() {
 		val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+		val projects = Spot.Folder(Path.of("/home/avery/Projects"))
+
+		fun read(text: String) = json.decodeFromString(QuickAccess.serializer(), text)
+
+		fun reachesOf(quick: QuickAccess, spot: Spot) =
+			quick.pins
+				.filter {
+					it.spot == spot
+				}.map { it.reach }
 
 		// A list of entries, one answer each for every window, and nothing of the file systems.
-		val older =
-			json.decodeFromString(
-				QuickAccess.serializer(),
+		val oldest =
+			read(
 				"""
 				[
 					{"type": "builtin", "place": "Home"},
@@ -408,32 +482,94 @@ class PreferencesTest {
 				""".trimIndent(),
 			)
 
-		assertEquals(
-			listOf(
-				QuickItem.Own(Builtin.Home, ShownIn.EVERYWHERE),
-				QuickItem.Own(Builtin.Music, ShownIn.NOWHERE),
-				QuickItem.Pinned(Path.of("/home/avery/Projects"), ShownIn.EVERYWHERE),
-			),
-			older.items.filter {
-				it is QuickItem.Pinned ||
-					(it as QuickItem.Own).place in setOf(Builtin.Home, Builtin.Music)
-			},
-		)
-		assertEquals(ShownIn.EVERYWHERE, older.filesystems)
+		assertEquals(listOf(Reach.Everywhere), reachesOf(oldest, Spot.Own(Builtin.Home)))
+		assertEquals(setOf(Builtin.Music), oldest.unpinned)
+		assertEquals(listOf(Reach.Everywhere), reachesOf(oldest, projects))
+		assertEquals(ShownIn.EVERYWHERE, oldest.filesystems)
 
-		// As it is written now, it is read back as it was: each entry's windows, and the file systems'.
+		// Then each entry's windows, and the file systems': shown in one role's alone, pinned for those; in none, a
+		// folder not pinned at all.
+		val older =
+			read(
+				"""
+				{
+					"items": [
+						{"type": "builtin", "place": "Home", "shown": {"explorer": true, "picker": false}},
+						{"type": "builtin", "place": "Pictures", "shown": {"explorer": false, "picker": true}},
+						{"type": "folder", "path": "/home/avery/Projects", "shown": {"explorer": false, "picker": false}},
+						{"type": "folder", "path": "/srv", "shown": {"explorer": true, "picker": true}}
+					],
+					"filesystems": {"explorer": true, "picker": false}
+				}
+				""".trimIndent(),
+			)
+
+		assertEquals(listOf(Reach.Explorer), reachesOf(older, Spot.Own(Builtin.Home)))
+		assertEquals(listOf(Reach.Pickers), reachesOf(older, Spot.Own(Builtin.Pictures)))
+		assertEquals(emptyList<Reach>(), reachesOf(older, projects))
+		assertEquals(listOf(Reach.Everywhere), reachesOf(older, Spot.Folder(Path.of("/srv"))))
+		assertEquals(ShownIn(explorer = true, picker = false), older.filesystems)
+
+		// As it is written now, it is read back as it was: each pin's windows and keys, what is unpinned, the drives'
+		// keys, and the file systems'.
 		val now =
 			older
-				.showing(Builtin.Home, Role.Picker, false)
-				.showingFilesystems(Role.Explorer, false)
+				.pinning(projects, Reach.Program(GIMP))
+				.pinning(Spot.Folder(Path.of("/srv/exports")), Reach.Picker(PickerKind.Save))
+				.keying(0, listOf("Ctrl+1"))
+				.unpinning(Spot.Own(Builtin.Music), Context.Explorer)
+				.unpinning(Spot.Own(Builtin.Music), Context.Picker(PickerKind.Open))
+				.keyingDrive(Path.of("/media/usb"), listOf("Ctrl+U"))
+		val written = json.encodeToString(QuickAccess.serializer(), now)
+
+		assertEquals(now, read(written))
+		assertTrue("\"reach\":\"program:org.gimp.GIMP\"" in written, written)
+		assertTrue("\"reach\":\"picker:save\"" in written, written)
+		assertTrue("\"unpinned\":[\"Music\"]" in written, written)
+
+		// A pin that names no place, or windows nobody knows, is left out, and the rest read.
+		val odd =
+			read(
+				"""
+				{"pins": [
+					{"place": "Nowhere", "reach": "everywhere"},
+					{"folder": "relative/path", "reach": "everywhere"},
+					{"folder": "/srv", "reach": "somewhere"},
+					{"folder": "/srv/kept"}
+				]}
+				""".trimIndent(),
+			)
 
 		assertEquals(
-			now,
-			json.decodeFromString(
-				QuickAccess.serializer(),
-				json.encodeToString(QuickAccess.serializer(), now),
-			),
+			listOf(Pin(Spot.Folder(Path.of("/srv/kept")))),
+			odd.pins.filter { it.spot is Spot.Folder },
 		)
+	}
+
+	@Test
+	fun aGroupOfTheSidebarFoldedAwayIsWrittenAsItsRoleAndItsGroup() {
+		val json = kotlinx.serialization.json.Json
+
+		val folds =
+			mapOf(
+				Fold.Quick(Role.Picker, Reach.Program(GIMP)) to "\"picker/program:org.gimp.GIMP\"",
+				Fold.Quick(Role.Explorer, Reach.Everywhere) to "\"explorer/everywhere\"",
+				Fold.Quick(
+					Role.Picker,
+					Reach.Picker(PickerKind.Folder),
+				) to "\"picker/picker:folder\"",
+				Fold.Filesystems(Role.Explorer) to "\"explorer/filesystems\"",
+			)
+
+		for ((fold, written) in folds) {
+			assertEquals(written, json.encodeToString(Fold.serializer(), fold))
+			assertEquals(fold, json.decodeFromString(Fold.serializer(), written))
+		}
+
+		val folded = Preferences.DEFAULT.foldingSidebar(folds.keys.first(), true)
+
+		assertEquals(setOf(folds.keys.first()), folded.sidebarFolded)
+		assertEquals(Preferences.DEFAULT, folded.foldingSidebar(folds.keys.first(), false))
 	}
 
 	@Test
@@ -445,66 +581,92 @@ class PreferencesTest {
 	}
 
 	@Test
-	fun quickAccessAlwaysHoldsEachOfPrismsOwnOnce_AndEachFolderOnce() {
-		val projects = Path.of("/home/avery/Projects")
+	fun quickAccessPinsEachOfPrismsOwnUnlessUnpinned_AndEachPlaceOnceForEachReach() {
+		val projects = Spot.Folder(Path.of("/home/avery/Projects"))
 
 		val read =
 			QuickAccess.of(
 				listOf(
-					QuickItem.Pinned(projects),
-					QuickItem.Own(Builtin.Trash, ShownIn.NOWHERE),
-					QuickItem.Own(Builtin.Trash),
-					QuickItem.Pinned(projects),
+					Pin(projects),
+					Pin(Spot.Own(Builtin.Trash), keys = persistentListOf("Ctrl+T")),
+					Pin(Spot.Own(Builtin.Trash), keys = persistentListOf("Ctrl+Delete", "Ctrl+T")),
+					Pin(projects),
+					Pin(projects, Reach.Pickers),
 				),
 			)
 
-		// The first of what is named twice; prism's own that were left out added, shown, where their own order puts
-		// them: before the trash, which comes after every one of them.
+		// The first of what is pinned twice for the same windows, opened by the keys of both; prism's own that were
+		// left out pinned for every window, where their own order puts them: before the trash, after every one.
 		assertEquals(
-			listOf(QuickItem.Pinned(projects)) +
-				Builtin.entries.filter { it != Builtin.Trash }.map { QuickItem.Own(it) } +
-				QuickItem.Own(Builtin.Trash, ShownIn.NOWHERE),
-			read.items,
+			listOf(Pin(projects)) +
+				Builtin.entries.filter { it != Builtin.Trash }.map { Pin(Spot.Own(it)) } +
+				Pin(Spot.Own(Builtin.Trash), keys = persistentListOf("Ctrl+T", "Ctrl+Delete")) +
+				Pin(projects, Reach.Pickers),
+			read.pins,
 		)
 
-		// One a later version adds goes where its order puts it among those there: the System page, first of them,
-		// before the home folder, wherever that is.
+		// One a later version adds goes where its order puts it among those pinned for every window: the System
+		// page before the home folder, wherever that is.
 		val older =
 			listOf(
-				QuickItem.Pinned(projects),
-				QuickItem.Own(Builtin.Home),
-				QuickItem.Own(Builtin.Trash),
+				Pin(projects),
+				Pin(Spot.Own(Builtin.Home)),
+				Pin(Spot.Own(Builtin.Recents), Reach.Pickers),
 			) +
 				Builtin.entries
-					.filter {
-						it != Builtin.System && it != Builtin.Home &&
-							it != Builtin.Trash
-					}.map { QuickItem.Own(it) }
+					.filter { it != Builtin.System && it != Builtin.Home && it != Builtin.Recents }
+					.map { Pin(Spot.Own(it)) }
 
 		assertEquals(
-			listOf(
-				QuickItem.Pinned(projects),
-				QuickItem.Own(Builtin.System),
-				QuickItem.Own(Builtin.Home),
-			),
-			QuickAccess.of(older).items.take(3),
+			listOf(Pin(projects), Pin(Spot.Own(Builtin.System)), Pin(Spot.Own(Builtin.Home))),
+			QuickAccess.of(older).pins.take(3),
 		)
-		// Pinned again, a folder is still there once; removed, it is gone; prism's own are only ever hidden.
-		assertEquals(read, read.pinning(projects, Role.Explorer))
-		assertEquals(emptyList<Path>(), read.removing(projects).pins)
-		assertFalse(read.shows(Builtin.Trash, Role.Explorer))
-		assertTrue(
-			read.showing(Builtin.Trash, Role.Explorer, true).shows(Builtin.Trash, Role.Explorer),
-		)
-		// Moved as far as it can go, and no further.
-		assertEquals(QuickItem.Pinned(projects), read.moved(0, 100).items.last())
+
+		// One pinned is not unpinned, whatever is said of it.
 		assertEquals(
-			QuickItem.Pinned(projects),
-			read
-				.moved(0, 100)
-				.moved(read.items.lastIndex, -100)
-				.items
-				.first(),
+			emptySet<Builtin>(),
+			QuickAccess.of(listOf(Pin(Spot.Own(Builtin.Home))), setOf(Builtin.Home)).unpinned,
+		)
+
+		// Moved among one group's, the rest stay where they are among theirs.
+		val pickers = read.pins.filter { it.reach == Reach.Pickers }
+		val mixed = read.pinning(Spot.Folder(Path.of("/srv")), Reach.Pickers)
+		val among = mixed.pins.filter { it.reach == Reach.Pickers }
+
+		assertEquals(listOf(Pin(projects, Reach.Pickers)), pickers)
+		assertEquals(
+			listOf(Pin(Spot.Folder(Path.of("/srv")), Reach.Pickers), Pin(projects, Reach.Pickers)),
+			mixed.moved(Moved.of(1, 0), among).pins.filter { it.reach == Reach.Pickers },
+		)
+		assertEquals(
+			mixed.pins.filter { it.reach != Reach.Pickers },
+			mixed.moved(Moved.of(1, 0), among).pins.filter { it.reach != Reach.Pickers },
+		)
+
+		// Moved to another group, it goes after everything pinned; pinned for other windows where it is, it stays.
+		assertEquals(
+			Pin(projects, Reach.Program(GIMP)),
+			read.movingTo(0, Reach.Program(GIMP)).pins.last(),
+		)
+		assertEquals(
+			Pin(projects, Reach.Explorer),
+			read.reaching(0, Reach.Explorer).pins.first(),
+		)
+		// Removed, a folder is gone; one of prism's own is unpinned, unless another of its pins is left.
+		assertEquals(
+			listOf(Pin(projects, Reach.Pickers)),
+			read.removing(0).pins.filter {
+				it.spot ==
+					projects
+			},
+		)
+		assertEquals(
+			setOf(Builtin.Home),
+			read.removing(read.pins.indexOf(Pin(Spot.Own(Builtin.Home)))).unpinned,
+		)
+		assertEquals(
+			setOf(Builtin.Home),
+			read.repinned(read.pins.filterNot { it.spot == Spot.Own(Builtin.Home) }).unpinned,
 		)
 	}
 

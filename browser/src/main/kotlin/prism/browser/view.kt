@@ -72,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.awtEventOrNull
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -310,7 +311,7 @@ fun FileBrowser(
 				)
 			}
 			if (state.arrangingQuick)
-				QuickAccessLayer(state.sidebar, state.home, onEvent)
+				QuickAccessLayer(state.sidebar, state.context, state.asker?.name, state.home, onEvent)
 			state.notice?.let { NoticeLayer(it, onEvent) }
 			// What is waited on, over everything, where nothing is asking: a notice is answered first.
 			if (state.notice == null)
@@ -990,9 +991,17 @@ private fun SidebarPane(
 	val palette = LocalPalette.current
 	val type = LocalType.current
 	val sidebar = state.sidebar
+
 	// A picker chooses files for another application: the trash, whose entries it cannot give, is an explorer's.
-	val groups = sidebar.groups(state.role, trash = state.choosing is Choosing.Exploring)
-	val items = groups.flatMap { it.items }
+	val groups =
+		sidebar.groups(
+			state.context,
+			trash = state.choosing is Choosing.Exploring,
+			program = state.asker?.name,
+		)
+
+	// What the arrows move through: what is shown, a group folded away having nothing shown but its heading.
+	val items = groups.flatMap { it.shown }
 	val menus = rememberContextMenus<BrowserEvent>()
 	val bindings = LocalBindings.current
 	val source = remember { MutableInteractionSource() }
@@ -1046,22 +1055,8 @@ private fun SidebarPane(
 			padding = PaddingValues(start = Space.s, top = Space.xs, bottom = Space.s),
 		) {
 			for (group in groups) {
-				Row(
-					Modifier.fillMaxWidth().padding(start = Space.s, top = Space.m, bottom = Space.xs),
-					verticalAlignment = Alignment.CenterVertically,
-				) {
-					Text(group.heading, style = type.heading, modifier = Modifier.weight(1f))
-					if (group.arranged)
-						ToolButton(
-							Glyph.Settings,
-							"Edit ${group.heading.lowercase()}",
-							enabled = true,
-							Modifier.testTag("arrange-quick-access"),
-							size = type.line + Space.xs,
-							icon = type.icon * 0.8f,
-						) { onEvent(BrowserEvent.ArrangingQuickAccess(true)) }
-				}
-				for (item in group.items) {
+				GroupHeading(group, onEvent)
+				for (item in group.shown) {
 					val index = items.indexOf(item)
 
 					PlaceRow(
@@ -1084,6 +1079,77 @@ private fun SidebarPane(
 			}
 			ContextMenuHost(menus, onEvent)
 		}
+	}
+}
+
+/**
+ * A group's heading: clicked, the group folds away, its heading alone shown, or opens again; whose it is, where the
+ * heading does not say, said when the pointer rests on it. Quick access's first group has the button that opens the
+ * window arranging it.
+ */
+@Composable
+private fun GroupHeading(group: Sidebar.Group, onEvent: (BrowserEvent) -> Unit) {
+	val palette = LocalPalette.current
+	val type = LocalType.current
+	val source = remember { MutableInteractionSource() }
+	val felt = source.felt()
+
+	Row(
+		Modifier.fillMaxWidth().padding(top = Space.m, bottom = Space.xs),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		@Composable
+		fun Heading() =
+			Row(
+				Modifier
+					.clip(RoundedCornerShape(Radius.medium))
+					.focusProperties { canFocus = false }
+					.clickable(source, indication = null) {
+						onEvent(BrowserEvent.Folded(group.fold, !group.folded))
+					}.testTag("group:${group.heading}")
+					.padding(start = Space.s, end = Space.xs, top = Space.xxs, bottom = Space.xxs),
+				verticalAlignment = Alignment.CenterVertically,
+				horizontalArrangement = Arrangement.spacedBy(Space.xs),
+			) {
+				Text(
+					group.heading,
+					style =
+						type.heading.copy(
+							color =
+								if (felt.hovered)
+									palette.text
+								else
+									type.heading.color,
+						),
+					maxLines = 1,
+					overflow = TextOverflow.Ellipsis,
+					modifier = Modifier.weight(1f, fill = false),
+				)
+				GlyphIcon(
+					if (group.folded)
+						Glyph.Chevron
+					else
+						Glyph.ChevronDown,
+					if (felt.hovered)
+						palette.textMuted
+					else
+						palette.textFaint,
+					type.icon * 0.6f,
+				)
+			}
+
+		Box(Modifier.weight(1f)) {
+			group.tip?.let { Tip(it) { Heading() } } ?: Heading()
+		}
+		if (group.arranged)
+			ToolButton(
+				Glyph.Settings,
+				"Edit quick access",
+				enabled = true,
+				Modifier.testTag("arrange-quick-access"),
+				size = type.line + Space.xs,
+				icon = type.icon * 0.8f,
+			) { onEvent(BrowserEvent.ArrangingQuickAccess(true)) }
 	}
 }
 

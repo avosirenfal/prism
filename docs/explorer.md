@@ -124,22 +124,35 @@ title at the top and close with their own buttons or Escape.
 
 ## Quick access, and preferences every window shares
 
-The sidebar's quick access is the user's preference, not a window's. It holds prism's own places (the Recents page, the
-System page, the home folder, its well-known folders, and the trash) and the folders the user pinned, in the user's order
-(`QuickAccess`, in `preferences/quick.kt`). Prism's own are always in it, each once: the user hides one, and moves it,
-but cannot remove it, so a place a later version adds reaches every user's list, where prism's own order puts it among
-those there (before the first of prism's own that comes after it: the Recents page before whichever of prism's own
-the user has first). That is kept by construction: a
-`QuickAccess` is made only by `QuickAccess.of`, which drops what is named twice and adds what is left out, whatever a
-file says. A picker's sidebar leaves out the trash, whose entries it cannot give an application.
+The sidebar's quick access is the user's preference, not a window's (`QuickAccess`, in `preferences/quick.kt`). It is
+one list of pins, in the user's order, each a place (prism's own: the Recents page, the System page, the home folder,
+its well-known folders, the trash; or a folder) pinned for the windows its reach says (`Reach`): every window
+(`Everywhere`), an explorer's alone (`Explorer`), every picker (`Pickers`), the pickers one program asks for
+(`Program`, by the id the portal knows it by), or the pickers of one kind (`Picker`: those that open files, those that
+save them, one or several into a folder, and those that pick a folder; `PickerKind`). Which window is which is a
+`Context`: an explorer's, or a picker of a kind, for a program where the portal could tell which.
 
-There is one list, in one order, and each entry says which windows show it (`ShownIn`): the explorer's, the pickers',
-both or neither. So the explorer can have a dozen project folders the pickers do not, without two lists to keep in
-step. A folder's menu pins it ("Pin to sidebar"): a folder new to quick access is shown in every window, and one that
-is there already, shown elsewhere alone, is shown in windows of this kind too. The menu of something quick access
-shows takes it off windows of this kind ("Unpin from sidebar"): a folder shown nowhere after that is unpinned, and one
-of prism's own is only ever hidden. An older version's list (one answer for every window, and the folders pinned
-always shown) reads as each entry shown in both, or in neither.
+An explorer's sidebar shows its quick access in one group, "Quick access": what is pinned for every window, and for an
+explorer alone. A picker's shows a group for each reach that has something in it, the most particular first: what is
+pinned for its kind ("Save pickers"), for the program that asked (headed by the name its desktop entry gives it, and
+its id where none does), for every picker ("Picker quick access"), and for every window ("Explorer quick access"); then
+the file systems. A place pinned for two of those is shown once, in the first; a picker leaves out the trash, whose
+entries it cannot give an application. A group's heading, clicked, folds it away to the heading alone, and that is kept
+for every window of its role (`Preferences.sidebarFolded`, of `Fold`s); the first group's heading has the button that
+arranges quick access.
+
+A folder's menu pins it: in an explorer, "Pin to sidebar" pins it for every window; in a picker, for every picker, and
+"Pin only for this program" (where the portal could tell which program asked) and "Pin only for this picker" pin it
+for that program's pickers, or that kind's. The menu of something a window's sidebar shows takes it off the windows of
+that role ("Unpin from sidebar"): what every window showed is then the other role's alone, and what only that role's
+showed is unpinned; pinned again where it was taken off, it is pinned as it was, where it was, one pin and not two.
+Prism's own places are pins as a folder is: moved, pinned for other windows, unpinned; one unpinned from every window
+is kept unpinned (`QuickAccess.unpinned`), and one a later version adds is pinned for every window without asking,
+where prism's own order puts it among those pinned so. That is kept by construction: a `QuickAccess` is made only by
+`QuickAccess.of`, which keeps each place once for each reach (the first of any pinned twice so, opened by the keys of
+both) and pins what of prism's own is neither pinned nor unpinned, whatever a file says. An older version's entries
+(each shown in the explorer, the pickers, both or neither) read as pins for those windows, prism's own shown in
+neither unpinned, a folder shown in neither not pinned.
 
 Under quick access the sidebar lists the file systems ("Filesystems"): the root ("Root"), and what is mounted in the
 folders desktops mount drives in (`/media`, `/mnt`, `/run/media/<user>`), read from the kernel's mount table
@@ -149,24 +162,29 @@ Whether a window shows them at all is quick access's to say, for the explorer an
 
 ![The window that arranges quick access](quick-access.png)
 
-The button beside the "Quick access" heading opens a window over the browser that arranges it (`quickaccess.kt`), a
-matrix: one line an entry, and a column of boxes for the explorer and one for pickers, ticked where that kind of
-window shows it. The box over a column stands for all of those under it: ticked where every one is, barred where some
-are, and pressed it ticks them all, or, all ticked already, clears them. An entry is taken anywhere on it but its
+The button beside the first group's heading opens a window over the browser that arranges quick access
+(`quickaccess.kt`). Each group of it the window's sidebar can show is a section, under its heading (an explorer's
+arranges the pickers' too, which it never shows), with every pin of it in order. A pin is taken anywhere on it but its
 boxes and buttons and dragged to where it goes (the rest making room as it goes, as `ReorderableColumn` draws any list
-the pointer reorders), several chosen together (a click chooses one, Shift and a click another) dragged together, or
-one moved up or down a place; the folders pinned are removed, prism's own never. Under the entries, apart from them,
-is the line for the file systems, with its two boxes; then a field that pins a folder by its path, read as the path
-across the top reads one (`~/Projects` is in the home folder); and "Reset", prism's own in their own order before the
-folders pinned, everything shown everywhere. The entries scroll, however many there are, between the columns'
-headings and what is under them, which stay where they are; what is dragged near the top or the bottom of them scrolls
-them under it. What is changed is changed in the window's own copy: the sidebar behind stays as it is, the window
-says "Unsaved changes", and "Apply" keeps the copy, at which every window shows it, and leaves the window open;
-"Close", or Escape, leaves with what was not applied forgotten, as a settings window's is. A change is undone and
-done again by the keys for that (Ctrl+Z, Ctrl+Shift+Z) while the window is open: the copy's own changes, not what
-the browser undoes of the disk. Quick access changed from elsewhere meanwhile (a folder pinned in another window)
-is taken up by a copy nothing was changed in; one that was changed stays as it is, and applied, is what is kept. The sidebar, and this window, are drawn as large as
-the preferences' sidebar size says (Display, "Sidebar"); Ctrl and the wheel do not zoom them.
+the pointer reorders), several chosen together (a click chooses one, Shift and a click another) dragged together; let
+go under another section's heading, it is pinned for that section's windows. One is moved up or down a place among its
+section's by its buttons, or unpinned by its ×; its menu does those, and moves it to another section ("Move to"). In
+the explorer's section a box says whether pickers show each pin too (unticked, it is the explorer's alone), and the box
+over them all, beside the section's heading, stands for every one: ticked where every one is, barred where some are,
+and pressed it ticks them all, or, all ticked already, clears them. Under the sections, apart from them, is the line
+for the file systems, with a box for the explorer and one for pickers; then a field that pins a folder by its path,
+read as the path across the top reads one (`~/Projects` is in the home folder), for the section the choice beside it
+says (at first, where this window's "Pin to sidebar" would pin it); and "Reset", prism's own pinned for every window in
+their own order before the folders pinned, which stay as they are pinned, and the file systems shown everywhere. The
+sections scroll, however many pins there are, over what is under them, which stays where it is; what is dragged near the
+top or the bottom of them scrolls them under it. What is changed is changed in the window's own copy: the sidebar
+behind stays as it is, the window says "Unsaved changes", and "Apply" keeps the copy, at which every window shows it,
+and leaves the window open; "Close", or Escape, leaves with what was not applied forgotten, as a settings window's is.
+A change is undone and done again by the keys for that (Ctrl+Z, Ctrl+Shift+Z) while the window is open: the copy's own
+changes, not what the browser undoes of the disk. Quick access changed from elsewhere meanwhile (a folder pinned in
+another window) is taken up by a copy nothing was changed in; one that was changed stays as it is, and applied, is what
+is kept. The sidebar, and this window, are drawn as large as the preferences' sidebar size says (Display, "Sidebar");
+Ctrl and the wheel do not zoom them.
 
 Arranging changes the window's sidebar at once, and asks for `Effect.Arrange(quick)`, which the session writes to the
 `PreferenceStore`. Every session collects the store's `StateFlow<Preferences>` and makes its sidebar again whenever it
@@ -201,12 +219,18 @@ read.
 
 ```json
 {
-    "quickAccess": [
-        { "type": "builtin", "place": "Home" },
-        { "type": "folder", "path": "/home/avery/Projects" },
-        { "type": "builtin", "place": "Music", "shown": false },
-        { "type": "builtin", "place": "Trash" }
-    ],
+    "quickAccess": {
+        "pins": [
+            { "place": "Home", "reach": "everywhere", "keys": [] },
+            { "folder": "/home/avery/Projects", "reach": "explorer", "keys": ["Ctrl+1"] },
+            { "folder": "/home/avery/Art", "reach": "program:org.gimp.GIMP", "keys": [] },
+            { "folder": "/home/avery/Exports", "reach": "picker:save", "keys": [] },
+            { "place": "Trash", "reach": "everywhere", "keys": [] }
+        ],
+        "unpinned": ["Music"],
+        "filesystems": { "explorer": true, "picker": true },
+        "drives": { "/media/avery/usb": ["Ctrl+U"] }
+    },
     "bindings": {
         "SearchIndex": ["Ctrl+K"],
         "Up": ["Alt+Up", "Backspace", "Mouse Back"]
@@ -215,11 +239,13 @@ read.
 }
 ```
 
-`quickAccess` is null until the user arranges it; until then the sidebar shows prism's own places, in their own order
-(and those of the list above that it leaves out after it, shown). An older version kept a list of paths, `pinned`, in
-its place: where only that is there, it is read as quick access (the paths in their order, prism's own among them, and
-those of prism's own it left out hidden, since the user had unpinned them; the trash, newer than it, shown), and it is
-dropped the first time quick access is arranged. `bindings` holds only the actions whose chords differ from their
+`quickAccess` is null until the user arranges it; until then the sidebar shows prism's own places, each pinned for
+every window, in their own order (and those of the list above that it neither pins nor unpins, pinned so). A pin's
+`reach` is a word: `everywhere`, `explorer`, `pickers`, `program:` and the program's id, or `picker:` and `open`,
+`save` or `folder`; its `keys`, the chords that open it where it is shown, written as the bindings are. An older
+version kept a list of paths, `pinned`, in its place: where only that is there, it is read as quick access (the paths
+in their order, for every window, prism's own among them, and those of prism's own it left out unpinned, since the user
+had unpinned them; the trash, newer than it, pinned), and it is dropped the first time quick access is arranged. `bindings` holds only the actions whose chords differ from their
 defaults; an action named with an empty list has no chord at all. `terminal` is null for the desktop's own terminal;
 otherwise the terminal chosen, in one of the forms "Choosing the terminal" (below) shows. A file that does not read as
 preferences leaves every default in place, and is copied beside itself with `.unreadable` after its name before

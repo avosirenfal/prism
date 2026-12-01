@@ -32,7 +32,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
-import prism.browser.AppKey
 import prism.browser.BrowserState
 import prism.browser.Finder
 import prism.browser.FolderWatcher
@@ -704,7 +703,7 @@ internal fun serveOnBus(
 								desktop.types,
 								home,
 								explorer.recents.read(),
-								AppKey.of(request.app?.id),
+								askerOf(request.app, desktop.applications),
 							)
 
 						pickedOf(request, asking, explorer.choose(asking), desktop.types)

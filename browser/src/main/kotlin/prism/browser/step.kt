@@ -535,33 +535,33 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 			}
 				?: state.pastingIn()
 		is BrowserEvent.Dropped -> state.dropped(event.paths, event.spot, event.transfer)
-		// One of prism's own folders is shown again, rather than pinned beside itself. What is pinned or taken off is
-		// so for windows of this one's kind: an explorer's pin is the explorer's, though a folder new to quick
-		// access is shown in pickers too, until that is narrowed where quick access is arranged.
+		// One of prism's own folders is pinned as itself, rather than as a folder beside it. What is taken off is taken
+		// off the windows of this one's role: what every window shows is then the other role's alone.
 		is BrowserEvent.Pinned ->
-			state.sidebar.let { sidebar ->
-				state.arranging(
-					sidebar.known.entries
-						.firstOrNull { it.value.path == event.path }
-						?.let { sidebar.quick.showing(it.key, state.role, true) }
-						?: sidebar.quick.pinning(event.path, state.role),
-				)
-			}
+			state.arranging(
+				state.sidebar.quick.pinning(state.sidebar.spotOf(event.path), event.reach),
+			)
 		is BrowserEvent.Unpinned ->
-			state.sidebar.quick.let { quick ->
-				fun hidden(builtin: Builtin) = quick.showing(builtin, state.role, false)
-
-				state.arranging(
-					when (val item = event.item) {
-						is SidebarItem.Own -> hidden(item.builtin)
-						SidebarItem.Trash -> hidden(Builtin.Trash)
-						SidebarItem.System -> hidden(Builtin.System)
-						SidebarItem.Recents -> hidden(Builtin.Recents)
-						is SidebarItem.Pinned -> quick.unpinning(item.path, state.role)
-						is SidebarItem.Drive -> quick
-					},
-				)
-			}
+			state.arranging(
+				event.item.spot?.let { state.sidebar.quick.unpinning(it, state.context) }
+					?: state.sidebar.quick,
+			)
+		is BrowserEvent.Folded ->
+			Step(
+				state.copy(
+					sidebar =
+						state.sidebar.copy(
+							folded =
+								(
+									if (event.folded)
+										state.sidebar.folded + event.fold
+									else
+										state.sidebar.folded - event.fold
+								).toPersistentSet(),
+						),
+				),
+				listOf(Effect.FoldSidebar(event.fold, event.folded)).toPersistentList(),
+			)
 		is BrowserEvent.ToggledSidebar ->
 			state.sidebar.open.with(state.role, !state.sidebar.open[state.role]).let { open ->
 				Step(
@@ -840,7 +840,7 @@ internal fun BrowserState.shown(to: Location, history: History, landing: Landing
  */
 private fun BrowserState.readingRecents(): Effect.ReadRecents =
 	Effect.ReadRecents(
-		asker,
+		asker?.key,
 		typeFilter.takeUnless {
 			choosing is Choosing.Folder
 		},

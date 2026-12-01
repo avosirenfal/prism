@@ -19,7 +19,10 @@ plugins {
 dependencies {
 	for (compiled in listOf("compileOnly", "testCompileOnly"))
 		for (runtime in listOf("compose-runtime", "compose-runtime-annotation"))
-			addProvider<MinimalExternalModuleDependency, ExternalModuleDependency>(compiled, libs.library(runtime)) {
+			addProvider<MinimalExternalModuleDependency, ExternalModuleDependency>(
+				compiled,
+				libs.library(runtime),
+			) {
 				isTransitive = false
 			}
 }

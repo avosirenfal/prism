@@ -299,9 +299,17 @@ listed in their places, drawn faint, and their menu has "Show in recent" in plac
 hidden" puts them away again. That is the window's, and is not kept. A picker never offers it.
 
 **Where a picker opens** (`startOf`, in `app/chooser.kt`; `Recents.start`): in the folder the application names,
-where it exists. Otherwise, a picker of files opens in the folder of the file that application was last answered
-with, and failing that in the folder it last was; then the same of any application's. A picker of folders goes by
-the folders alone. Only a folder that still exists counts; with none, the home folder.
+where it exists. Otherwise, a picker of files opens where a file of the kind it is for was last opened (by an open
+picker) or saved (by a save picker): by that program, and failing that by any (`KindFolders`). Its kind is the
+`type:` group its files are in (every image is one kind, every video another), or, for an extension in no group, the
+extension (`FileKind`): a save picker's, by the name it suggests (`cat.png`, an image), or, where that has no
+extension, by its filter; an open picker's, by the filter in use as it opens (`*.png;*.jpg`, images). A filter that
+admits every file says no kind. Where no file of that kind was picked, a picker of files opens in the folder of the
+file that application was last answered with, of whatever kind, and failing that in the folder it last was; then the
+same of any application's. A picker of folders goes by the folders alone. Only a folder that still exists counts; with
+none, the home folder. Where each program last picked each kind is kept in `kind-folders`, beside the recent files,
+whatever is picked since: a picker of images opens where images were, though a hundred other files were picked in
+between.
 
 ## What the listing shows: the filters
 

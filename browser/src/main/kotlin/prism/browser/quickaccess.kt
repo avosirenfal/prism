@@ -5,14 +5,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,20 +37,23 @@ import java.nio.file.Path
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
 import prism.preferences.Builtin
+import prism.preferences.Context
+import prism.preferences.Moved
+import prism.preferences.Pin
 import prism.preferences.QuickAccess
-import prism.preferences.QuickItem
+import prism.preferences.Reach
 import prism.preferences.Role
 import prism.preferences.ShownIn
+import prism.preferences.Spot
 
 /*
- * The window that arranges quick access, over the browser, as large as the sidebar is drawn. Every entry is in it, in
- * order, each moved up or down, with a box for each kind of window that shows it: the explorer's, and the pickers'.
- * Prism's own places are never removed (one shown nowhere is always there to show again); the folders pinned are.
- * Over each column of boxes is one that stands for them all, and sets or clears them all. Under the entries, apart
- * from them, is whether each kind of window shows the file systems under its quick access.
+ * The window that arranges quick access, over the browser, as large as the sidebar is drawn. Each group of quick
+ * access its window's sidebar can show is a section of it, under its heading (an explorer's arranges the pickers' too,
+ * which it never shows), each with every pin of it, in order: moved up or down, dragged into another section, or
+ * unpinned. In the explorer's section a box says whether pickers show each pin too, and one over them all sets or
+ * clears every one. Under the sections, apart from them, is whether each kind of window shows the file systems.
  *
- * There may be hundreds of entries: they scroll, between the columns' headings and what is under them, which stay
- * where they are, and what is dragged near the top or the bottom scrolls them under it.
+ * There may be hundreds of pins: they scroll, and what is dragged near the top or the bottom scrolls them under it.
  *
  * What is changed is changed in a copy of its own, which the sidebar behind does not show: Apply keeps it, and every
  * window then shows it, and the window stays; Close, or Escape, leaves it, and what was not applied is forgotten, as
@@ -57,23 +61,33 @@ import prism.preferences.ShownIn
  * Ctrl+Shift+Z), while it is open, apart from what the window undoes of the disk.
  */
 
-/** The window that arranges [sidebar]'s quick access; a folder typed into it with `~` is in [home]. */
+/**
+ * The window that arranges [sidebar]'s quick access, over a window for [context] (for the program [program] names,
+ * where it is a picker some program asked for); a folder typed into it with `~` is in [home].
+ */
 @Composable
 internal fun QuickAccessLayer(
 	sidebar: Sidebar,
+	context: Context,
+	program: String?,
 	home: Path,
 	onEvent: (BrowserEvent) -> Unit,
 ) {
-	val type = LocalType.current
 	// Quick access as it is kept, and as this window has it: what is changed here is changed in a copy, which the
 	// sidebar behind does not show until it is applied.
 	val kept = sidebar.quick
 	var from by remember { mutableStateOf(kept) }
 	var quick by remember { mutableStateOf(kept) }
-	val entries = remember(sidebar, quick) { sidebar.copy(quick = quick).arranging }
+	val sections =
+		remember(sidebar, quick, context, program) {
+			sidebar.copy(quick = quick).sections(context, program)
+		}
+	val lines = remember(sections) { linesOf(sections).toPersistentList() }
 	val changed = quick != kept
 	val done = remember { FocusRequester() }
 	var typed by remember { mutableStateOf("") }
+	// What a folder pinned here is pinned for: at first, what this window pins for from a menu.
+	var reach by remember(context) { mutableStateOf(Reach.of(context)) }
 	// What is typed, as the path across the top reads one: from the home folder after `~`.
 	val folder = typed.trim().takeIf { it.isNotEmpty() }?.let { pathOf(it, null, home) }
 	val pinnable = folder?.let(Files::isDirectory) == true
@@ -83,6 +97,7 @@ internal fun QuickAccessLayer(
 	// The copy as it is now, for the keys to undo from: the modal hears them through what it was first given.
 	val now by rememberUpdatedState(quick)
 	val scroll = rememberScrollState()
+	val menus = rememberContextMenus<Arranging>()
 
 	// Changed from elsewhere while this is open (a folder pinned from its menu in another window): a copy nothing
 	// was changed in is that now; one that was changed stays as it is, and applied, is what is kept, as a settings
@@ -128,12 +143,19 @@ internal fun QuickAccessLayer(
 	fun close() = onEvent(BrowserEvent.ArrangingQuickAccess(false))
 
 	fun pin() {
-		// Pinned here, it is shown everywhere, whichever window this is over: where is what the boxes are for.
-		folder?.takeIf { pinnable }?.let {
-			arranged(QuickAccess.of(quick.items + QuickItem.Pinned(it), quick.filesystems))
-		}
+		folder?.takeIf { pinnable }?.let { arranged(quick.pinning(sidebar.spotOf(it), reach)) }
 		typed = ""
 	}
+
+	/** What a pin's menu, or one of its buttons, asks: made of the copy as it is now. */
+	fun act(asked: Arranging) =
+		arranged(
+			when (asked) {
+				is Arranging.Moving -> now.moved(Moved.of(asked.at, asked.at + asked.by), asked.among)
+				is Arranging.Reaching -> now.movingTo(asked.index, asked.reach)
+				is Arranging.Removing -> now.removing(asked.index)
+			},
+		)
 
 	Scaled(LocalSidebarScale.current) {
 		Modal(
@@ -159,29 +181,6 @@ internal fun QuickAccessLayer(
 				)
 			},
 		) {
-			Text(
-				"Drag to reorder. Tick where each place is shown. To pin a folder, use its " +
-					"context menu or enter its path below. Changes take effect when applied.",
-				style = type.muted,
-			)
-			// The columns' headings, which stay where they are over the entries as those scroll.
-			Matrix(
-				Modifier.padding(end = Dims.scrollbarRoom).padding(horizontal = Space.m),
-				explorer = {
-					AllBox("Explorer", entries.toPersistentList(), Role.Explorer) {
-						arranged(quick.showingAll(Role.Explorer, it))
-					}
-				},
-				picker = {
-					AllBox("Pickers", entries.toPersistentList(), Role.Picker) {
-						arranged(quick.showingAll(Role.Picker, it))
-					}
-				},
-			) {
-				// Over the entries' names, which come after each one's grip and icon.
-				Spacer(Modifier.width(type.icon * 2 + Space.s))
-				Text("Place", style = type.strong.copy(color = LocalPalette.current.textMuted))
-			}
 			// As tall as the window has room for, and scrolled where it has not.
 			ScrollArea(
 				Modifier.fillMaxWidth().weight(1f, fill = false),
@@ -190,64 +189,63 @@ internal fun QuickAccessLayer(
 			) {
 				Card {
 					ReorderableColumn(
-						entries.toPersistentList(),
-						key = { it.builtin ?: it.item?.path ?: it },
+						lines,
+						key = Line::key,
 						moving = Moving.Several,
-						onMove = { arranged(quick.moved(it)) },
+						onMove = { arranged(movedAmong(now, lines, it)) },
+						movable = { it is Line.Pinned },
 						divided = true,
 						scroll = scroll,
-					) { entry, grip ->
-						val index = entries.indexOf(entry)
+					) { line, grip ->
+						when (line) {
+							is Line.Heading ->
+								SectionHeading(line.section) {
+									arranged(
+										now.reaching(
+											line.section.entries.map { it.index },
+											if (it) Reach.Everywhere else Reach.Explorer,
+										),
+									)
+								}
+							is Line.Pinned -> {
+								val label = labelOf(line.entry)
 
-						EntryLine(
-							entry,
-							labelOf(entry),
-							home,
-							index,
-							last = entries.lastIndex,
-							grip,
-							onShown = { role, shown -> arranged(quick.showing(index, role, shown)) },
-							onMoved = { by -> arranged(quick.moved(index, by)) },
-							onRemoved = { (entry.item?.path)?.let { arranged(quick.removing(it)) } },
-						)
+								EntryLine(
+									line.entry,
+									label,
+									home,
+									line.at,
+									line.among,
+									grip,
+									Modifier.contextMenu(menus) {
+										entryMenu(line, sections.filter { it.reach != line.section })
+									},
+									inPickers =
+										line
+											.takeIf { it.section == Reach.Everywhere }
+											?.let { it.entry.pin.reach == Reach.Everywhere },
+									onPickers = { shown ->
+										arranged(
+											now.reaching(
+												line.entry.index,
+												if (shown) Reach.Everywhere else Reach.Explorer,
+											),
+										)
+									},
+									onAct = ::act,
+								)
+							}
+						}
 					}
 				}
 			}
-			// The file systems: a group of the sidebar's, not an entry of quick access, and so apart from those.
+			// The file systems: a group of the sidebar's, not of quick access, and so apart from it; as wide as the
+			// sections over it, beside their scrollbar, so that its box for pickers is under theirs.
 			Box(Modifier.padding(end = Dims.scrollbarRoom)) {
 				Card {
-					Matrix(
-						Modifier
-							.testTag(
-								"quick-filesystems",
-							).padding(horizontal = Space.m, vertical = Space.s),
-						explorer = {
-							CheckBox(
-								"",
-								quick.filesystems.explorer,
-								Modifier.testTag("filesystems:explorer"),
-							) { arranged(quick.showingFilesystems(Role.Explorer, it)) }
-						},
-						picker = {
-							CheckBox(
-								"",
-								quick.filesystems.picker,
-								Modifier.testTag("filesystems:picker"),
-							) { arranged(quick.showingFilesystems(Role.Picker, it)) }
-						},
-					) {
-						Spacer(Modifier.width(type.icon))
-						GlyphIcon(Glyph.Drive, LocalPalette.current.textMuted, type.icon)
-						Column(Modifier.weight(1f)) {
-							Text(Sidebar.FILESYSTEMS, style = type.body, maxLines = 1)
-							Text(
-								"Mounted drives",
-								style = type.muted,
-								maxLines = 1,
-								overflow = TextOverflow.Ellipsis,
-							)
-						}
-					}
+					Filesystems(
+						quick.filesystems,
+					) { role, shown -> arranged(quick.showingFilesystems(role, shown)) }
 				}
 			}
 			Labelled(
@@ -273,6 +271,12 @@ internal fun QuickAccessLayer(
 							}
 						},
 					)
+					Select(
+						sections.map { it.reach }.toPersistentList(),
+						reach,
+						{ chosen -> sections.firstOrNull { it.reach == chosen }?.heading.orEmpty() },
+						Modifier.width(SECTION_CHOICE).testTag("pin-for"),
+					) { reach = it }
 					PushButton(
 						"Pin",
 						Emphasis.Secondary,
@@ -283,150 +287,229 @@ internal fun QuickAccessLayer(
 				}
 			}
 		}
+		ContextMenuHost(menus, ::act)
 	}
 }
 
-/** How wide a column of boxes is: its heading's word, and the box under it at its start. */
-private val CELL = 112.dp
+/** How wide the choice of the section a folder is pinned into is: as wide as its longest heading. */
+private val SECTION_CHOICE = 240.dp
+
+/** How wide the column of boxes saying whether pickers show a pin is: its heading's word, and the box under it. */
+private val CELL = 96.dp
 
 /**
- * One line of the matrix, whatever it is of (the headings, an entry, the file systems): what it is ([what]), then
- * what is under "Explorer" and under "Pickers", each in a column as wide in every line, and room after them as wide
- * as an entry's buttons, so that the boxes of every line are under their headings.
+ * A line of the window that arranges quick access: a section's heading, which stays where it is, or a pin of it, which
+ * is moved, by its grip, among the pins of its section, or into another's.
+ */
+@Immutable
+internal sealed interface Line {
+	/** What the column tells it by. */
+	val key: Any
+
+	/** The heading of [section]. */
+	data class Heading(
+		val section: Sidebar.Section,
+	) : Line {
+		override val key: Any get() = "section:${section.reach}"
+	}
+
+	/** [entry], of the section of [section]: the [at]th of its [among]. */
+	data class Pinned(
+		val entry: Sidebar.Entry,
+		val section: Reach,
+		val at: Int,
+		val among: PersistentList<Pin>,
+	) : Line {
+		override val key: Any get() = entry.pin.spot to entry.pin.reach
+	}
+}
+
+/** [sections] as the window draws them: each one's heading, then its pins. */
+internal fun linesOf(sections: List<Sidebar.Section>): List<Line> =
+	sections.flatMap { section ->
+		val among = section.entries.map { it.pin }.toPersistentList()
+
+		listOf(Line.Heading(section)) +
+			section.entries.mapIndexed {
+				at,
+				entry,
+				->
+				Line.Pinned(entry, section.reach, at, among)
+			}
+	}
+
+/**
+ * [quick], with [move] made among [lines] as the window arranging it draws them: what is moved goes into the section
+ * whose heading it lands under (the first, where it lands over every heading), pinned for that section's windows where
+ * it was pinned for another's, and lands among that section's pins where it was put down. What no section shows (a pin
+ * of another program's, in a picker) stays as it is.
+ */
+internal fun movedAmong(quick: QuickAccess, lines: List<Line>, move: Moved): QuickAccess {
+	val moving = move.from.mapNotNull { lines.getOrNull(it) as? Line.Pinned }
+
+	if (moving.isEmpty())
+		return quick
+
+	val rest = lines.filterIndexed { at, _ -> at !in move.from }
+	val at = move.to.coerceIn(0, rest.size)
+	val into =
+		(
+			rest.take(at).lastOrNull { it is Line.Heading }
+				?: rest.firstOrNull { it is Line.Heading }
+		)?.let { (it as Line.Heading).section.reach }
+			?: return quick
+	val landed = rest.take(at) + moving + rest.drop(at)
+
+	val shown =
+		landed.filterIsInstance<Line.Pinned>().map { line ->
+			val pin = line.entry.pin
+
+			if (line in moving && pin.reach.grouped != into)
+				pin.copy(reach = into)
+			else
+				pin
+		}
+
+	val shownAt = lines.filterIsInstance<Line.Pinned>().map { it.entry.index }.toSet()
+
+	return quick.repinned(shown + quick.pins.filterIndexed { index, _ -> index !in shownAt })
+}
+
+/** What a pin's menu, and its buttons, ask of the window: made of quick access as it is when they are pressed. */
+@Immutable
+internal sealed interface Arranging {
+	/** The [at]th of [among] moved [by] places among them. */
+	data class Moving(
+		val at: Int,
+		val by: Int,
+		val among: PersistentList<Pin>,
+	) : Arranging
+
+	/** The pin at [index] pinned for [reach] instead, after what is pinned so already. */
+	data class Reaching(
+		val index: Int,
+		val reach: Reach,
+	) : Arranging
+
+	/** The pin at [index] unpinned. */
+	data class Removing(
+		val index: Int,
+	) : Arranging
+}
+
+/** A pin's menu: moved up or down among its section's, into another of [others], or unpinned. */
+private fun entryMenu(line: Line.Pinned, others: List<Sidebar.Section>): Menu<Arranging> =
+	menu {
+		item("Move up", Arranging.Moving(line.at, -1, line.among), enabled = line.at > 0)
+		item(
+			"Move down",
+			Arranging.Moving(line.at, 1, line.among),
+			enabled =
+				line.at < line.among.lastIndex,
+		)
+		if (others.isNotEmpty())
+			submenu("Move to") {
+				for (section in others)
+					item(section.heading, Arranging.Reaching(line.entry.index, section.reach))
+			}
+		separator()
+		item("Unpin", Arranging.Removing(line.entry.index))
+	}
+
+/**
+ * A section's heading, and whose it is where the heading does not say. Over the explorer's section's pins, the box
+ * that stands for every one's box saying whether pickers show it: ticked where they show every one, empty where none,
+ * and barred where some. Pressed, every one is shown in pickers; all shown already, none is ([onPickers]).
  */
 @Composable
-private fun Matrix(
-	modifier: Modifier,
-	explorer: @Composable () -> Unit,
-	picker: @Composable () -> Unit,
-	trailing: @Composable RowScope.() -> Unit = {},
-	what: @Composable RowScope.() -> Unit,
-) {
+private fun SectionHeading(section: Sidebar.Section, onPickers: (Boolean) -> Unit) {
+	val palette = LocalPalette.current
 	val type = LocalType.current
 
 	Row(
-		modifier.fillMaxWidth(),
+		Modifier
+			.fillMaxWidth()
+			.background(palette.sunken)
+			.testTag("section:${section.heading}")
+			.padding(horizontal = Space.m, vertical = Space.s)
+			// As tall in every section, the explorer's box for pickers or none.
+			.heightIn(min = type.control),
 		verticalAlignment = Alignment.CenterVertically,
 		horizontalArrangement = Arrangement.spacedBy(Space.s),
 	) {
-		Row(
-			Modifier.weight(1f),
-			verticalAlignment = Alignment.CenterVertically,
-			horizontalArrangement = Arrangement.spacedBy(Space.s),
-			content = what,
-		)
-		Box(Modifier.width(CELL)) { explorer() }
-		Box(Modifier.width(CELL)) { picker() }
-		// An entry's three buttons, or the room they would take.
-		Row(
-			Modifier.width(type.control * 3),
-			horizontalArrangement = Arrangement.End,
-			verticalAlignment = Alignment.CenterVertically,
-			content = trailing,
-		)
-	}
-}
+		Box(Modifier.weight(1f)) {
+			val heading = @Composable { Text(section.heading, style = type.strong, maxLines = 1) }
 
-/**
- * The box over a column, which stands for every entry's box under it: ticked where the windows for [role] show
- * every entry, empty where none, and barred where some. Pressed, every one is ticked; all ticked already, none is.
- */
-@Composable
-private fun AllBox(
-	label: String,
-	entries: PersistentList<Sidebar.Arranged>,
-	role: Role,
-	onAll: (Boolean) -> Unit,
-) {
-	val shown = entries.count { it.shown[role] }
-	val state =
-		when (shown) {
-			entries.size -> ToggleableState.On
-			0 -> ToggleableState.Off
-			else -> ToggleableState.Indeterminate
+			section.tip?.let { Tip(it) { heading() } } ?: heading()
 		}
+		if (section.reach == Reach.Everywhere) {
+			val shown = section.entries.count { it.pin.reach == Reach.Everywhere }
+			val state =
+				when (shown) {
+					section.entries.size -> ToggleableState.On
+					0 -> ToggleableState.Off
+					else -> ToggleableState.Indeterminate
+				}
 
-	TriBox(label, state, Modifier.testTag("all:${role.name.lowercase()}")) {
-		onAll(state != ToggleableState.On)
+			Box(Modifier.width(CELL)) {
+				Tip("Shown in pickers too") {
+					TriBox("Pickers", state, Modifier.testTag("all:pickers")) {
+						onPickers(state != ToggleableState.On)
+					}
+				}
+			}
+		}
+		// An entry's three buttons, or the room they would take.
+		Spacer(Modifier.width(type.control * 3))
 	}
+	if (section.entries.isEmpty())
+		Text(
+			"Nothing pinned",
+			style = type.muted.copy(color = palette.textFaint),
+			modifier =
+				Modifier.padding(
+					horizontal = Space.m + type.icon * 2 + Space.s * 2,
+					vertical = Space.s,
+				),
+		)
 }
 
 /**
- * One entry: its icon and name, a box for each kind of window that shows it, and moved up, down, or (a folder
- * pinned) away.
+ * One pin: its grip, icon, name and where it is; whether pickers show it too, in the explorer's section ([inPickers],
+ * none elsewhere); and moved up, down, or unpinned. [menu] opens its menu.
  */
 @Composable
 private fun EntryLine(
-	entry: Sidebar.Arranged,
+	entry: Sidebar.Entry,
 	label: String,
 	home: Path?,
-	index: Int,
-	last: Int,
+	at: Int,
+	among: PersistentList<Pin>,
 	grip: Grip,
-	onShown: (Role, Boolean) -> Unit,
-	onMoved: (Int) -> Unit,
-	onRemoved: () -> Unit,
+	menu: Modifier,
+	inPickers: Boolean?,
+	onPickers: (Boolean) -> Unit,
+	onAct: (Arranging) -> Unit,
 ) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
-	val builtin = entry.builtin
+	val item = entry.item
+	val builtin = (entry.pin.spot as? Spot.Own)?.place
 
-	Matrix(
+	Row(
 		Modifier
 			.then(grip.entry)
+			.then(menu)
 			.background(if (grip.lit) palette.chosen else palette.raised)
 			.testTag("quick:$label")
-			.padding(horizontal = Space.m, vertical = Space.s),
-		explorer = {
-			CheckBox("", entry.shown.explorer, Modifier.testTag("explorer:$label")) {
-				onShown(Role.Explorer, it)
-			}
-		},
-		picker = {
-			CheckBox("", entry.shown.picker, Modifier.testTag("picker:$label")) {
-				onShown(Role.Picker, it)
-			}
-		},
-		trailing = {
-			ToolButton(
-				Glyph.Up,
-				"Move up",
-				enabled = index > 0,
-				Modifier.testTag("up:$label"),
-				icon =
-					type.icon * 0.8f,
-			) {
-				onMoved(-1)
-			}
-			ToolButton(
-				Glyph.Down,
-				"Move down",
-				enabled = index < last,
-				Modifier.testTag("down:$label"),
-				icon =
-					type.icon * 0.8f,
-			) {
-				onMoved(1)
-			}
-			// A folder pinned is removed; one of prism's own, never, so it has an empty place where the button would be.
-			if (builtin == null)
-				ToolButton(
-					Glyph.Close,
-					"Remove from quick access",
-					enabled = true,
-					Modifier.testTag("remove:$label"),
-					icon =
-						type.icon * 0.8f,
-				) {
-					onRemoved()
-				}
-			else
-				Spacer(Modifier.width(type.control))
-		},
+			.padding(horizontal = Space.m, vertical = Space.s)
+			.fillMaxWidth(),
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(Space.s),
 	) {
 		GlyphIcon(Glyph.Grip, palette.textFaint, type.icon, Modifier.testTag("grip:$label"))
 		GlyphIcon(
-			entry.item?.let(::glyphOf) ?: builtin?.let(::glyphOf) ?: Glyph.Folder,
+			item?.let(::glyphOf) ?: builtin?.let(::glyphOf) ?: Glyph.Folder,
 			palette.textMuted,
 			type.icon,
 		)
@@ -434,7 +517,7 @@ private fun EntryLine(
 			Text(
 				label,
 				style =
-					if (entry.shown.nowhere)
+					if (item == null)
 						type.body.copy(color = palette.textFaint)
 					else
 						type.body,
@@ -444,23 +527,99 @@ private fun EntryLine(
 
 			// Where it is, for a folder; and, for one of prism's own that is not on this computer, that it is not.
 			val where =
-				when {
-					entry.item == null -> "Not on this computer"
-					entry.item is SidebarItem.Trash -> "Deleted items from every drive"
-					entry.item is SidebarItem.System -> "Drives and storage"
-					else -> entry.item.path?.let { tildeOf(it, home) }
+				when (item) {
+					null -> "Not on this computer"
+					SidebarItem.Trash -> "Deleted items from every drive"
+					SidebarItem.System -> "Drives and storage"
+					SidebarItem.Recents -> "Recent files and folders"
+					else -> item.path?.let { tildeOf(it, home) }
 				}
 
 			where?.let {
 				Text(it, style = type.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
 			}
 		}
+		inPickers?.let { shown ->
+			Box(Modifier.width(CELL)) {
+				CheckBox("", shown, Modifier.testTag("pickers:$label"), onChange = onPickers)
+			}
+		}
+		Row(
+			Modifier.width(type.control * 3),
+			horizontalArrangement = Arrangement.End,
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			ToolButton(
+				Glyph.Up,
+				"Move up",
+				enabled = at > 0,
+				Modifier.testTag("up:$label"),
+				icon = type.icon * 0.8f,
+			) { onAct(Arranging.Moving(at, -1, among)) }
+			ToolButton(
+				Glyph.Down,
+				"Move down",
+				enabled = at < among.lastIndex,
+				Modifier.testTag("down:$label"),
+				icon = type.icon * 0.8f,
+			) { onAct(Arranging.Moving(at, 1, among)) }
+			ToolButton(
+				Glyph.Close,
+				"Unpin",
+				enabled = true,
+				Modifier.testTag("remove:$label"),
+				icon = type.icon * 0.8f,
+			) { onAct(Arranging.Removing(entry.index)) }
+		}
+	}
+}
+
+/**
+ * The file systems: shown under quick access in the windows of each role, or not. A group of the sidebar's, not of
+ * quick access: so apart from its sections, with a box for each kind of window.
+ */
+@Composable
+private fun Filesystems(shown: ShownIn, onShown: (Role, Boolean) -> Unit) {
+	val palette = LocalPalette.current
+	val type = LocalType.current
+
+	Row(
+		Modifier
+			.fillMaxWidth()
+			.testTag("quick-filesystems")
+			.padding(horizontal = Space.m, vertical = Space.s),
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(Space.s),
+	) {
+		Spacer(Modifier.width(type.icon))
+		GlyphIcon(Glyph.Drive, palette.textMuted, type.icon)
+		Column(Modifier.weight(1f)) {
+			Text(Sidebar.FILESYSTEMS, style = type.body, maxLines = 1)
+			Text(
+				"Mounted drives",
+				style = type.muted,
+				maxLines = 1,
+				overflow = TextOverflow.Ellipsis,
+			)
+		}
+		Box(Modifier.width(CELL)) {
+			CheckBox("Explorer", shown.explorer, Modifier.testTag("filesystems:explorer")) {
+				onShown(Role.Explorer, it)
+			}
+		}
+		// Under the explorer's section's box for pickers, in the column of the pins' boxes.
+		Box(Modifier.width(CELL)) {
+			CheckBox("Pickers", shown.picker, Modifier.testTag("filesystems:picker")) {
+				onShown(Role.Picker, it)
+			}
+		}
+		Spacer(Modifier.width(type.control * 3))
 	}
 }
 
 /** What [entry] is called: its place's name where it is there, or the name of the place of prism's own it would be. */
-private fun labelOf(entry: Sidebar.Arranged): String =
-	entry.item?.label ?: entry.builtin?.let(::nameOf).orEmpty()
+private fun labelOf(entry: Sidebar.Entry): String =
+	entry.item?.label ?: (entry.pin.spot as? Spot.Own)?.place?.let(::nameOf).orEmpty()
 
 /** What one of prism's own places is called where the desktop does not name it (it is not on this computer). */
 private fun nameOf(builtin: Builtin): String =
@@ -485,8 +644,22 @@ private fun tildeOf(path: Path, home: Path?): String =
 		path.toString()
 
 /**
- * [quick] with prism's own places in their own order before the folders pinned, in theirs; every one of them, and
- * the file systems, shown in every window.
+ * [quick] with prism's own places as they come: each pinned for every window, in their own order, before the rest,
+ * and opened by the keys any pin of it was; and the file systems shown in every window. The folders pinned stay as
+ * they are pinned.
  */
 private fun reset(quick: QuickAccess): QuickAccess =
-	QuickAccess.of(quick.pins.map { QuickItem.Pinned(it, ShownIn.EVERYWHERE) })
+	QuickAccess.of(
+		Builtin.entries.map { place ->
+			Pin(
+				Spot.Own(place),
+				Reach.Everywhere,
+				quick.pins
+					.filter { it.spot == Spot.Own(place) }
+					.flatMap { it.keys }
+					.distinct()
+					.toPersistentList(),
+			)
+		} + quick.pins.filter { it.spot is Spot.Folder },
+		drives = quick.drives,
+	)

@@ -19,10 +19,13 @@ import prism.desktop.TerminalChoice
 import prism.desktop.Trashed
 import prism.index.query.AliasProblem
 import prism.index.query.Aliases
+import prism.preferences.AppKey
 import prism.preferences.Builtin
 import prism.preferences.ColumnId
 import prism.preferences.Columns
+import prism.preferences.Context
 import prism.preferences.Filters
+import prism.preferences.Fold
 import prism.preferences.Kind
 import prism.preferences.Layout
 import prism.preferences.ListingKind
@@ -30,13 +33,16 @@ import prism.preferences.Listings
 import prism.preferences.Look
 import prism.preferences.MenuSpec
 import prism.preferences.Order
+import prism.preferences.PickerKind
+import prism.preferences.Pin
 import prism.preferences.QuickAccess
-import prism.preferences.QuickItem
+import prism.preferences.Reach
 import prism.preferences.RecentSection
 import prism.preferences.RecentsView
 import prism.preferences.Role
 import prism.preferences.ShownIn
 import prism.preferences.Sort
+import prism.preferences.Spot
 import prism.shared.Published
 
 /*
@@ -1119,10 +1125,14 @@ sealed interface Choosing {
 		val chosen: RowId? = null,
 	) : Choosing
 
-	/** A folder: the one shown, or one chosen among its rows, or one typed. */
+	/**
+	 * A folder: the one shown, or one chosen among its rows, or one typed; to open, or, where [saving], to save files
+	 * into.
+	 */
 	data class Folder(
 		val chosen: RowId? = null,
 		val typed: String? = null,
+		val saving: Boolean = false,
 	) : Choosing
 
 	/**
@@ -1146,6 +1156,20 @@ sealed interface Choosing {
 
 	/** Whether this can hold more than one row. */
 	val many: Boolean get() = this is Files || this is Exploring
+
+	/** What kind of picker chooses so: none, for the explorer, which is nobody's picker. */
+	val kind: PickerKind?
+		get() =
+			when (this) {
+				is OneFile, is Files -> PickerKind.Open
+				is SaveAs -> PickerKind.Save
+				is Folder ->
+					if (saving)
+						PickerKind.Save
+					else
+						PickerKind.Folder
+				is Exploring -> null
+			}
 }
 
 /**
@@ -1327,6 +1351,18 @@ sealed interface SidebarItem {
 	/** Where it goes on disk; none for the trash, which is many folders. */
 	val path: Path?
 
+	/** What quick access pins it as: none, for a drive, which the file systems show. */
+	val spot: Spot?
+		get() =
+			when (this) {
+				is Own -> Spot.Own(builtin)
+				is Pinned -> Spot.Folder(place.path)
+				Trash -> Spot.Own(Builtin.Trash)
+				System -> Spot.Own(Builtin.System)
+				Recents -> Spot.Own(Builtin.Recents)
+				is Drive -> null
+			}
+
 	/** One of prism's own folders: the home folder, or one of its well-known folders, at [place]. */
 	data class Own(
 		val builtin: Builtin,
@@ -1371,9 +1407,28 @@ sealed interface SidebarItem {
 	}
 }
 
+/** The group of quick access a pin for this reach is in: an explorer's alone is in every window's, which it shows. */
+internal val Reach.grouped: Reach get() =
+	if (this ==
+		Reach.Explorer
+	)
+		Reach.Everywhere
+	else
+		this
+
+/**
+ * The program a picker is for: as the desktop portal knows it ([key]), and as the user does ([name]: what its desktop
+ * entry calls it, and its id where none does).
+ */
+@Immutable
+data class Asker(
+	val key: AppKey,
+	val name: String = key.id,
+)
+
 /**
  * The sidebar: its quick access ([quick], as the user arranged it, showing those of prism's own folders that are there,
- * [known]), then the [drives], each under its heading.
+ * [known]), then the [drives], each group under its heading; and which of its groups the user [folded] away.
  */
 @Immutable
 data class Sidebar(
@@ -1382,61 +1437,152 @@ data class Sidebar(
 	val drives: PersistentList<Place>,
 	/** Which windows have their sidebar open: the explorer's, the pickers'. A window with it closed shows none. */
 	val open: ShownIn = ShownIn.EVERYWHERE,
+	val folded: PersistentSet<Fold> = persistentSetOf(),
 ) {
+	/**
+	 * A group of the sidebar: under [heading] ([tip] says whose it is, where the heading alone does not), its [items];
+	 * what folds it away ([fold]), and whether it is ([folded]: its heading alone shown); and whether the user arranges
+	 * what it shows, in a window of its own ([arranged]).
+	 */
 	@Immutable
 	data class Group(
+		val fold: Fold,
 		val heading: String,
+		val tip: String?,
 		val items: PersistentList<SidebarItem>,
-		/** Whether the user arranges what it shows, in a window of its own. */
 		val arranged: Boolean,
+		val folded: Boolean,
+	) {
+		/** What it shows: its items, unless it is folded away. */
+		val shown: List<SidebarItem> get() = if (folded) emptyList() else items
+	}
+
+	/**
+	 * What the sidebar of a window for [context] shows, under each heading. An explorer's: its quick access, then the
+	 * file systems. A picker's: what is pinned for pickers of its kind, for the program that asked ([program] names
+	 * it), for every picker, and for every window (the explorer's quick access), then the file systems. Each place
+	 * once, in the first group that has it; the trash where [trash]; the file systems where quick access says such a
+	 * window shows them; and no group that has nothing in it.
+	 */
+	fun groups(
+		context: Context,
+		trash: Boolean = true,
+		program: String? = null,
+	): List<Group> {
+		val pinned = quick.shownIn(context)
+
+		val placed =
+			reachesOf(context).fold(emptyList<Pair<Reach, List<SidebarItem>>>()) { groups, reach ->
+				val before = groups.flatMap { it.second }.toSet()
+				val items =
+					pinned
+						.filter { it.reach.grouped == reach }
+						.mapNotNull { itemOf(it.spot) }
+						.filter { (trash || it != SidebarItem.Trash) && it !in before }
+						.distinct()
+
+				groups + (reach to items)
+			}
+
+		val first = placed.firstOrNull { it.second.isNotEmpty() }?.first
+
+		return placed
+			.filter { it.second.isNotEmpty() }
+			.map { (reach, items) ->
+				val fold = Fold.Quick(context.role, reach)
+
+				Group(
+					fold,
+					if (context is Context.Explorer)
+						QUICK_ACCESS
+					else
+						headingOf(reach, program),
+					tipOf(reach, context),
+					items.toPersistentList(),
+					arranged = reach == first,
+					folded = fold in folded,
+				)
+			} +
+			listOfNotNull(
+				Fold.Filesystems(context.role).let { fold ->
+					Group(
+						fold,
+						FILESYSTEMS,
+						"Mounted drives",
+						drives.map(SidebarItem::Drive).toPersistentList(),
+						arranged = false,
+						folded = fold in folded,
+					).takeIf { quick.filesystems[context.role] && drives.isNotEmpty() }
+				},
+			)
+	}
+
+	/** What the sidebar of a window for [context] has in it, in order, folded away or not: [groups]' items. */
+	fun items(context: Context, trash: Boolean = true): List<SidebarItem> =
+		groups(context, trash).flatMap { it.items }
+
+	/**
+	 * Quick access as a window for [context] arranges it: a section for each of its groups that window's sidebar can
+	 * show (an explorer's arranges the pickers' too, though it shows them nowhere), each with every pin of it, in
+	 * order, whether or not the window shows it (an explorer's alone, in a picker; one of prism's own that is not on
+	 * this computer). [program] names the program that asked.
+	 */
+	fun sections(context: Context, program: String? = null): List<Section> =
+		sectionsOf(context).map { reach ->
+			Section(
+				reach,
+				headingOf(reach, program),
+				tipOf(reach, context),
+				quick.pins
+					.withIndex()
+					.filter { it.value.reach.grouped == reach }
+					.map { (index, pin) -> Entry(pin, index, itemOf(pin.spot)) }
+					.toPersistentList(),
+			)
+		}
+
+	/**
+	 * A section of quick access as its window arranges it: what is pinned for [reach] (for every window, with what is
+	 * pinned for an explorer alone), under [heading], whose [tip] says whose it is; its [entries], in order.
+	 */
+	@Immutable
+	data class Section(
+		val reach: Reach,
+		val heading: String,
+		val tip: String?,
+		val entries: PersistentList<Entry>,
 	)
 
 	/**
-	 * Quick access as the user arranged it, every entry of it, in its order, shown or hidden: what arranging it
-	 * shows. The entry at a place here is the entry at that place of [quick].
+	 * A pin as the window that arranges quick access shows it: [pin], at [index] among them all, and what it shows
+	 * where it is there ([item]: none, for one of prism's own that is not on this computer).
 	 */
-	val arranging: List<Arranged>
-		get() =
-			quick.items.map { item ->
-				when (item) {
-					is QuickItem.Own -> Arranged(itemOf(item.place), item.place, item.shown)
-					is QuickItem.Pinned ->
-						Arranged(SidebarItem.Pinned(pinnedPlaceOf(item.path)), null, item.shown)
+	@Immutable
+	data class Entry(
+		val pin: Pin,
+		val index: Int,
+		val item: SidebarItem?,
+	)
+
+	/** The place of [path] as quick access pins it: one of prism's own, where it is that, and a folder otherwise. */
+	fun spotOf(path: Path): Spot =
+		known.entries.firstOrNull { it.value.path == path }?.let { Spot.Own(it.key) }
+			?: Spot.Folder(path)
+
+	/** Whether a window for [context] has [path] in its quick access. */
+	fun shows(path: Path, context: Context): Boolean = quick.shows(spotOf(path), context)
+
+	/** What [spot] shows: one of prism's pages, or one of its own folders where it is there; or a folder pinned. */
+	fun itemOf(spot: Spot): SidebarItem? =
+		when (spot) {
+			is Spot.Folder -> SidebarItem.Pinned(pinnedPlaceOf(spot.path))
+			is Spot.Own ->
+				when (spot.place) {
+					Builtin.Trash -> SidebarItem.Trash
+					Builtin.System -> SidebarItem.System
+					Builtin.Recents -> SidebarItem.Recents
+					else -> known[spot.place]?.let { SidebarItem.Own(spot.place, it) }
 				}
-			}
-
-	/**
-	 * What quick access shows in a window for [role], in order: each entry shown there, of prism's own folders only
-	 * those that are there.
-	 */
-	fun shown(role: Role): List<SidebarItem> =
-		arranging.filter { it.shown[role] }.mapNotNull { it.item }
-
-	/**
-	 * What the sidebar of a window for [role] shows, under each heading: with the trash where it is [trash], where
-	 * quick access shows it; and with the file systems, where quick access says such a window shows them.
-	 */
-	fun groups(role: Role, trash: Boolean = true): List<Group> =
-		listOfNotNull(
-			Group(
-				"Quick access",
-				shown(role).filter { trash || it != SidebarItem.Trash }.toPersistentList(),
-				arranged = true,
-			),
-			Group(FILESYSTEMS, drives.map(SidebarItem::Drive).toPersistentList(), arranged = false)
-				.takeIf { quick.filesystems[role] },
-		)
-
-	/** Whether quick access shows [path] in a window for [role]. */
-	fun shows(path: Path, role: Role): Boolean = shown(role).any { it.path == path }
-
-	/** The item [builtin] is: one of prism's pages, or one of its own folders where it is there; null where not. */
-	private fun itemOf(builtin: Builtin): SidebarItem? =
-		when (builtin) {
-			Builtin.Trash -> SidebarItem.Trash
-			Builtin.System -> SidebarItem.System
-			Builtin.Recents -> SidebarItem.Recents
-			else -> known[builtin]?.let { SidebarItem.Own(builtin, it) }
 		}
 
 	/** A folder pinned, named as the desktop names it where it is one of its own, and by its own name otherwise. */
@@ -1444,21 +1590,51 @@ data class Sidebar(
 		known.values.firstOrNull { it.path == path }
 			?: Place(path.fileName?.toString() ?: "/", Place.Kind.Folder, path)
 
-	/**
-	 * An entry of quick access as its window shows it: [item], what it shows where it is there (null for one of prism's
-	 * own folders that is not); [builtin], where it is one of prism's own, which is hidden rather than removed; and
-	 * which windows show it ([shown]).
-	 */
-	@Immutable
-	data class Arranged(
-		val item: SidebarItem?,
-		val builtin: Builtin?,
-		val shown: ShownIn,
-	)
-
 	companion object {
 		/** What the file systems are headed, in the sidebar and where quick access is arranged. */
 		const val FILESYSTEMS = "Filesystems"
+
+		/** What an explorer's quick access is headed in its sidebar, where it is the one group of quick access. */
+		const val QUICK_ACCESS = "Quick access"
+
+		/** The groups of quick access a window for [context] shows, in the order it shows them. */
+		private fun reachesOf(context: Context): List<Reach> =
+			when (context) {
+				Context.Explorer -> listOf(Reach.Everywhere)
+				is Context.Picker ->
+					listOfNotNull(
+						Reach.Picker(context.kind),
+						context.app?.let(Reach::Program),
+						Reach.Pickers,
+						Reach.Everywhere,
+					)
+			}
+
+		/** The groups of quick access a window for [context] arranges: those it shows, and an explorer the pickers' too. */
+		private fun sectionsOf(context: Context): List<Reach> =
+			when (context) {
+				Context.Explorer -> listOf(Reach.Everywhere, Reach.Pickers)
+				is Context.Picker -> reachesOf(context)
+			}
+
+		/** What the group of [reach] is headed; a program's by its name, where [program] is that, and its id where not. */
+		fun headingOf(reach: Reach, program: String? = null): String =
+			when (reach) {
+				Reach.Everywhere, Reach.Explorer -> "Explorer quick access"
+				Reach.Pickers -> "Picker quick access"
+				is Reach.Program -> program ?: reach.app.id
+				is Reach.Picker -> reach.kind.label
+			}
+
+		/** Whose the group of [reach] is, as its heading's tooltip says, where the heading does not say so in a window for [context]. */
+		fun tipOf(reach: Reach, context: Context): String? =
+			when (reach) {
+				Reach.Everywhere, Reach.Explorer ->
+					"Pinned in the explorer and every picker".takeIf { context is Context.Picker }
+				Reach.Pickers -> "Pinned for every picker"
+				is Reach.Program -> "Pinned only for ${reach.app.id}"
+				is Reach.Picker -> "Pinned only for ${reach.kind.label.lowercase()}"
+			}
 	}
 }
 
@@ -1647,8 +1823,11 @@ data class BrowserState(
 	val acceptLabel: String? = null,
 	/** Whether the window that arranges quick access is open over the browser. */
 	val arrangingQuick: Boolean = false,
-	/** The application the picker is for, where the desktop could tell which: whose recent folders are its own. */
-	val asker: AppKey? = null,
+	/**
+	 * The program the picker is for, where the desktop could tell which: whose recent folders are its own, and whose
+	 * pins its sidebar shows.
+	 */
+	val asker: Asker? = null,
 	/** The sections of the Recents page shown as their headings alone: the user's, every window's. */
 	val recentsCollapsed: PersistentSet<RecentSection> = persistentSetOf(),
 	/** Whether files are shown by small pictures of themselves: the user's choice, every window's. */
@@ -1740,6 +1919,11 @@ data class BrowserState(
 	 * which has the file a line is in beside it and needs the window's width.
 	 */
 	val sidebared: Boolean get() = inPlace?.placed?.type?.sidebar != false && text == null
+
+	/** Which window this is: an explorer's, or a picker of its kind, for the program that asked. */
+	val context: Context get() =
+		chose.kind?.let { Context.Picker(it, asker?.key) }
+			?: Context.Explorer
 
 	/** What the window is for, as how its listings look goes. */
 	val role: Role get() =

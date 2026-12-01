@@ -62,11 +62,11 @@ import prism.preferences.Builtin
 import prism.preferences.ColumnId
 import prism.preferences.MemoryPreferences
 import prism.preferences.Order
+import prism.preferences.Pin
 import prism.preferences.PreferenceStore
 import prism.preferences.Preferences
 import prism.preferences.QuickAccess
-import prism.preferences.QuickItem
-import prism.preferences.ShownIn
+import prism.preferences.Spot
 import prism.preferences.preferences
 import prism.shared.Guarded
 import prism.shared.Value
@@ -798,6 +798,9 @@ tailrec fun Step.settled(services: Services): BrowserState {
 	effects.filterIsInstance<Effect.FoldRecents>().forEach { fold ->
 		services.preferences.update { folding(fold.section, fold.collapsed) }
 	}
+	effects.filterIsInstance<Effect.FoldSidebar>().forEach { fold ->
+		services.preferences.update { foldingSidebar(fold.fold, fold.folded) }
+	}
 	effects.filterIsInstance<Effect.HideRecent>().forEach { hide ->
 		services.preferences.update {
 			hidingRecent(hide.paths.map { it.toString() }, hide.hidden)
@@ -1167,30 +1170,28 @@ fun sidebarOf(
 		known.toPersistentMap(),
 		places.drives(home).toPersistentList(),
 		preferences.sidebarShown,
+		preferences.sidebarFolded,
 	)
 }
 
 /**
  * Quick access as [preferences] arrange it; or, where only an older version's pins say how, as they had it: the folders
- * pinned in their order, prism's own folders among them where they are [known], and those of prism's own folders the
- * pins left out hidden, since the user had unpinned them. The trash is newer than those pins, and shown.
+ * pinned in their order, for every window, prism's own folders among them where they are [known], and those of prism's
+ * own folders the pins left out unpinned, since the user had unpinned them. The trash is newer than those pins, and
+ * pinned.
  */
 fun quickAccessOf(preferences: Preferences, known: Map<Builtin, Place>): QuickAccess =
 	preferences.quickAccess
 		?: preferences.pinned?.let { pins ->
-			val items =
+			val spots =
 				pins.map { path ->
-					known.entries.firstOrNull { it.value.path == path }?.let { QuickItem.Own(it.key) }
-						?: QuickItem.Pinned(path)
+					known.entries.firstOrNull { it.value.path == path }?.let { Spot.Own(it.key) }
+						?: Spot.Folder(path)
 				}
-			val named = items.filterIsInstance<QuickItem.Own>().map { it.place }.toSet()
 
 			QuickAccess.of(
-				items +
-					known.keys
-						.filterNot {
-							it in named
-						}.map { QuickItem.Own(it, ShownIn.NOWHERE) },
+				spots.map(::Pin),
+				known.keys - spots.filterIsInstance<Spot.Own>().map { it.place }.toSet(),
 			)
 		}
 		?: QuickAccess.DEFAULT

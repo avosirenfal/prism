@@ -202,8 +202,8 @@ class SettingsTest {
 			base
 				.arranging(
 					QuickAccess.DEFAULT.pinning(
-						home.resolve("Projects"),
-						prism.preferences.Role.Explorer,
+						prism.preferences.Spot.Folder(home.resolve("Projects")),
+						prism.preferences.Reach.Everywhere,
 					),
 				).copy(scales = base.scales.with(WindowKind.Properties, 1.5f))
 

@@ -20,13 +20,16 @@ import prism.desktop.Trashed
 import prism.index.query.Aliases
 import prism.index.query.Query
 import prism.preferences.Align
+import prism.preferences.AppKey
 import prism.preferences.ColumnId
+import prism.preferences.Fold
 import prism.preferences.JumpPause
 import prism.preferences.Kind
 import prism.preferences.Layout
 import prism.preferences.Listings
 import prism.preferences.MenuSpec
 import prism.preferences.QuickAccess
+import prism.preferences.Reach
 import prism.preferences.RecentSection
 import prism.preferences.RecentsView
 import prism.preferences.Relevance
@@ -526,14 +529,27 @@ sealed interface BrowserEvent : Input {
 
 	// ---- the desktop, and the application around the browser ----
 
-	/** [path] pinned to the sidebar, after the places pinned already; shown, where it is one of prism's own hidden. */
+	/**
+	 * [path] pinned to the sidebar of the windows [reach] says, after the places pinned already: as one of prism's own,
+	 * where it is that.
+	 */
 	data class Pinned(
 		val path: Path,
+		val reach: Reach,
 	) : BrowserEvent
 
-	/** [item] taken off the sidebar: unpinned, where it is a folder the user pinned; hidden, where it is prism's own. */
+	/**
+	 * [item] taken off the sidebar of the windows of this one's role: what every window shows is then the other role's
+	 * alone, and what only this role's show is unpinned.
+	 */
 	data class Unpinned(
 		val item: SidebarItem,
+	) : BrowserEvent
+
+	/** [fold] of the sidebar folded away, its heading alone shown, or opened: in every window of this one's role. */
+	data class Folded(
+		val fold: Fold,
+		val folded: Boolean,
 	) : BrowserEvent
 
 	/** Quick access arranged anew, as its window arranges it. */
@@ -1517,6 +1533,12 @@ sealed interface Effect {
 	data class FoldRecents(
 		val section: RecentSection,
 		val collapsed: Boolean,
+	) : Effect
+
+	/** [fold] of the sidebar kept [folded] away, or open: a preference, so every window, and the next, has it so. */
+	data class FoldSidebar(
+		val fold: Fold,
+		val folded: Boolean,
 	) : Effect
 
 	/** [paths] kept as [hidden] from the Recents page, or not: a preference, so every window, and the next, has it so. */

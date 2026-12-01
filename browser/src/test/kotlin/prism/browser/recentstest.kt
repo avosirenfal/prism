@@ -44,14 +44,20 @@ import prism.desktop.freedesktop.XdgPlaces
 import prism.index.Index
 import prism.index.Indexer
 import prism.index.Where
+import prism.index.query.Group
+import prism.preferences.AppKey
 import prism.preferences.Builtin
+import prism.preferences.Context
 import prism.preferences.MemoryPreferences
+import prism.preferences.PickerKind
+import prism.preferences.Pin
 import prism.preferences.PreferenceFile
 import prism.preferences.Preferences
 import prism.preferences.QuickAccess
-import prism.preferences.QuickItem
+import prism.preferences.Reach
 import prism.preferences.RecentSection
 import prism.preferences.RecentsView
+import prism.preferences.Spot
 import prism.preferences.preferences
 import prism.shared.orElse
 
@@ -279,6 +285,124 @@ class RecentsTest {
 		)
 		assertNull(Recents().start(null, picksFiles = true) { true })
 		assertNull(used.start(firefox, picksFiles = true) { false })
+	}
+
+	@Test
+	fun aFilesKindIsItsTypeGroup_OrItsExtensionWhereItIsInNone() {
+		val image = FileKind.Grouped(Group.Image)
+
+		assertEquals(setOf(image), FileKind.of("cat.PNG"))
+		assertEquals(setOf(FileKind.Extension("blend")), FileKind.of("scene.blend"))
+		// An extension two groups have is of both.
+		assertEquals(
+			setOf(FileKind.Grouped(Group.Code), FileKind.Grouped(Group.Video)),
+			FileKind.of("clip.ts"),
+		)
+		assertEquals(emptySet<FileKind>(), FileKind.of("README"))
+		assertEquals(emptySet<FileKind>(), FileKind.of(".bashrc"))
+
+		// What a filter admits: what each of its patterns names, a class of one letter in either case that letter.
+		assertEquals(
+			setOf(image),
+			FileKind.ofPatterns(listOf("*.png", "*.JPG", "*.[wW][eE][bB][pP]")),
+		)
+		assertEquals(
+			setOf(image, FileKind.Extension("blend")),
+			FileKind.ofPatterns(listOf("*.png", "*.blend")),
+		)
+		// A pattern that names no one extension admits files of any kind, and so says none; as do no patterns.
+		assertEquals(emptySet<FileKind>(), FileKind.ofPatterns(listOf("*.png", "*")))
+		assertEquals(emptySet<FileKind>(), FileKind.ofPatterns(listOf("*.[ch]")))
+		assertEquals(emptySet<FileKind>(), FileKind.ofPatterns(emptyList()))
+	}
+
+	@Test
+	fun aPickerOfAKindOfFileOpensWhereSuchFilesWereLastPicked_ByItsProgramFirst() {
+		val images = setOf(FileKind.Grouped(Group.Image))
+		val art = Path("/data/art")
+		val shots = Path("/data/shots")
+		val docs = Path("/data/docs")
+		val exports = Path("/data/exports")
+
+		val used =
+			Recents(
+				files = Recently().used(listOf(docs.resolve("c.pdf")), gimp, ago(minutes = 10)),
+				byKind =
+					KindFolders.NONE
+						.picked(listOf(art.resolve("a.png")), gimp, Picked.Opened, ago(minutes = 50))
+						.picked(listOf(shots.resolve("b.jpg")), firefox, Picked.Opened, ago(minutes = 40))
+						.picked(listOf(exports.resolve("d.png")), gimp, Picked.Saved, ago(minutes = 30))
+						.picked(listOf(docs.resolve("c.pdf")), gimp, Picked.Opened, ago(minutes = 10)),
+			)
+
+		// GIMP opening an image: where it last opened one, though it opened a document since.
+		assertEquals(art, used.start(gimp, picksFiles = true, images) { true })
+		// Saving one: where it last saved one.
+		assertEquals(
+			exports,
+			used.start(gimp, picksFiles = true, images, Picked.Saved) { true },
+		)
+		// Firefox, where it opened its own; a program that has opened none, where any program last did.
+		assertEquals(shots, used.start(firefox, picksFiles = true, images) { true })
+		assertEquals(
+			shots,
+			used.start(
+				AppKey.of("org.example.New"),
+				picksFiles = true,
+				images,
+			) {
+				true
+			},
+		)
+		// Its own folder gone, where any program's is.
+		assertEquals(shots, used.start(gimp, picksFiles = true, images) { it != art })
+		// A kind nobody has picked: as before, where the program's last file was, of whatever kind.
+		assertEquals(
+			docs,
+			used.start(
+				gimp,
+				picksFiles = true,
+				setOf(FileKind.Grouped(Group.Audio)),
+			) {
+				true
+			},
+		)
+		assertEquals(docs, used.start(gimp, picksFiles = true) { true })
+		// A picker of folders goes by its folders alone, whatever it is for.
+		assertNull(used.start(gimp, picksFiles = false, images) { true })
+	}
+
+	@Test
+	fun whereEachKindWasLastPickedIsKeptInAFileOfItsOwn() {
+		val store = RecentsFiles(root.resolve("state"))
+
+		store.picked(
+			listOf(root.resolve("art/a.png")),
+			Choosing.OneFile(),
+			gimp,
+			ago(minutes = 20),
+		)
+		store.picked(
+			listOf(root.resolve("exports/b.blend")),
+			Choosing.SaveAs("b.blend"),
+			null,
+			ago(minutes = 10),
+		)
+		// A folder picked is no file, of no kind.
+		store.picked(listOf(root.resolve("music")), Choosing.Folder(), gimp, ago(minutes = 5))
+
+		val read = RecentsFiles(root.resolve("state")).read().byKind
+
+		assertEquals(store.read().byKind, read)
+		assertEquals(2, read.last.size)
+		assertEquals(
+			root.resolve("art"),
+			read.folderOf(gimp, setOf(FileKind.Grouped(Group.Image)), Picked.Opened) { true },
+		)
+		assertEquals(
+			root.resolve("exports"),
+			read.folderOf(null, setOf(FileKind.Extension("blend")), Picked.Saved) { true },
+		)
 	}
 
 	/** The recent folders of a store kept in [file]'s folder, as a folder picker's answers make them. */
@@ -789,7 +913,7 @@ class RecentsTest {
 		val window =
 			opened(choosing, home, home, Fixtures.sidebar, filters = Fixtures.filters)
 				.settled(Fixtures.Memory)
-				.copy(asker = asker, recentsView = view)
+				.copy(asker = asker?.let(::Asker), recentsView = view)
 
 		return step(
 			step(window, BrowserEvent.OpenedRecents).state,
@@ -1200,39 +1324,36 @@ class RecentsTest {
 	): BrowserState =
 		opened(choosing, root, root, sidebarOf(XdgPlaces(), root))
 			.settled(JvmDisk())
-			.copy(asker = asker, recentsView = GROUPED)
+			.copy(asker = asker?.let(::Asker), recentsView = GROUPED)
 
 	@Test
 	fun recentsIsFirstInQuickAccess_AndAddedToOneArrangedBeforeItWas() {
-		assertEquals(
-			Builtin.Recents,
-			(QuickAccess.DEFAULT.items.first() as QuickItem.Own).place,
-		)
+		assertEquals(Pin(Spot.Own(Builtin.Recents)), QuickAccess.DEFAULT.pins.first())
 
-		// A list written before there was such a page gains it, shown, before the first of prism's own.
+		// A list written before there was such a page gains it, pinned for every window, before the first of prism's
+		// own pinned so.
 		val before =
 			QuickAccess.of(
 				listOf(
-					QuickItem.Pinned(Path("/data/work")),
-					QuickItem.Own(Builtin.Home),
-					QuickItem.Own(Builtin.System, prism.preferences.ShownIn.NOWHERE),
+					Pin(Spot.Folder(Path("/data/work"))),
+					Pin(Spot.Own(Builtin.Home)),
 				) +
 					Builtin.entries
-						.minus(
-							setOf(Builtin.Recents, Builtin.Home, Builtin.System),
-						).map(QuickItem::Own),
+						.minus(setOf(Builtin.Recents, Builtin.Home, Builtin.System))
+						.map { Pin(Spot.Own(it)) },
+				unpinned = setOf(Builtin.System),
 			)
 
 		assertEquals(
 			listOf(
-				QuickItem.Pinned(Path("/data/work")),
-				QuickItem.Own(Builtin.Recents),
-				QuickItem.Own(Builtin.Home),
+				Pin(Spot.Folder(Path("/data/work"))),
+				Pin(Spot.Own(Builtin.Recents)),
+				Pin(Spot.Own(Builtin.Home)),
 			),
-			before.items.take(3),
+			before.pins.take(3),
 		)
-		assertTrue(before.shows(Builtin.Recents, prism.preferences.Role.Picker))
-		assertFalse(before.shows(Builtin.System, prism.preferences.Role.Picker))
+		assertTrue(before.shows(Spot.Own(Builtin.Recents), Context.Picker(PickerKind.Open)))
+		assertFalse(before.shows(Spot.Own(Builtin.System), Context.Picker(PickerKind.Open)))
 	}
 
 	@Test
@@ -1246,7 +1367,7 @@ class RecentsTest {
 		val services = services(index, recents)
 		val picker = picker(asker = asker)
 
-		assertTrue(SidebarItem.Recents in picker.sidebar.shown(picker.role))
+		assertTrue(SidebarItem.Recents in picker.sidebar.items(picker.context))
 
 		val opening = step(picker, BrowserEvent.OpenedRecents)
 
@@ -1317,16 +1438,23 @@ class RecentsTest {
 			).effects,
 		)
 
-		// Unpinned from the sidebar, it is hidden, as prism's own places are.
+		// Unpinned from a picker's sidebar, it is the explorer's alone, as any place pinned for every window is.
 		val unpinned = step(picker, BrowserEvent.Unpinned(SidebarItem.Recents))
 
 		assertEquals(
 			listOf(
 				Effect.Arrange(
-					picker.sidebar.quick.showing(Builtin.Recents, picker.role, false),
+					picker.sidebar.quick.unpinning(Spot.Own(Builtin.Recents), picker.context),
 				),
 			),
 			unpinned.effects,
+		)
+		assertEquals(
+			listOf(Reach.Explorer),
+			(unpinned.effects.single() as Effect.Arrange)
+				.quick.pins
+				.filter { it.spot == Spot.Own(Builtin.Recents) }
+				.map { it.reach },
 		)
 	}
 
@@ -1563,7 +1691,7 @@ class RecentsTest {
 
 				val session =
 					Session(
-						Step(first.state.copy(asker = asker), first.effects),
+						Step(first.state.copy(asker = asker?.let(::Asker)), first.effects),
 						Services(JvmDisk(), recents = recents),
 						scope,
 						io = kotlinx.coroutines.Dispatchers.Unconfined,

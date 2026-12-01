@@ -526,6 +526,10 @@ class Session(
 				scope.launch(io) {
 					services.preferences.update { showingSidebar(effect.role, effect.shown) }
 				}
+			is Effect.FoldSidebar ->
+				scope.launch(io) {
+					services.preferences.update { foldingSidebar(effect.fold, effect.folded) }
+				}
 			is Effect.FoldRecents ->
 				scope.launch(io) {
 					services.preferences.update { folding(effect.section, effect.collapsed) }
@@ -548,7 +552,7 @@ class Session(
 					val at = clock()
 
 					scope.launch(io) {
-						services.recents.picked(chosen.paths, state.choosing, state.asker, at)
+						services.recents.picked(chosen.paths, state.choosing, state.asker?.key, at)
 						services.recents.flush(at)
 					}
 				}

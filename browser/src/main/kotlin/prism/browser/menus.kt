@@ -8,12 +8,14 @@ import kotlinx.collections.immutable.toPersistentList
 import prism.desktop.TerminalChoice
 import prism.desktop.macos.Packages
 import prism.preferences.ColumnId
+import prism.preferences.Context
 import prism.preferences.Held
 import prism.preferences.Kind
 import prism.preferences.Layout
 import prism.preferences.MenuKey
 import prism.preferences.MenuOf
 import prism.preferences.Order
+import prism.preferences.Reach
 import prism.preferences.Sort
 
 /*
@@ -554,31 +556,54 @@ private fun rowsSlots(
 	}
 }
 
-/** Pinning [path] to the sidebar, or taking it off where quick access shows it. */
+/**
+ * Pinning [path] to the sidebar, or taking it off where quick access has it in this window. An explorer pins for every
+ * window; a picker for every picker, or for the program that asked alone (where it could tell which), or for pickers
+ * of its kind alone.
+ */
 private fun Slots.pinning(state: BrowserState, path: Path) {
-	when (val shown = state.sidebar.shown(state.role).firstOrNull { it.path == path }) {
-		null ->
-			slot("builtin.pin") {
-				item("Pin to sidebar", BrowserEvent.Pinned(path), id = "builtin.pin")
+	val context = state.context
+
+	if (state.sidebar.shows(path, context)) {
+		state.sidebar.itemOf(state.sidebar.spotOf(path))?.let { unpinning(it) }
+	} else {
+		slot("builtin.pin") {
+			item(
+				"Pin to sidebar",
+				BrowserEvent.Pinned(path, Reach.of(context)),
+				id = "builtin.pin",
+			)
+		}
+		if (context is Context.Picker) {
+			context.app?.let { app ->
+				slot("builtin.pin-program") {
+					item(
+						"Pin only for this program",
+						BrowserEvent.Pinned(path, Reach.Program(app)),
+						id = "builtin.pin-program",
+					)
+				}
 			}
-		else -> unpinning(shown)
+			slot("builtin.pin-picker") {
+				item(
+					"Pin only for this picker",
+					BrowserEvent.Pinned(path, Reach.Picker(context.kind)),
+					id = "builtin.pin-picker",
+				)
+			}
+		}
 	}
 }
 
 /**
- * Taking [shown] off the sidebar, as one entry whatever it is: a folder pinned is unpinned; one of prism's own is hidden,
- * since it is never removed, but to the user it is unpinned all the same.
+ * Taking [shown] off the sidebar of the windows of this one's role, as one entry whatever it is: a folder pinned, or
+ * one of prism's own, which to the user is pinned all the same.
  */
 private fun Slots.unpinning(shown: SidebarItem) {
-	when (shown) {
-		is SidebarItem.Pinned, is SidebarItem.Own, SidebarItem.Trash, SidebarItem.System,
-		SidebarItem.Recents,
-		->
-			slot("builtin.unpin") {
-				item("Unpin from sidebar", BrowserEvent.Unpinned(shown), id = "builtin.unpin")
-			}
-		is SidebarItem.Drive -> Unit
-	}
+	if (shown.spot != null)
+		slot("builtin.unpin") {
+			item("Unpin from sidebar", BrowserEvent.Unpinned(shown), id = "builtin.unpin")
+		}
 }
 
 /** What prism offers for the space around the rows: the folder shown, or what else is. */

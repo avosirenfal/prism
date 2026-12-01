@@ -151,6 +151,8 @@ data class Preferences(
 	val recentsHidden: PersistentSet<String> = persistentSetOf(),
 	/** Which windows show their sidebar: the explorer's, the pickers', each as the user last left theirs. */
 	val sidebarShown: ShownIn = ShownIn.EVERYWHERE,
+	/** The groups of the sidebar folded away, their headings alone shown, in each kind of window. */
+	val sidebarFolded: PersistentSet<Fold> = persistentSetOf(),
 	/** What the index leaves out, and what it holds that searches leave out. */
 	val excluding: Excluding = Excluding(),
 	/** What the index does on its own to stay as the disk is, and whether what it hears is kept to be looked at. */
@@ -170,6 +172,18 @@ data class Preferences(
 	/** These, with the windows for [role] showing their sidebar, or not. */
 	fun showingSidebar(role: Role, shown: Boolean): Preferences =
 		copy(sidebarShown = sidebarShown.with(role, shown))
+
+	/** These, with [fold] of the sidebar folded away, or open. */
+	fun foldingSidebar(fold: Fold, folded: Boolean): Preferences =
+		copy(
+			sidebarFolded =
+				(
+					if (folded)
+						sidebarFolded + fold
+					else
+						sidebarFolded - fold
+				).toPersistentSet(),
+		)
 
 	/** These, with [section] of the Recents page collapsed, or open. */
 	fun folding(section: RecentSection, collapsed: Boolean): Preferences =

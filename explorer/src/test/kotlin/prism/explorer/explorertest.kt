@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import prism.browser.Actions
-import prism.browser.AppKey
+import prism.browser.Asker
 import prism.browser.BrowserEvent
 import prism.browser.Choosing
 import prism.browser.Disk
@@ -50,6 +50,7 @@ import prism.launcher.DmenuEvent
 import prism.launcher.Entry
 import prism.launcher.LauncherEvent
 import prism.preferences.ActionsFile
+import prism.preferences.AppKey
 import prism.preferences.LauncherRows
 import prism.preferences.MemoryPreferences
 import prism.preferences.PreferenceStore
@@ -404,12 +405,17 @@ class ExplorerTest {
 			explorer.browse(root)
 			explorer.browse(projects)
 			preferences.update {
-				arranging(QuickAccess.DEFAULT.pinning(projects, prism.preferences.Role.Explorer))
+				arranging(
+					QuickAccess.DEFAULT.pinning(
+						prism.preferences.Spot.Folder(projects),
+						prism.preferences.Reach.Everywhere,
+					),
+				)
 			}
 
 			for (browsing in explorer.browsers)
 				browsing.session.state.first { state ->
-					projects in state.sidebar.shown(state.role).map { it.path }
+					projects in state.sidebar.items(state.context).map { it.path }
 				}
 		}
 
@@ -510,7 +516,7 @@ class ExplorerTest {
 					Choosing.OneFile(),
 					root.resolve("docs"),
 					listOf(TypeFilter.ALL_FILES).toPersistentList(),
-					asker = asker,
+					asker = Asker(asker),
 				)
 
 			coroutineScope {
@@ -523,7 +529,7 @@ class ExplorerTest {
 						.single()
 
 				picker.session.state.first { it.listing is Listing.Shown }
-				assertEquals(asker, picker.session.state.value.asker)
+				assertEquals(Asker(asker), picker.session.state.value.asker)
 				picker.session.send(BrowserEvent.Activated(RowId("a.txt")))
 
 				assertEquals(

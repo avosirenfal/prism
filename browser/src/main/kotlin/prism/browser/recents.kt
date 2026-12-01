@@ -16,6 +16,8 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
+import prism.index.query.Group
+import prism.preferences.AppKey
 import prism.preferences.RecentSection
 import prism.preferences.Relevance
 import prism.shared.Format
@@ -34,20 +36,6 @@ import prism.shared.Uses
  * The Recents page ([RecentPage]) shows them all, and a picker whose application names no folder opens where that
  * application was last answered from ([Recents.start]).
  */
-
-/** An application that asks for pickers, by the id the desktop portal knows it by. Never blank: one unknown is none. */
-@JvmInline
-value class AppKey private constructor(
-	val id: String,
-) {
-	override fun toString(): String = id
-
-	companion object {
-		/** The application [id] names; none, where it names nothing (as the portal says of one it cannot tell). */
-		fun of(id: String?): AppKey? =
-			id?.trim()?.takeIf { it.isNotEmpty() && '\n' !in it }?.let(::AppKey)
-	}
-}
 
 /** A file the index saw made, and when it did. */
 @Immutable
@@ -195,6 +183,149 @@ data class AppFolder(
 )
 
 /**
+ * What a file is, as where such files were picked is remembered: one of the `type:` groups ([Grouped]: the images,
+ * the videos…), or, for an extension in none of them, that extension ([Extension]). A name whose extension is in two
+ * groups (`ts`, code and video) is of both.
+ */
+@Immutable
+sealed interface FileKind {
+	data class Grouped(
+		val group: Group,
+	) : FileKind
+
+	data class Extension(
+		val extension: String,
+	) : FileKind
+
+	companion object {
+		/** What a file named [name] is: what its extension is; nothing, for a name without one. */
+		fun of(name: String): Set<FileKind> = extensionOf(name)?.let(::ofExtension).orEmpty()
+
+		/**
+		 * What the files a filter of [patterns] admits are: what the extension each names is (`*.png`, or
+		 * `*.[pP][nN][gG]`, which is the same in either case); nothing, where one names no extension, since such a
+		 * filter admits files of any kind, and nothing for no patterns, which admit every file.
+		 */
+		fun ofPatterns(patterns: List<String>): Set<FileKind> {
+			val named = patterns.map(::extensionNamed)
+
+			return if (named.isEmpty() || null in named)
+				emptySet()
+			else
+				named.filterNotNull().flatMap(::ofExtension).toSet()
+		}
+
+		/** What a file with this [extension], in lower case, is: each group it is in; or itself, in none. */
+		private fun ofExtension(extension: String): Set<FileKind> =
+			Group.entries
+				.filter { extension in it.extensions }
+				.map(::Grouped)
+				.toSet<FileKind>()
+				.ifEmpty { setOf(Extension(extension)) }
+
+		/**
+		 * The extension [pattern] names, in lower case: after its last dot, a class of one letter in either case
+		 * (`[pP]`) that letter. None, where it has no dot, or what follows it would match more than one extension.
+		 */
+		private fun extensionNamed(pattern: String): String? {
+			if ('.' !in pattern)
+				return null
+
+			val named =
+				Regex("""\[(.)(.)]""")
+					.replace(pattern.substringAfterLast('.')) { found ->
+						val (one, other) = found.destructured
+
+						if (one.equals(other, ignoreCase = true))
+							one
+						else
+							found.value
+					}.lowercase()
+
+			return named.takeIf { it.isNotEmpty() && it.none { char -> char in "*?[]" } }
+		}
+	}
+}
+
+/** Files of [kind] picked by a program (none, one nobody could tell), to open or to save ([picked]). */
+@Immutable
+data class KindPick(
+	val app: AppKey?,
+	val picked: Picked,
+	val kind: FileKind,
+)
+
+/**
+ * The folder files of each kind were last picked from, or saved into, by each program ([last]: the folder, as the path
+ * of a [Recent], and when): kept whatever else is picked since, so that a picker of images opens where images were,
+ * though a hundred other files were picked since. Made only by [of], which keeps the [MOST] latest.
+ */
+@Immutable
+class KindFolders private constructor(
+	val last: PersistentMap<KindPick, Recent>,
+) {
+	/** These, with [files] picked by [app] at [at], to open or to save ([picked]): each one's folder the latest of its kinds. */
+	fun picked(files: List<Path>, app: AppKey?, picked: Picked, at: Instant): KindFolders =
+		of(
+			last +
+				files.flatMap { file ->
+					val folder = file.parent
+
+					if (folder == null)
+						emptyList()
+					else
+						FileKind.of(file.fileName.toString()).map {
+							KindPick(app, picked, it) to
+								Recent(folder, at, picked)
+						}
+				},
+		)
+
+	/**
+	 * Where a picker for [app] opens, to pick a file of one of [kinds], to open or to save ([picked]): where it last
+	 * picked one so, and failing that where any program last did; a folder still [there]. None, where there is none.
+	 */
+	fun folderOf(
+		app: AppKey?,
+		kinds: Set<FileKind>,
+		picked: Picked,
+		there: (Path) -> Boolean,
+	): Path? {
+		fun latest(by: (KindPick) -> Boolean): Path? =
+			last.entries
+				.filter { (pick) -> pick.kind in kinds && pick.picked == picked && by(pick) }
+				.sortedByDescending { it.value.at }
+				.map { it.value.path }
+				.firstOrNull(there)
+
+		return app?.let { asker -> latest { it.app == asker } } ?: latest { true }
+	}
+
+	override fun equals(other: Any?): Boolean = other is KindFolders && other.last == last
+
+	override fun hashCode(): Int = last.hashCode()
+
+	override fun toString(): String = "KindFolders($last)"
+
+	companion object {
+		/** How many are kept: the latest, of every program's every kind. */
+		const val MOST = 2_000
+
+		val NONE = KindFolders(persistentMapOf())
+
+		/** [last], the [MOST] latest of it. */
+		fun of(last: Map<KindPick, Recent>): KindFolders =
+			KindFolders(
+				last.entries
+					.sortedByDescending { it.value.at }
+					.take(MOST)
+					.associate { it.key to it.value }
+					.toPersistentMap(),
+			)
+	}
+}
+
+/**
  * Everything kept of what is recent: the [folders] folder pickers were answered with, the [files] file pickers were
  * (to open, or to save), how much each folder has been gone to or picked from ([accesses]), and how much each
  * application was answered from each folder, to open from it or to save into it ([answered]). A file picked is not
@@ -206,14 +337,23 @@ data class Recents(
 	val files: Recently = Recently(),
 	val accesses: Uses<Path> = Uses(),
 	val answered: Uses<AppFolder> = Uses(),
+	/** Where files of each kind were last picked, by each program. */
+	val byKind: KindFolders = KindFolders.NONE,
 ) {
 	/**
-	 * Where a picker for [app] opens when it is not told where. One that picks files ([picksFiles]): in the folder
-	 * of the file that application was last answered with, and failing that the folder it last was; then the same
-	 * of any application's. A folder picker goes by the folders alone. Only a folder that is still [there]; none,
-	 * where there is none.
+	 * Where a picker for [app] opens when it is not told where. One that picks files ([picksFiles]) of [kinds], to
+	 * open or to save ([picked]): where that program last picked one of those kinds so, and failing that where any
+	 * did ([KindFolders.folderOf]); then in the folder of the file that program was last answered with, of whatever
+	 * kind, and failing that the folder it last was; then the same of any program's. A folder picker goes by the
+	 * folders alone. Only a folder that is still [there]; none, where there is none.
 	 */
-	fun start(app: AppKey?, picksFiles: Boolean, there: (Path) -> Boolean): Path? {
+	fun start(
+		app: AppKey?,
+		picksFiles: Boolean,
+		kinds: Set<FileKind> = emptySet(),
+		picked: Picked = Picked.Opened,
+		there: (Path) -> Boolean,
+	): Path? {
 		fun of(who: (Recently) -> RecentList): Path? =
 			(
 				who(files)
@@ -223,7 +363,9 @@ data class Recents(
 					.mapNotNull { it.parent } + who(folders).paths
 			).firstOrNull(there)
 
-		return app?.let { known -> of { it.of(known) } } ?: of { it.all }
+		return byKind.folderOf(app, kinds, picked, there).takeIf { picksFiles }
+			?: app?.let { known -> of { it.of(known) } }
+			?: of { it.all }
 	}
 }
 
@@ -241,6 +383,7 @@ class RecentStore private constructor(
 	private val files: Stored<Recently>,
 	private val accesses: Stored<Uses<Path>>,
 	private val answered: Stored<Uses<AppFolder>>,
+	private val byKind: Stored<KindFolders>,
 	private val folderThere: (Path) -> Boolean,
 	private val fileThere: (Path) -> Boolean,
 ) {
@@ -261,6 +404,7 @@ class RecentStore private constructor(
 				told.fold(accesses.value.value) { uses, (folder, at) -> uses.used(folder, at) }
 			},
 			answered.value.value,
+			byKind.value.value,
 		)
 
 	/**
@@ -301,6 +445,7 @@ class RecentStore private constructor(
 				val from = chosen.mapNotNull { it.parent }.distinct()
 
 				files.update { used(chosen, app, at, picked).gone(fileThere) }
+				byKind.update { picked(chosen, app, picked, at) }
 				answeredFrom(from, picked)
 				from.forEach { went(it, at) }
 			}
@@ -355,14 +500,16 @@ class RecentStore private constructor(
 				Stored.inMemory(first.files),
 				Stored.inMemory(first.accesses),
 				Stored.inMemory(first.answered),
+				Stored.inMemory(first.byKind),
 				{ true },
 				{ true },
 			)
 
 		/**
 		 * What is recent kept in [folder]: the folders in `recent-folders`, the files in `recent-files`
-		 * ([RecentFormat]), the accesses in `folder-accesses` ([AccessFormat]), and where each application was
-		 * answered from in `answered-from` ([AnsweredFormat]). A file that cannot be read is nothing recent; one that
+		 * ([RecentFormat]), the accesses in `folder-accesses` ([AccessFormat]), where each application was
+		 * answered from in `answered-from` ([AnsweredFormat]), and where each program last picked each kind of file in
+		 * `kind-folders` ([KindFormat]). A file that cannot be read is nothing recent; one that
 		 * cannot be written is said to [report], and the use is kept for as long as this prism runs.
 		 */
 		fun inFolder(
@@ -379,6 +526,7 @@ class RecentStore private constructor(
 				kept("recent-files", RecentFormat, "the files lately picked"),
 				kept("folder-accesses", AccessFormat, "how much each folder is used"),
 				kept("answered-from", AnsweredFormat, "where each application was answered from"),
+				kept("kind-folders", KindFormat, "where each program last picked each kind of file"),
 				Files::isDirectory,
 				Files::exists,
 			)
@@ -473,6 +621,61 @@ val AnsweredFormat: Format<Uses<AppFolder>> =
 			"${it.app?.id.orEmpty()}\t${it.picked.word}\t${escaped(it.folder.toString())}"
 		},
 	)
+
+/**
+ * Where each program last picked each kind of file, as a file: a line a kind, the millisecond it was at, the program
+ * (nothing, for one nobody could tell), whether it was to open or to save (`open`, `save`), the kind (`group:image`,
+ * or `extension:blend`), and the folder's path, between tabs. A line that says none of that is left out.
+ */
+val KindFormat: Format<KindFolders> =
+	Format.lines(
+		KindFolders.NONE,
+		read = { lines ->
+			KindFolders.of(
+				lines
+					.mapNotNull { line ->
+						val parts = line.split('\t', limit = 5)
+						val at = parts.getOrNull(0)?.toLongOrNull()
+						val picked = Picked.entries.firstOrNull { it.word == parts.getOrNull(2) }
+						val kind = parts.getOrNull(3)?.let(::kindRead)
+						val folder = parts.getOrNull(4)?.let(::pathRead)
+
+						if (at == null || picked == null || kind == null || folder == null)
+							null
+						else
+							KindPick(AppKey.of(parts[1]), picked, kind) to
+								Recent(folder, Instant.ofEpochMilli(at), picked)
+					}.toMap(),
+			)
+		},
+		written = { kept ->
+			kept.last.map { (pick, recent) ->
+				val kind =
+					when (val kind = pick.kind) {
+						is FileKind.Grouped -> "group:${kind.group.name.lowercase()}"
+						is FileKind.Extension -> "extension:${kind.extension}"
+					}
+
+				"${recent.at.toEpochMilli()}\t${pick.app?.id.orEmpty()}\t${pick.picked.word}\t$kind\t" +
+					escaped(recent.path.toString())
+			}
+		},
+	)
+
+/** The kind of file a line's [text] says, as [KindFormat] wrote it; none, where it says none. */
+private fun kindRead(text: String): FileKind? {
+	val which = text.substringAfter(':', "")
+
+	return when (text.substringBefore(':')) {
+		"group" ->
+			Group.entries
+				.firstOrNull {
+					it.name.equals(which, ignoreCase = true)
+				}?.let(FileKind::Grouped)
+		"extension" -> which.takeIf { it.isNotEmpty() && '\t' !in it }?.let(FileKind::Extension)
+		else -> null
+	}
+}
 
 /** The absolute path a line's [text] says, as [escaped] wrote it; none, where it says none. */
 private fun pathRead(text: String): Path? =

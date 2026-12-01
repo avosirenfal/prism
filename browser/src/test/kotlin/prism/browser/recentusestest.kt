@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import prism.desktop.freedesktop.XdgPlaces
+import prism.preferences.AppKey
 import prism.preferences.MemoryPreferences
 import prism.preferences.RecentSection
 import prism.preferences.RecentsView
@@ -321,7 +322,7 @@ class RecentUsesTest {
 		val window =
 			opened(choosing, home, home, Fixtures.sidebar, filters = Fixtures.filters)
 				.settled(Fixtures.Memory)
-				.copy(asker = asker, recentsView = view)
+				.copy(asker = asker?.let(::Asker), recentsView = view)
 
 		return step(
 			step(window, BrowserEvent.OpenedRecents).state,

@@ -232,20 +232,21 @@ class SystemPageTest {
 	}
 
 	@Test
-	fun quickAccessOffersTheSystemPage_HiddenRatherThanRemoved() {
+	fun quickAccessOffersTheSystemPage_UnpinnedAsAnyPlaceIs() {
 		val explorer = explorer()
 
-		assertTrue(SidebarItem.System in explorer.sidebar.shown(explorer.role))
+		assertTrue(SidebarItem.System in explorer.sidebar.items(explorer.context))
 		assertEquals(BrowserEvent.OpenedSystem, openingOf(SidebarItem.System))
 
 		val unpinned = step(explorer, BrowserEvent.Unpinned(SidebarItem.System)).state
 
-		assertTrue(SidebarItem.System !in unpinned.sidebar.shown(unpinned.role))
+		// Taken off the explorer's sidebar, it is the pickers' still.
+		assertTrue(SidebarItem.System !in unpinned.sidebar.items(unpinned.context))
 		assertTrue(
-			unpinned.sidebar.quick.items.any {
-				it is prism.preferences.QuickItem.Own &&
-					it.place == Builtin.System
-			},
+			unpinned.sidebar.quick.shows(
+				prism.preferences.Spot.Own(Builtin.System),
+				prism.preferences.Context.Picker(prism.preferences.PickerKind.Open),
+			),
 		)
 	}
 
