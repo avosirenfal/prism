@@ -79,6 +79,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -182,6 +183,20 @@ import prism.window.WindowLocals
  * | Escape | anywhere | cancel (in a field: leave what it is doing first) |
  */
 
+/** Which pane is drawn in the listing's place: the folder's rows (or a search's, or a page's), or the System page. */
+private enum class Pane {
+	Listing,
+	System,
+}
+
+/**
+ * Whether the keyboard is in the pane in the listing's place: told as it moves, and read as the pane is drawn anew, not
+ * watched, so that the window is not composed again for every move of the keyboard.
+ */
+private class PaneKeys {
+	var inPane: Boolean = false
+}
+
 /** Where the keyboard can be sent: the controls that a key, or the picker's own changes, move it to. */
 @Stable
 internal class Stops {
@@ -258,6 +273,23 @@ fun FileBrowser(
 			stops.listing.requestFocus()
 	}
 
+	// The pane in the listing's place drawn anew (the System page for a folder's rows, and back), where the one it
+	// replaces had the keyboard: the keyboard goes to the new one, which would otherwise be on nothing, so that no key
+	// reaches the window until something is clicked. Whether the old one had it is read as the new one is composed,
+	// before the old one is gone. What a text search found takes the keyboard its own way.
+	val held = remember { PaneKeys() }
+	val pane =
+		if (state.system != null)
+			Pane.System
+		else
+			Pane.Listing
+	val handedOver = remember(pane) { held.inPane }
+
+	LaunchedEffect(pane) {
+		if (handedOver && state.text == null)
+			stops.listing.requestFocus()
+	}
+
 	// And it goes back to the listing when what a text search found, which had it, is left for one.
 	val texting = state.text != null
 	var texted by remember { mutableStateOf(false) }
@@ -297,11 +329,15 @@ fun FileBrowser(
 					CompositionLocalProvider(LocalType provides LocalTypes.current.listing) {
 						val system = state.system
 						val text = state.text
+						val pane =
+							Modifier
+								.weight(1f)
+								.onFocusChanged { held.inPane = it.hasFocus }
 
 						when {
-							text != null -> TextPane(state, text, stops, Modifier.weight(1f), onEvent)
-							system != null -> SystemPane(state, system, stops, Modifier.weight(1f), onEvent)
-							else -> ListingPane(state, stops, Modifier.weight(1f), ::act, onEvent)
+							text != null -> TextPane(state, text, stops, pane, onEvent)
+							system != null -> SystemPane(state, system, stops, pane, onEvent)
+							else -> ListingPane(state, stops, pane, ::act, onEvent)
 						}
 					}
 				}

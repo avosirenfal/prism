@@ -43,6 +43,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performKeyPress
@@ -1386,6 +1387,31 @@ class InteractionTest {
 			focused().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.One) } }
 			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.at == Location.Recents }
 			assertEquals(BrowserEvent.OpenedRecents, openingOf(rows[0]))
+		}
+
+	@Test
+	fun theKeysThatOpenSidebarRowsGoOnWorking_ThroughPagesThatAreNoListing() =
+		picking(Choosing.OneFile()) { session ->
+			val rows = session.state.value.sidebarRows
+
+			fun shifted(key: Key) {
+				onRoot().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(key) } }
+				waitForIdle()
+			}
+
+			row("todo.txt").performClick()
+			// The first rows, one after another: the System page, drawn in the listing's place, keeps the keyboard.
+			assertEquals(SidebarItem.System, rows[1])
+			shifted(Key.Two)
+			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.system != null }
+			onNode(isFocused()).assertExists()
+			shifted(Key.One)
+			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.at == Location.Recents }
+			shifted(Key.Two)
+			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.system != null }
+			shifted(Key.Three)
+			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.folder == rows[2].path }
+			onNode(isFocused()).assertExists()
 		}
 
 	@Test
