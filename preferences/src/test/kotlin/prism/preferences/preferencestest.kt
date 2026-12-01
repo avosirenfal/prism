@@ -25,7 +25,7 @@ import prism.shared.orElse
  * and written is prism.shared's to test (StoredTest); here is what is the preferences' own.
  */
 class PreferencesTest {
-	private val GIMP = AppKey.of("org.gimp.GIMP")!!
+	private val gimp = AppKey.of("org.gimp.GIMP")!!
 
 	@TempDir
 	lateinit var folder: Path
@@ -163,7 +163,7 @@ class PreferencesTest {
 					QuickAccess.DEFAULT
 						.pinning(Spot.Folder(Path.of("/home/avery/Projects")), Reach.Everywhere)
 						.pinning(Spot.Folder(Path.of("/mnt/data")), Reach.Pickers)
-						.pinning(Spot.Folder(Path.of("/srv/art")), Reach.Program(GIMP))
+						.pinning(Spot.Folder(Path.of("/srv/art")), Reach.Program(gimp))
 						.pinning(Spot.Folder(Path.of("/srv/exports")), Reach.Picker(PickerKind.Save))
 						.unpinning(Spot.Own(Builtin.Music), Context.Explorer)
 						.keying(0, listOf("Ctrl+1", "Mouse Forward"))
@@ -353,8 +353,8 @@ class PreferencesTest {
 	@Test
 	fun aPinIsShownInTheWindowsItsReachSays_APickerByItsKindAndItsProgram() {
 		val explorer = Context.Explorer
-		val gimpOpens = Context.Picker(PickerKind.Open, GIMP)
-		val gimpSaves = Context.Picker(PickerKind.Save, GIMP)
+		val gimpOpens = Context.Picker(PickerKind.Open, gimp)
+		val gimpSaves = Context.Picker(PickerKind.Save, gimp)
 		val inkscapeSaves = Context.Picker(PickerKind.Save, AppKey.of("org.inkscape.Inkscape"))
 		val nobodyPicksAFolder = Context.Picker(PickerKind.Folder)
 		val every = listOf(explorer, gimpOpens, gimpSaves, inkscapeSaves, nobodyPicksAFolder)
@@ -364,7 +364,7 @@ class PreferencesTest {
 		assertEquals(every, showing(Reach.Everywhere))
 		assertEquals(listOf(explorer), showing(Reach.Explorer))
 		assertEquals(every - explorer, showing(Reach.Pickers))
-		assertEquals(listOf(gimpOpens, gimpSaves), showing(Reach.Program(GIMP)))
+		assertEquals(listOf(gimpOpens, gimpSaves), showing(Reach.Program(gimp)))
 		assertEquals(listOf(gimpSaves, inkscapeSaves), showing(Reach.Picker(PickerKind.Save)))
 
 		// What a window pins for unless told otherwise: an explorer every window, a picker every picker.
@@ -375,14 +375,14 @@ class PreferencesTest {
 		assertEquals(
 			listOf(
 				Reach.Picker(PickerKind.Save),
-				Reach.Program(GIMP),
+				Reach.Program(gimp),
 				Reach.Pickers,
 				Reach.Everywhere,
 			),
 			listOf(
 				Reach.Everywhere,
 				Reach.Pickers,
-				Reach.Program(GIMP),
+				Reach.Program(gimp),
 				Reach.Picker(PickerKind.Save),
 			).sortedByDescending { it.specificity },
 		)
@@ -391,7 +391,7 @@ class PreferencesTest {
 	@Test
 	fun aPinTakenOffTheWindowsOfOneRoleIsStillTheOthers_AndPrismsOwnUnpinnedFromEveryWindowStaysSo() {
 		val projects = Spot.Folder(Path.of("/home/avery/Projects"))
-		val pickers = Context.Picker(PickerKind.Open, GIMP)
+		val pickers = Context.Picker(PickerKind.Open, gimp)
 		val everywhere = QuickAccess.DEFAULT.pinning(projects, Reach.Everywhere)
 
 		fun reachesOf(quick: QuickAccess, spot: Spot) =
@@ -425,7 +425,7 @@ class PreferencesTest {
 		// Whatever the picker shows it for goes: for the program, and for every picker, at once.
 		val twice =
 			QuickAccess.DEFAULT
-				.pinning(projects, Reach.Program(GIMP))
+				.pinning(projects, Reach.Program(gimp))
 				.pinning(projects, Reach.Pickers)
 				.pinning(projects, Reach.Program(AppKey.of("org.inkscape.Inkscape")!!))
 
@@ -514,7 +514,7 @@ class PreferencesTest {
 		// keys, and the file systems'.
 		val now =
 			older
-				.pinning(projects, Reach.Program(GIMP))
+				.pinning(projects, Reach.Program(gimp))
 				.pinning(Spot.Folder(Path.of("/srv/exports")), Reach.Picker(PickerKind.Save))
 				.keying(0, listOf("Ctrl+1"))
 				.unpinning(Spot.Own(Builtin.Music), Context.Explorer)
@@ -552,7 +552,7 @@ class PreferencesTest {
 
 		val folds =
 			mapOf(
-				Fold.Quick(Role.Picker, Reach.Program(GIMP)) to "\"picker/program:org.gimp.GIMP\"",
+				Fold.Quick(Role.Picker, Reach.Program(gimp)) to "\"picker/program:org.gimp.GIMP\"",
 				Fold.Quick(Role.Explorer, Reach.Everywhere) to "\"explorer/everywhere\"",
 				Fold.Quick(
 					Role.Picker,
@@ -645,8 +645,8 @@ class PreferencesTest {
 
 		// Moved to another group, it goes after everything pinned; pinned for other windows where it is, it stays.
 		assertEquals(
-			Pin(projects, Reach.Program(GIMP)),
-			read.movingTo(0, Reach.Program(GIMP)).pins.last(),
+			Pin(projects, Reach.Program(gimp)),
+			read.movingTo(0, Reach.Program(gimp)).pins.last(),
 		)
 		assertEquals(
 			Pin(projects, Reach.Explorer),

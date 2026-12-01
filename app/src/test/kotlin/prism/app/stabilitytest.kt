@@ -145,7 +145,7 @@ class StabilityTest {
 						}
 					else ->
 						compared(raw) ||
-							type.actualTypeArguments.all(::compared) && stability(raw) != null
+							(type.actualTypeArguments.all(::compared) && stability(raw) != null)
 				}
 			}
 			is Class<*> ->
