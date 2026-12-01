@@ -65,8 +65,10 @@ import kotlinx.coroutines.flow.emptyFlow
 import prism.browser.Act
 import prism.browser.Action
 import prism.browser.Actions
+import prism.browser.BindLayer
 import prism.browser.Bindable
 import prism.browser.Bindings
+import prism.browser.Bound
 import prism.browser.ButtonRow
 import prism.browser.Card
 import prism.browser.CardItem
@@ -85,6 +87,7 @@ import prism.browser.Glyph
 import prism.browser.GlyphIcon
 import prism.browser.IndexSource
 import prism.browser.Keyboard
+import prism.browser.Keymap
 import prism.browser.Labelled
 import prism.browser.LazyScrollArea
 import prism.browser.ListHeading
@@ -104,6 +107,7 @@ import prism.browser.Section
 import prism.browser.Segmented
 import prism.browser.Select
 import prism.browser.SettingRow
+import prism.browser.Sidebar
 import prism.browser.Slider
 import prism.browser.Space
 import prism.browser.Stepper
@@ -122,6 +126,7 @@ import prism.desktop.TerminalCommand
 import prism.desktop.TerminalOption
 import prism.desktop.TerminalOptions
 import prism.preferences.Align
+import prism.preferences.AppKey
 import prism.preferences.ColumnId
 import prism.preferences.DateFormat
 import prism.preferences.Filters
@@ -191,6 +196,10 @@ fun SettingsView(
 	relocating: Relocating? = null,
 	/** A change of the thumbnails' folder asked for, which is made at once and not when the window applies. */
 	onRelocate: (Relocate) -> Unit = {},
+	/** The sidebar the windows show, whose places' keys the bindings page binds: its drives, and its folders' names. */
+	sidebar: Sidebar = Keymap.DEFAULT.sidebar,
+	/** What a program is called, by its key: as its desktop entry names it. */
+	program: (AppKey) -> String = AppKey::id,
 ) {
 	// The keys as they are applied, not as the bindings page is changing them.
 	val bindings = remember(settings.base) { Bindings.of(settings.base) }
@@ -206,7 +215,7 @@ fun SettingsView(
 		::glyphOf,
 		onPage = { page -> change { it.copy(page = page) } },
 		rebinding = settings.rebound.takeIf { settings.page == Page.Bindings },
-		onRebinding = { rebinding -> change { it.rebound(rebinding) } },
+		onRebinding = { rebinding -> change { it.rebound(rebinding, sidebar) } },
 		changed = settings.changed,
 		onApply = onApply,
 		onClose = onClose,
@@ -225,7 +234,7 @@ fun SettingsView(
 			Page.Menus -> MenusPage(settings, world, change)
 			Page.Terminal -> TerminalPage(settings, change, terminalPreview, terminals)
 			Page.Input -> InputPage(settings, change)
-			Page.Bindings -> ExplorerBindingsPage(settings, filter, change)
+			Page.Bindings -> ExplorerBindingsPage(settings, filter, change, sidebar, program)
 			Page.Aliases ->
 				AliasesPage(
 					settings.aliasing,
@@ -259,15 +268,33 @@ fun SettingsView(
 }
 
 /**
- * The explorer's bindings page: an explorer's keys, or, on its other tab, a picker's, which are an explorer's until
- * pickers are given their own.
+ * The explorer's bindings page: an explorer's keys; on its next tab, a picker's, which are an explorer's until pickers
+ * are given their own; and on its last, the keys of the sidebar's places ([SidebarKeys]). A key given an action is taken
+ * from the places as particular as it, where both are heard; one outweighed somewhere by a place is marked, and says
+ * where. A place's key is bound in the window that binds one, over the page.
  */
 @Composable
 private fun ExplorerBindingsPage(
 	settings: Settings,
 	filter: FocusRequester,
 	change: Changer<Settings>,
+	sidebar: Sidebar,
+	program: (AppKey) -> String,
 ) {
+	val keymap =
+		remember(
+			settings.rebinding.bindings,
+			settings.picking?.bindings,
+			settings.quick,
+			sidebar,
+		) {
+			settings.keymap(sidebar)
+		}
+
+	val pickers = settings.keys == KeyTab.Picker
+	// What the window that binds a key is open for, over the page.
+	var binding by remember { mutableStateOf<Bound?>(null) }
+
 	BindingsPage(
 		settings.rebound,
 		filter,
@@ -275,14 +302,33 @@ private fun ExplorerBindingsPage(
 		change =
 			change.rememberPart({
 				it.rebound ?: error("keys are rebound only on their page")
-			}, { now, rebinding -> now.rebound(rebinding) }),
+			}, { now, rebinding -> now.rebound(rebinding, sidebar) }),
 		empty = {
-			EmptyState(
-				Glyph.Keyboard,
-				"Pickers use the explorer's shortcuts",
-				"Turn on separate shortcuts to change them.",
-				Modifier.fillMaxSize(),
-			)
+			if (settings.keys == KeyTab.Sidebar)
+				SidebarKeys(
+					keymap,
+					program,
+					onBind = { binding = it },
+					onRemove = {
+						bound,
+						chord,
+						->
+						change { it.keyed(it.keymap(sidebar).unbinding(bound, chord)) }
+					},
+				)
+			else
+				EmptyState(
+					Glyph.Keyboard,
+					"Pickers use the explorer's shortcuts",
+					"Turn on separate shortcuts to change them.",
+					Modifier.fillMaxSize(),
+				)
+		},
+		overriddenOf = {
+			action,
+			chord,
+			->
+			overriddenOf(keymap, Bound.Acting(action, pickers), chord, program)
 		},
 	) {
 		Tabs(
@@ -302,6 +348,12 @@ private fun ExplorerBindingsPage(
 					}
 				}
 			}
+	}
+	binding?.let { bound ->
+		BindLayer(bound, keymap, program) { made ->
+			made?.let { change { it.keyed(made) } }
+			binding = null
+		}
 	}
 }
 

@@ -50,7 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import prism.browser.Act
 import prism.browser.Bindable
 import prism.browser.ButtonRow
@@ -70,6 +72,7 @@ import prism.browser.LocalType
 import prism.browser.ModifierKey
 import prism.browser.Radius
 import prism.browser.Space
+import prism.browser.Tip
 import prism.browser.ToolButton
 import prism.browser.mouseChords
 import prism.browser.rememberChanger
@@ -99,6 +102,8 @@ internal fun BindingsPage(
 	filter: FocusRequester,
 	change: Changer<Rebinding>,
 	empty: @Composable () -> Unit = {},
+	/** Where, and by what, a key of an action is outweighed (by a place of the sidebar, say): none, where it is not. */
+	overriddenOf: (Bindable, Chord) -> String? = { _, _ -> null },
 	above: @Composable ColumnScope.() -> Unit = {},
 ) {
 	PageLayout(
@@ -110,7 +115,7 @@ internal fun BindingsPage(
 		if (rebinding == null)
 			Box(Modifier.weight(1f).fillMaxWidth()) { empty() }
 		else
-			Bindings(rebinding, filter, change)
+			Bindings(rebinding, filter, change, overriddenOf)
 	}
 }
 
@@ -120,6 +125,7 @@ private fun ColumnScope.Bindings(
 	rebinding: Rebinding,
 	filter: FocusRequester,
 	change: Changer<Rebinding>,
+	overriddenOf: (Bindable, Chord) -> String?,
 ) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
@@ -200,7 +206,7 @@ private fun ColumnScope.Bindings(
 	}
 	rebinding.took?.let { took ->
 		Text(
-			"${took.chord} was removed from ${namesOf(took.from)}.",
+			"${took.chord} was removed from ${namesOf(took.from.map { it.label } + took.places)}.",
 			style = type.body.copy(color = palette.accentText),
 			modifier = Modifier.testTag("bindings-took"),
 		)
@@ -224,10 +230,16 @@ private fun ColumnScope.Bindings(
 			groups.entries.forEachIndexed { at, (group, actions) ->
 				item(key = "group:${group.label}") { GroupHeading(group, first = at == 0) }
 				items(actions, key = { it.key }) { action ->
+					val chords = rebinding.bindings.of(action)
+
 					BindingRow(
 						action,
-						rebinding.bindings.of(action).toPersistentList(),
+						chords.toPersistentList(),
 						rebinding.awaited?.takeIf { it.action == action },
+						chords
+							.mapNotNull { chord -> overriddenOf(action, chord)?.let { chord to it } }
+							.toMap()
+							.toPersistentMap(),
 						change,
 					)
 				}
@@ -385,6 +397,7 @@ private fun BindingRow(
 	action: Bindable,
 	chords: PersistentList<Chord>,
 	awaited: Slot?,
+	overridden: PersistentMap<Chord, String>,
 	change: Changer<Rebinding>,
 ) {
 	val palette = LocalPalette.current
@@ -443,16 +456,18 @@ private fun BindingRow(
 				val slot = Slot.Bound(action, chord)
 				val pressing = awaited == slot
 
-				Chip(
-					if (pressing)
-						"Press a key…"
-					else
-						chord.toString(),
-					Modifier.testTag("chord:${if (pressing) "awaited" else chord.toString()}"),
-					strong = pressing,
-					removeTag = "remove:$chord",
-					onRemove = { change { it.removed(slot) } }.takeIf { !pressing },
-				) { change { it.awaiting(slot) } }
+				Outweighed(overridden[chord], chord) {
+					Chip(
+						if (pressing)
+							"Press a key…"
+						else
+							chord.toString(),
+						Modifier.testTag("chord:${if (pressing) "awaited" else chord.toString()}"),
+						strong = pressing,
+						removeTag = "remove:$chord",
+						onRemove = { change { it.removed(slot) } }.takeIf { !pressing },
+					) { change { it.awaiting(slot) } }
+				}
 			}
 
 			val added = Slot.New(action)
@@ -489,6 +504,33 @@ private fun BindingRow(
 	}
 }
 
-/** “Back” and “Forward”: actions named as the bindings page names them. */
-private fun namesOf(actions: List<Bindable>): String =
-	actions.joinToString(" and ") { "“${it.label}”" }
+/** “Back” and “Forward”: what a key was taken from, named as the bindings page names it. */
+private fun namesOf(names: List<String>): String = names.joinToString(" and ") { "“$it”" }
+
+/**
+ * [cap], a key of something, with a mark after it where it is outweighed somewhere ([where]: where, and by what), which
+ * says so when the pointer rests on it.
+ */
+@Composable
+internal fun Outweighed(where: String?, chord: Chord, cap: @Composable () -> Unit) {
+	val palette = LocalPalette.current
+	val type = LocalType.current
+
+	if (where == null)
+		cap()
+	else
+		Tip(where) {
+			Row(
+				verticalAlignment = Alignment.CenterVertically,
+				horizontalArrangement = Arrangement.spacedBy(Space.xxs),
+			) {
+				cap()
+				GlyphIcon(
+					Glyph.Warning,
+					palette.textMuted,
+					type.icon * 0.7f,
+					Modifier.testTag("outweighed:$chord"),
+				)
+			}
+		}
+}

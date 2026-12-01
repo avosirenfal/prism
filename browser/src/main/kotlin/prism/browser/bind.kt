@@ -53,7 +53,7 @@ import prism.preferences.AppKey
  * changed.
  */
 @Composable
-internal fun BindLayer(
+fun BindLayer(
 	bound: Bound,
 	keymap: Keymap,
 	program: (AppKey) -> String,
@@ -242,7 +242,7 @@ private fun RowScope.Keys(keys: PersistentList<Chord>, onRemove: (Chord) -> Unit
 }
 
 /** The icon of what [bound] is: the sidebar's own, for a place; a key, for an action. */
-private fun glyphOf(bound: Bound, keymap: Keymap): Glyph =
+fun glyphOf(bound: Bound, keymap: Keymap): Glyph =
 	when (bound) {
 		is Bound.Acting -> Glyph.Keyboard
 		is Bound.Pinned -> keymap.sidebar.itemOf(bound.spot)?.let(::glyphOf) ?: Glyph.Folder

@@ -64,6 +64,7 @@ import prism.browser.TransientFor
 import prism.browser.Undone
 import prism.browser.isPrimaryPressed
 import prism.browser.mouseChords
+import prism.browser.sidebarOf
 import prism.browser.toClipboard
 import prism.browser.zoomedByWheel
 import prism.desktop.TerminalOptions
@@ -544,6 +545,23 @@ private fun SettingsWindow(
 		}
 	}
 
+	// The sidebar the windows show, as the preferences applied make it: whose places' keys the bindings page binds.
+	val sidebar =
+		remember(settings.base) {
+			sidebarOf(explorer.desktop.places, explorer.home, settings.base)
+		}
+
+	// What each program is called, by its id, as its desktop entry says: read off the disk as the window opens.
+	val programs by produceState(emptyMap<String, String>()) {
+		value =
+			withContext(Dispatchers.IO) {
+				explorer.desktop.applications.all().associate {
+					it.id.removeSuffix(".desktop") to
+						it.name
+				}
+			}
+	}
+
 	// The terminals there are to choose from, found on the disk as the window opens.
 	val terminals by produceState(TerminalOptions.NONE) {
 		value = withContext(Dispatchers.IO) { explorer.desktop.launcher.terminals() }
@@ -590,6 +608,8 @@ private fun SettingsWindow(
 			world = explorer.world,
 			onUndo = { stepped(edits.undo(settings)) },
 			onRedo = { stepped(edits.redo(settings)) },
+			sidebar = sidebar,
+			program = { key -> programs[key.id] ?: key.id },
 		)
 	}
 }

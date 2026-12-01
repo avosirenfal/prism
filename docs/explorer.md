@@ -469,10 +469,20 @@ under its group and leaving out any group with nothing in it; "Find by shortcut"
 and once any key is not as it came, a chip says how many are ("2 changed") and narrows it to those. A row whose keys
 are changed has a dot before its name and a "Reset" at its end.
 
-**A picker's keys.** The page has two tabs, "Explorer" and "Pickers". A file picker's keys are the explorer's until
-"Separate shortcuts for pickers" is switched on, on the pickers' tab: then they start as the explorer's are there, for everything
-a picker does (it has no "New window", no "Preferences"), and are bound apart from them from then on, written to
-`pickerBindings` beside `bindings`. Switched off again, pickers have the explorer's once more.
+**A picker's keys.** The page has three tabs, "Explorer", "Pickers" and "Sidebar items". A file picker's keys are the
+explorer's until "Separate shortcuts for pickers" is switched on, on the pickers' tab: then they start as the explorer's are
+there, for everything a picker does (it has no "New window", no "Preferences"), and are bound apart from them from then on,
+written to `pickerBindings` beside `bindings`. Switched off again, pickers have the explorer's once more.
+
+**The sidebar's places' keys.** The "Sidebar items" tab (`SidebarKeys`, `explorer/sidebarkeys.kt`) lists every pin in the
+group the sidebars show it in (the explorer's quick access, the pickers', each program's, each kind of picker's: every
+one, which no one window's sidebar shows together) and each drive, with the keys that open it; a key clicked, or the +
+after them, opens the window that binds a key ("Binding a key", above), and a key's × takes it away. Keys are heard as
+"Keys, and the windows that hear them" says, so the other tabs say so too: a key given an action is taken from the
+places as particular as the action, heard where it is, and the line that says what it was taken from names them; and a
+key a place outweighs somewhere is marked after its cap, the mark saying where, and by what, when the pointer rests on
+it. What is bound to the places is written on quick access as it is when the window applies, whatever else changed in
+it meanwhile (`QuickAccess.keyedAs`).
 
 **Every window's keys are bound on this page.** It is one composable (`BindingsPage`, `explorer/bindingspage.kt`)
 over one value (`Rebinding`), and what is bound is anything that is a `Bindable`: the browser's actions, the user's,

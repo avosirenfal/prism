@@ -24,6 +24,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeBytes
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -34,17 +37,25 @@ import prism.browser.Action
 import prism.browser.BrowserTheme
 import prism.browser.Chord
 import prism.browser.MouseButton
+import prism.browser.Palette
 import prism.browser.Trigger
+import prism.browser.renderedPng
 import prism.desktop.TerminalOption
 import prism.desktop.TerminalOptions
 import prism.preferences.Align
+import prism.preferences.AppKey
+import prism.preferences.Builtin
 import prism.preferences.ColumnId
 import prism.preferences.JumpPause
 import prism.preferences.Layout
 import prism.preferences.ListingKind
+import prism.preferences.PickerKind
 import prism.preferences.Preferences
+import prism.preferences.QuickAccess
+import prism.preferences.Reach
 import prism.preferences.Role
 import prism.preferences.ScrollSpeed
+import prism.preferences.Spot
 import prism.shared.ScrollDirection
 
 /**
@@ -381,4 +392,125 @@ class SettingsViewTest {
 			onNodeWithTag("terminal-open").assertExists()
 			onNodeWithText("Preview").assertExists()
 		}
+
+	/** Quick access with a pin for every picker bound to F8, a program's, and a save picker's bound to Ctrl+1. */
+	private val keyedQuick: QuickAccess =
+		QuickAccess.DEFAULT
+			.pinning(Spot.Folder(Path.of("/home/avery/Downloads")), Reach.Pickers)
+			.pinning(
+				Spot.Folder(Path.of("/home/avery/Art")),
+				Reach.Program(AppKey.of("org.gimp.GIMP")!!),
+			).pinning(Spot.Folder(Path.of("/home/avery/Exports")), Reach.Picker(PickerKind.Save))
+			.let {
+				it.keying(
+					it.pins.indexOfFirst { pin ->
+						pin.reach == Reach.Pickers
+					},
+					listOf("F8"),
+				)
+			}.let {
+				it.keying(
+					it.pins.indexOfFirst { pin ->
+						pin.reach ==
+							Reach.Picker(PickerKind.Save)
+					},
+					listOf("Ctrl+1"),
+				)
+			}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun theSidebarsPlacesAreBoundOnTheirOwnTab_InTheWindowThatSaysWhatElseHasTheKey() =
+		runComposeUiTest {
+			val base = Preferences.DEFAULT.arranging(keyedQuick)
+
+			var settings by mutableStateOf(
+				Settings(base, page = Page.Bindings, keys = KeyTab.Sidebar),
+			)
+
+			setContent {
+				BrowserTheme {
+					SettingsView(
+						settings,
+						{ settings = it },
+						onApply = {},
+						onClose = {},
+						program = { if (it.id == "org.gimp.GIMP") "GIMP" else it.id },
+					)
+				}
+			}
+			// The explorer's group first, then the pickers', each program's, and each kind's.
+			onNodeWithTag("place-group:Explorer quick access").assertExists()
+
+			// The home folder's +: the window that binds a key to it, which says Ctrl+H would be taken from the action
+			// that has it, every window's as the pin is.
+			onNodeWithTag("place-chord:Home:+").performClick()
+			waitForIdle()
+			onNodeWithTag("bind").assertExists()
+			onNodeWithTag("bind-field").performKeyInput {
+				withKeyDown(Key.CtrlLeft) { pressKey(Key.H) }
+			}
+			waitForIdle()
+			onNodeWithTag("bind-clash:Replaces", useUnmergedTree = true).assertExists()
+			onNodeWithTag("bind-apply").performClick()
+			waitForIdle()
+			onNodeWithTag("bind").assertDoesNotExist()
+			assertEquals(
+				listOf("Ctrl+H"),
+				settings.quick.pins
+					.single {
+						it.spot ==
+							Spot.Own(Builtin.Home)
+					}.keys,
+			)
+			assertEquals(emptyList<Chord>(), settings.rebinding.bindings.of(Action.ToggleHidden))
+
+			// Applied, both are written.
+			val written = settings.over(base)
+
+			assertEquals(
+				listOf("Ctrl+H"),
+				written.quickAccess!!
+					.pins
+					.single {
+						it.spot ==
+							Spot.Own(Builtin.Home)
+					}.keys,
+			)
+			assertEquals(emptyList<String>(), written.bindings["ToggleHidden"])
+		}
+
+	/** The bindings page's tab of the sidebar's places, drawn headless, in both palettes: with `-Pexplorer.screenshots=DIR`, kept. */
+	@Test
+	fun theSidebarsPlacesTabDraws() {
+		val settings =
+			Settings(
+				Preferences.DEFAULT.arranging(keyedQuick),
+				page = Page.Bindings,
+				keys = KeyTab.Sidebar,
+			)
+
+		for ((tone, palette) in listOf("light" to Palette.Light, "dark" to Palette.Dark)) {
+			val png =
+				renderedPng(1100, 760, palette, scale = 2f) {
+					SettingsView(
+						settings,
+						{},
+						onApply = {},
+						onClose = {},
+						program = { if (it.id == "org.gimp.GIMP") "GIMP" else it.id },
+					)
+				}
+
+			assertTrue(png.size > 10_000)
+			System.getProperty("explorer.screenshots")?.takeIf { it.isNotBlank() }?.let { dir ->
+				Path
+					.of(dir)
+					.also {
+						it.createDirectories()
+					}.resolve("bindings-sidebar-$tone.png")
+					.writeBytes(png)
+			}
+		}
+	}
 }

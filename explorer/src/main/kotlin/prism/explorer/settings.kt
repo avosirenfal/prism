@@ -13,8 +13,12 @@ import prism.browser.Action
 import prism.browser.Actions
 import prism.browser.Bindable
 import prism.browser.Bindings
+import prism.browser.Bound
 import prism.browser.Chord
+import prism.browser.Clash
 import prism.browser.Edits
+import prism.browser.Keymap
+import prism.browser.Sidebar
 import prism.desktop.TerminalChoice
 import prism.preferences.DateFormat
 import prism.preferences.Held
@@ -28,6 +32,7 @@ import prism.preferences.MenuKey
 import prism.preferences.MenuOf
 import prism.preferences.MenuSpec
 import prism.preferences.Preferences
+import prism.preferences.QuickAccess
 import prism.preferences.Role
 import prism.preferences.Rows
 import prism.preferences.Scales
@@ -84,10 +89,14 @@ sealed interface Slot {
 	) : Slot
 }
 
-/** That [chord] was given to one action, and taken from [from], which had it. */
+/**
+ * That [chord] was given to one action, and taken from [from], which had it; and from the places of the sidebar [places]
+ * names, as particular as the action and heard where it is.
+ */
 data class Took(
 	val chord: Chord,
 	val from: PersistentList<Bindable>,
+	val places: PersistentList<String> = persistentListOf(),
 )
 
 /**
@@ -266,14 +275,31 @@ data class Rebinding(
 
 	/** Every default back. */
 	fun resetAll(): Rebinding = bound(bindings.defaults())
+
+	/** These, with [bindings] as they were bound elsewhere (in the window that binds a key), and nothing listened for. */
+	fun rebound(bindings: Bindings): Rebinding =
+		if (bindings ==
+			this.bindings
+		)
+			this
+		else
+			bound(bindings)
+
+	/** These, saying [took] of the last key given. */
+	fun taking(took: Took): Rebinding =
+		when (val hearing = hearing) {
+			is Hearing.Idle -> copy(hearing = hearing.copy(took = took))
+			else -> this
+		}
 }
 
-/** Whose keys the bindings page shows: an explorer's windows', or a picker's. */
+/** Whose keys the bindings page shows: an explorer's windows', a picker's, or the sidebar's places'. */
 enum class KeyTab(
 	val label: String,
 ) {
 	Explorer("Explorer"),
 	Picker("Pickers"),
+	Sidebar("Sidebar items"),
 }
 
 /**
@@ -292,6 +318,8 @@ data class Settings(
 		base.pickerBindings?.let { Rebinding(Bindings.of(base, Role.Picker)) },
 	/** Whose keys the bindings page shows. */
 	val keys: KeyTab = KeyTab.Explorer,
+	/** Quick access, as its keys are bound here: the pins', and the drives'. */
+	val quick: QuickAccess = base.quickAccess ?: QuickAccess.DEFAULT,
 	val listings: Listings = base.listings,
 	/** Each part's font, and its size. */
 	val typography: Typography = base.typography,
@@ -370,6 +398,7 @@ data class Settings(
 			when (keys) {
 				KeyTab.Explorer -> rebinding
 				KeyTab.Picker -> picking
+				KeyTab.Sidebar -> null
 			}
 
 	/** These, with the bindings the page shows as [rebound]. */
@@ -377,7 +406,74 @@ data class Settings(
 		when (keys) {
 			KeyTab.Explorer -> copy(rebinding = rebound)
 			KeyTab.Picker -> copy(picking = rebound)
+			KeyTab.Sidebar -> this
 		}
+
+	/**
+	 * These, with the bindings the page shows as [rebound]; each key given an action there taken from the places of
+	 * [sidebar] as particular as it, heard where it is (`Keymap.clashes`), as it is from the actions that had it, and
+	 * said with them.
+	 */
+	fun rebound(rebound: Rebinding, sidebar: Sidebar): Settings {
+		val was = this.rebound?.bindings ?: return rebound(rebound)
+		val moved = rebound(rebound)
+		val keymap = moved.keymap(sidebar)
+		val pickers = keys == KeyTab.Picker
+
+		val replaced =
+			rebound.bindings.chords
+				.flatMap { (action, chords) ->
+					(chords - was.of(action).toSet()).map { action to it }
+				}.flatMap { (action, chord) ->
+					keymap
+						.clashes(Bound.Acting(action, pickers), chord)
+						.filterIsInstance<Clash.Replaces>()
+						.filter { it.other !is Bound.Acting }
+				}
+
+		if (replaced.isEmpty())
+			return moved
+
+		val cleared =
+			replaced.fold(
+				keymap,
+			) { cleared, clash -> cleared.unbinding(clash.other, clash.its) }
+
+		val took =
+			rebound.took?.let { took ->
+				took.copy(
+					places =
+						replaced
+							.map {
+								keymap.labelOf(it.other)
+							}.distinct()
+							.toPersistentList(),
+				)
+			}
+				?: Took(
+					replaced.first().its,
+					persistentListOf(),
+					replaced
+						.map {
+							keymap.labelOf(it.other)
+						}.distinct()
+						.toPersistentList(),
+				)
+
+		return moved.copy(quick = cleared.sidebar.quick).rebound(rebound.taking(took))
+	}
+
+	/** Every key bound here, of [sidebar]'s places too, with quick access as its keys are bound here. */
+	fun keymap(sidebar: Sidebar): Keymap =
+		Keymap(rebinding.bindings, picking?.bindings, sidebar.copy(quick = quick))
+
+	/** These, with the keys [keymap] binds: an explorer's, the pickers' own, and the places'. */
+	fun keyed(keymap: Keymap): Settings =
+		copy(
+			rebinding = rebinding.rebound(keymap.explorer),
+			picking = picking?.let { own -> keymap.pickers?.let(own::rebound) ?: own },
+			quick = keymap.sidebar.quick,
+		)
 
 	/**
 	 * These, with pickers given keys of their [own], which start as an explorer's are here for everything a picker
@@ -446,45 +542,56 @@ data class Settings(
 		val bindings = rebinding.bindings.takeIf { it != Bindings.of(base) }?.differences()
 		val pickersWere = base.pickerBindings?.let { Bindings.of(base, Role.Picker) }
 
-		return current.copy(
-			terminal = kept(Preferences::terminal, terminal.choice()),
-			listings = kept(Preferences::listings, listings),
-			menu = kept(Preferences::menu, menus),
-			typography = kept(Preferences::typography, typography),
-			rows = kept(Preferences::rows, rows),
-			dates = kept(Preferences::dates, dates),
-			titlebar = kept(Preferences::titlebar, titlebar),
-			scrolling = kept(Preferences::scrolling, scrolling),
-			scrollSpeed = kept(Preferences::scrollSpeed, scrollSpeed),
-			jumpPause = kept(Preferences::jumpPause, jumpPause),
-			indexing = kept(Preferences::indexing, indexing),
-			// The other windows' sizes are each window's own, as Ctrl and the wheel leave them: never this window's.
-			scales =
-				current.scales.copy(
-					explorer = kept({ it.scales.explorer }, scales.explorer),
-					picker = kept({ it.scales.picker }, scales.picker),
-					sidebar = kept({ it.scales.sidebar }, scales.sidebar),
-				),
-			bindings = bindings ?: current.bindings,
-			// Never written with anything wrong in them: what is typed stays on the page until it is right.
-			aliases =
-				(
-					aliasing.written?.let {
-						kept(Preferences::aliases, it)
-					} ?: current.aliases
-				).toPersistentMap(),
-			excluding = kept(Preferences::excluding, excluding.kept),
-			thumbnailing = kept(Preferences::thumbnailing, thumbnailing.kept),
-			actions = kept(Preferences::actions, acting.actions),
-			textSearches = kept(Preferences::textSearches, acting.searches),
-			disabled = kept(Preferences::disabled, acting.disabled),
-			editor = kept(Preferences::editor, acting.editor.spec()),
-			pickerBindings =
-				if (picking?.bindings != pickersWere)
-					picking?.bindings?.differences()
+		return current
+			.copy(
+				terminal = kept(Preferences::terminal, terminal.choice()),
+				listings = kept(Preferences::listings, listings),
+				menu = kept(Preferences::menu, menus),
+				typography = kept(Preferences::typography, typography),
+				rows = kept(Preferences::rows, rows),
+				dates = kept(Preferences::dates, dates),
+				titlebar = kept(Preferences::titlebar, titlebar),
+				scrolling = kept(Preferences::scrolling, scrolling),
+				scrollSpeed = kept(Preferences::scrollSpeed, scrollSpeed),
+				jumpPause = kept(Preferences::jumpPause, jumpPause),
+				indexing = kept(Preferences::indexing, indexing),
+				// The other windows' sizes are each window's own, as Ctrl and the wheel leave them: never this window's.
+				scales =
+					current.scales.copy(
+						explorer = kept({ it.scales.explorer }, scales.explorer),
+						picker = kept({ it.scales.picker }, scales.picker),
+						sidebar = kept({ it.scales.sidebar }, scales.sidebar),
+					),
+				bindings = bindings ?: current.bindings,
+				// Never written with anything wrong in them: what is typed stays on the page until it is right.
+				aliases =
+					(
+						aliasing.written?.let {
+							kept(Preferences::aliases, it)
+						} ?: current.aliases
+					).toPersistentMap(),
+				excluding = kept(Preferences::excluding, excluding.kept),
+				thumbnailing = kept(Preferences::thumbnailing, thumbnailing.kept),
+				actions = kept(Preferences::actions, acting.actions),
+				textSearches = kept(Preferences::textSearches, acting.searches),
+				disabled = kept(Preferences::disabled, acting.disabled),
+				editor = kept(Preferences::editor, acting.editor.spec()),
+				pickerBindings =
+					if (picking?.bindings != pickersWere)
+						picking?.bindings?.differences()
+					else
+						current.pickerBindings,
+			).let { over ->
+				// The keys of the places bound here, on quick access as it now is, whatever else changed in it meanwhile.
+				val was = base.quickAccess ?: QuickAccess.DEFAULT
+
+				if (quick != was)
+					over.arranging(
+						(current.quickAccess ?: QuickAccess.DEFAULT).keyedAs(quick, since = was),
+					)
 				else
-					current.pickerBindings,
-		)
+					over
+			}
 	}
 }
 

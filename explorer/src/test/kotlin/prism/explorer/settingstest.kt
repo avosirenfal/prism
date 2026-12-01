@@ -1,6 +1,8 @@
 package prism.explorer
 
 import java.nio.file.Path
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -11,10 +13,13 @@ import org.junit.jupiter.api.Test
 import prism.browser.Action
 import prism.browser.Bindable
 import prism.browser.Bindings
+import prism.browser.Bound
 import prism.browser.Chord
+import prism.browser.Sidebar
 import prism.desktop.Place
 import prism.desktop.TerminalChoice
 import prism.preferences.ActionsFile
+import prism.preferences.Builtin
 import prism.preferences.ColumnId
 import prism.preferences.DateFormat
 import prism.preferences.JumpPause
@@ -22,8 +27,10 @@ import prism.preferences.ListingKind
 import prism.preferences.Look
 import prism.preferences.Preferences
 import prism.preferences.QuickAccess
+import prism.preferences.Reach
 import prism.preferences.Role
 import prism.preferences.ScrollSpeed
+import prism.preferences.Spot
 import prism.preferences.WindowKind
 import prism.shared.ScrollDirection
 
@@ -353,6 +360,94 @@ class SettingsTest {
 		assertTrue(
 			settings.rebinding.bindings.actions
 				.any { it.key == "action:mine" },
+		)
+	}
+
+	@Test
+	fun aKeyGivenAnActionIsTakenFromThePlacesAsParticular_AndTheirKeysAreWrittenOnQuickAccessAsItIs() {
+		val home = Spot.Own(Builtin.Home)
+		val downloads = Spot.Folder(Path.of("/home/avery/Downloads"))
+
+		val quick =
+			QuickAccess.DEFAULT
+				.pinning(downloads, Reach.Pickers)
+				.let { it.keying(it.pins.indexOfFirst { pin -> pin.spot == home }, listOf("F7")) }
+				.let {
+					it.keying(
+						it.pins.indexOfFirst { pin ->
+							pin.spot == downloads
+						},
+						listOf("F8"),
+					)
+				}
+
+		val base = Preferences.DEFAULT.arranging(quick)
+		val sidebar = Sidebar(quick, persistentMapOf(), persistentListOf())
+		val opened = Settings(base)
+
+		// F7 given to Refresh, an explorer's action heard in every window: taken from the home folder's pin, for every
+		// window too, and said; F8 on the pickers' pin is more particular, and keeps its key.
+		val given =
+			opened.rebound(
+				opened.rebinding.awaiting(first(Action.Refresh)).pressed(chord("F7")),
+				sidebar,
+			)
+
+		assertEquals(
+			chord("F7"),
+			given.rebinding.bindings
+				.of(Action.Refresh)
+				.first(),
+		)
+		assertEquals(
+			emptyList<String>(),
+			given.quick.pins
+				.single { it.spot == home }
+				.keys,
+		)
+		assertEquals(listOf("Home"), given.rebinding.took?.places)
+
+		val outweighed =
+			opened.rebound(
+				opened.rebinding.awaiting(first(Action.Refresh)).pressed(chord("F8")),
+				sidebar,
+			)
+
+		assertEquals(
+			listOf("F8"),
+			outweighed.quick.pins
+				.single { it.spot == downloads }
+				.keys,
+		)
+		assertNull(outweighed.rebinding.took)
+		// And where the pin outweighs it, the page says so.
+		assertEquals(
+			"Overridden in pickers by “Downloads”",
+			overriddenOf(outweighed.keymap(sidebar), Bound.Acting(Action.Refresh), chord("F8")) {
+				it.id
+			},
+		)
+
+		// Bound in the window that binds a key, and applied over preferences in which a folder was pinned meanwhile:
+		// the keys bound here, on quick access as it is.
+		val keyed =
+			opened.keyed(
+				opened.keymap(sidebar).binding(Bound.Pinned(downloads, Reach.Pickers), chord("F9")),
+			)
+
+		val meanwhile =
+			base.arranging(
+				quick.pinning(Spot.Folder(Path.of("/srv")), Reach.Everywhere),
+			)
+
+		val written = keyed.over(meanwhile).quickAccess!!
+
+		assertEquals(listOf("F8", "F9"), written.pins.single { it.spot == downloads }.keys)
+		assertEquals(1, written.pins.count { it.spot == Spot.Folder(Path.of("/srv")) })
+		// F9 was the sidebar's to toggle, every window's, less particular: it keeps it, outweighed in pickers.
+		assertEquals(
+			Action.ToggleSidebar.defaults,
+			keyed.rebinding.bindings.of(Action.ToggleSidebar),
 		)
 	}
 }
