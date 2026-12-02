@@ -4,6 +4,7 @@ import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
@@ -534,6 +535,16 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 				Step(state, listOf(Effect.ReadClip(it)).toPersistentList())
 			}
 				?: state.pastingIn()
+		// Only into a folder: a file is saved somewhere, and a search's results or a place are nowhere to save it.
+		is BrowserEvent.PastedAsFile ->
+			Step(
+				state,
+				listOfNotNull(
+					(event.into ?: state.folder)?.let(Effect::ReadPaste),
+				).toPersistentList(),
+			)
+		// A format chosen with no notice asking for one.
+		is BrowserEvent.PasteFormatChosen -> Step(state)
 		is BrowserEvent.Dropped -> state.dropped(event.paths, event.spot, event.transfer)
 		// One of prism's own folders is pinned as itself, rather than as a folder beside it. What is taken off is taken
 		// off the windows of this one's role: what every window shows is then the other role's alone.
@@ -647,6 +658,14 @@ private fun noticed(state: BrowserState, notice: Notice, event: BrowserEvent): S
 				is Notice.ConfirmAction ->
 					state.pending?.let { state.copy(notice = null).doing(it.copy(confirmed = true)) }
 						?: Step(state.copy(notice = null))
+				// Saved only under a name it can have: while it cannot, the notice stays, saying why.
+				is Notice.PastingFile ->
+					if (notice.problem == null)
+						state
+							.copy(notice = null)
+							.making(Change.Pasted(notice.folder.resolve(notice.name), notice.formats.chosen))
+					else
+						Step(state)
 			}
 		// An action that was asking is let go with its question.
 		BrowserEvent.Dismissed ->
@@ -669,8 +688,21 @@ private fun noticed(state: BrowserState, notice: Notice, event: BrowserEvent): S
 						state.copy(
 							notice = notice.copy(name = event.text.removeSuffix("${AliasName.SIGN}")),
 						)
+					is Notice.PastingFile ->
+						state.copy(
+							notice = notice.copy(name = event.text, typed = true),
+						)
 					else -> state
 				},
+			)
+		is BrowserEvent.PasteFormatChosen ->
+			Step(
+				(notice as? Notice.PastingFile)?.let {
+					state.copy(
+						notice = it.choosing(event.format),
+					)
+				}
+					?: state,
 			)
 		BrowserEvent.Cancelled ->
 			Step(
@@ -1437,6 +1469,31 @@ private fun BrowserState.finished(paths: List<Path>): Step =
 
 internal fun BrowserState.notice(notice: Notice): Step = Step(copy(notice = notice))
 
+/**
+ * What the clipboard held, read to be saved as a file of [into]: its name and its format asked for, or, where it holds
+ * nothing that can be a file, that said. Asked while another notice is shown, which comes first, nothing.
+ */
+private fun BrowserState.pasteRead(into: Path, contents: ClipContents): Step =
+	if (notice != null)
+		Step(this)
+	else
+		notice(
+			Notice.PastingFile.of(into, contents, namesIn(into))
+				?: Notice.Failed(
+					"Nothing to paste",
+					"The clipboard is empty, or holds nothing that can be saved as a file.",
+				),
+		)
+
+/** The names of [folder]'s entries, where it is the folder shown and its entries are read; none, where not. */
+private fun BrowserState.namesIn(folder: Path): PersistentSet<String> =
+	(listing as? Listing.Shown)
+		?.takeIf { folder == this.folder }
+		?.entries
+		?.mapTo(HashSet()) { it.name }
+		?.toPersistentSet()
+		?: persistentSetOf()
+
 // ---- what the disk said -------------------------------------------------------------------------------------------
 
 private fun answered(state: BrowserState, answer: Answer): Step =
@@ -1468,6 +1525,7 @@ private fun answered(state: BrowserState, answer: Answer): Step =
 			}
 		is Answer.Broke -> state.broke(answer.asking, answer.fault)
 		is Answer.Clipped -> state.pasted(answer.into, answer.clip, answer.carried)
+		is Answer.PasteRead -> state.pasteRead(answer.into, answer.contents)
 		is Answer.Listed -> state.listed(answer.placed, answer.listing)
 		is Answer.Ran -> state.ran(answer.job, answer.failure)
 		is Answer.Said -> state.said(answer.task, answer.line)
@@ -1691,7 +1749,8 @@ private fun BrowserState.broke(asking: Effect.Asking, fault: Fault): Step {
 				?: Step(this)
 		// It is no longer under way, and what it may have half done is read again; nothing follows it.
 		is Effect.Run -> ran(asking.job, fault.said).said()
-		is Effect.Open, is Effect.Terminal, is Effect.ReadClip, is Effect.Launch,
+		is Effect.Open, is Effect.Terminal, is Effect.ReadClip, is Effect.ReadPaste,
+		is Effect.Launch,
 		is Effect.Scratch, is Effect.Temp,
 		-> Step(this).said()
 	}
@@ -1717,7 +1776,7 @@ internal fun failingOf(asking: Effect.Asking): String =
 		is Effect.Order -> "Couldn't sort the results"
 		is Effect.Open -> "Couldn't open ${countOf(asking.paths)}"
 		is Effect.Terminal -> "Couldn't open a terminal"
-		is Effect.ReadClip -> "Couldn't read the clipboard"
+		is Effect.ReadClip, is Effect.ReadPaste -> "Couldn't read the clipboard"
 		is Effect.ListPlace -> "Couldn't open “${asking.placed.title}”"
 		is Effect.Run -> "“${asking.job.label}” failed"
 		is Effect.Launch -> "Couldn't open ${asking.job.label}"
@@ -2538,6 +2597,10 @@ private fun BrowserState.landingAfter(
 					Landing.On(rowOf(it), choose = true)
 			}
 		is Change.RemoveFile -> null
+		is Change.Pasted ->
+			change.path.takeIf(::here)?.let {
+				Landing.On(rowOf(it), choose = true)
+			}
 		is Change.Rename ->
 			change.to
 				.takeIf(
@@ -2568,6 +2631,7 @@ private fun failingOf(change: Change, doing: Doing): String =
 				is Change.RemoveFolder -> "Couldn't remove “${change.path.fileName}”"
 				is Change.MakeFile -> "Couldn't create the file"
 				is Change.RemoveFile -> "Couldn't remove “${change.path.fileName}”"
+				is Change.Pasted -> "Couldn't save “${change.path.fileName}”"
 				is Change.Copy -> "Couldn't copy ${countOf(change.sources)}"
 				is Change.Link -> "Couldn't link to ${countOf(change.sources)}"
 				is Change.Move -> "Couldn't move ${countOf(change.sources)}"
@@ -2587,6 +2651,7 @@ fun doneBy(change: Change): String =
 		is Change.RemoveFolder -> "folder removal"
 		is Change.MakeFile -> "new file"
 		is Change.RemoveFile -> "file removal"
+		is Change.Pasted -> "paste as file"
 		is Change.Copy -> "copy"
 		is Change.Link -> "link"
 		is Change.Move, is Change.Relocate -> "move"

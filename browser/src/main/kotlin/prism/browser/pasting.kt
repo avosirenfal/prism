@@ -1,0 +1,572 @@
+package prism.browser
+
+import androidx.compose.runtime.Immutable
+import java.net.URI
+import java.net.URISyntaxException
+import java.net.URLDecoder
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import prism.markup.Block
+import prism.markup.Document
+import prism.markup.Inline
+import prism.markup.markdown
+import prism.markup.plain
+import prism.window.SystemClipboard
+
+/*
+ * "Paste as file": what is on the clipboard saved as a file of the folder shown, under a name the user gives it.
+ *
+ * What is copied is offered in several types at once, and which of them is "what was copied" is not said. A browser's
+ * "Copy image" offers the picture as PNG (and, through GTK, as JPEG, BMP, TIFF and more, each made from the same
+ * pixels), and the `<img>` it came from as HTML; a page's text is offered as HTML and as plain text; an office suite's
+ * paragraph as RTF, HTML, plain text, and a picture of the paragraph. So the types offered are read as the files they
+ * could be ([PasteFormat]), and those are put in the order a person most likely wants them in ([PasteFormats.of]): the
+ * first is what is chosen, and the rest are a list away.
+ *
+ * The order, and why:
+ * - A picture first, unless an office suite put it there: a picture copied is what "Copy image" and a screenshot put
+ *   on the clipboard, while an office suite offers a picture of what was copied beside the text that was. Of the
+ *   pictures, a drawing (SVG) before any made of pixels, then GIF (which may move, and which no program makes from
+ *   another picture's pixels, so it is the one that was copied), then PNG, which loses nothing, then the rest.
+ * - Of text: Markdown, where what was copied is rich (headings, lists, links, emphasis; [Document.rich]); JSON, where
+ *   the text is JSON; then plain text; then Markdown where it would say nothing the text does not; then the HTML
+ *   itself, RTF, CSV and PDF, as they were offered.
+ *
+ * The clipboard is read twice. As the dialog opens, its types are read, and what is small and tells most (its text,
+ * its HTML, the picture to show) is read too ([ClipContents]), to choose the format and the name, and to show what
+ * will be written. As the file is saved, what the format is made from is read again ([PasteFormat.made]), so that a
+ * picture that is not chosen is never read at all.
+ */
+
+/** The clipboard, read type by type: the desktop's, or one held in memory (a test's). */
+interface ClipReader {
+	/** The types offered, as the program that offered them wrote them, in its order. */
+	fun types(): List<String>
+
+	/** What is offered as [type]; null where it is not. */
+	fun read(type: String): ByteArray?
+
+	/** What is offered as text, in whichever of the text types is there; null where none is. */
+	fun text(): String?
+}
+
+/** The desktop's clipboard, through the window's (prism.window). */
+object SystemClipReader : ClipReader {
+	/** The types SDL lists; or, where it lists none (it may not, on a Mac), those of the types known here it has. */
+	override fun types(): List<String> =
+		SystemClipboard.types().ifEmpty {
+			PasteKind.entries
+				.flatMap { it.types }
+				.plus(HTML)
+				.filter(SystemClipboard::has)
+		}
+
+	override fun read(type: String): ByteArray? = SystemClipboard.read(type)
+
+	override fun text(): String? = SystemClipboard.text()
+}
+
+/** A clipboard holding [offer]: each type, and its bytes. */
+class MemoryClipReader(
+	private val offer: Map<String, ByteArray>,
+) : ClipReader {
+	override fun types(): List<String> = offer.keys.toList()
+
+	override fun read(type: String): ByteArray? = offer[type]
+
+	override fun text(): String? =
+		TEXT_TYPES
+			.firstNotNullOfOrNull {
+				offer[it]
+			}?.let(::decodedText)
+			?.takeIf { it.isNotEmpty() }
+
+	companion object {
+		val EMPTY = MemoryClipReader(emptyMap())
+	}
+}
+
+/** Bytes, compared by what they hold: what is read from the clipboard, kept as a value. */
+@Immutable
+class Bytes(
+	private val held: ByteArray,
+) {
+	val size: Int get() = held.size
+
+	/** A copy of them, to read: these stay as they are. */
+	fun toByteArray(): ByteArray = held.copyOf()
+
+	override fun equals(other: Any?): Boolean =
+		other === this || (other is Bytes && held.contentEquals(other.held))
+
+	override fun hashCode(): Int = held.contentHashCode()
+
+	override fun toString(): String = "Bytes(${held.size})"
+}
+
+/** The kinds of file the clipboard can be saved as: what each is called, its extension, and the types it is offered as. */
+enum class PasteKind(
+	val label: String,
+	val extension: String,
+	val types: List<String>,
+	val picture: Boolean = false,
+) {
+	Svg("SVG drawing", "svg", listOf("image/svg+xml"), picture = true),
+	Gif("GIF image", "gif", listOf("image/gif"), picture = true),
+	Png("PNG image", "png", listOf("image/png", "image/x-png"), picture = true),
+	Webp("WebP image", "webp", listOf("image/webp"), picture = true),
+	Avif("AVIF image", "avif", listOf("image/avif"), picture = true),
+	Jpeg(
+		"JPEG image",
+		"jpg",
+		listOf("image/jpeg", "image/jpg", "image/pjpeg"),
+		picture = true,
+	),
+	Tiff("TIFF image", "tiff", listOf("image/tiff", "image/x-tiff"), picture = true),
+	Bmp(
+		"BMP image",
+		"bmp",
+		listOf("image/bmp", "image/x-bmp", "image/x-ms-bmp"),
+		picture = true,
+	),
+	Ico(
+		"Icon",
+		"ico",
+		listOf("image/x-icon", "image/vnd.microsoft.icon", "image/ico"),
+		picture = true,
+	),
+	Markdown("Markdown", "md", listOf("text/markdown", "text/x-markdown")),
+	Json("JSON", "json", listOf("application/json")),
+	Text("Plain text", "txt", emptyList()),
+	Html("HTML", "html", listOf(HTML)),
+	Rtf("Rich Text Format", "rtf", listOf("text/rtf", "application/rtf", "text/richtext")),
+	Csv("CSV", "csv", listOf("text/csv")),
+	Pdf("PDF document", "pdf", listOf("application/pdf")),
+	;
+
+	/** What the list of formats says of it: what it is called, and its extension. */
+	val said: String get() = "$label (.$extension)"
+
+	companion object {
+		/** The pictures, in the order the one most likely wanted comes first. */
+		val PICTURES: List<PasteKind> = entries.filter { it.picture }
+
+		/** The pictures Skia decodes, in the order the one to show is chosen from. */
+		val SHOWN: List<PasteKind> = listOf(Png, Jpeg, Webp, Gif, Bmp, Ico)
+	}
+}
+
+/** What text the clipboard's HTML is written as. */
+enum class Written(
+	val kind: PasteKind,
+) {
+	Markdown(PasteKind.Markdown),
+	Plain(PasteKind.Text),
+}
+
+/** What the clipboard's text is saved as: text, or JSON where it is JSON. */
+enum class TextAs(
+	val kind: PasteKind,
+) {
+	Plain(PasteKind.Text),
+	Json(PasteKind.Json),
+}
+
+/** A file the clipboard can be saved as: its kind, and how it is made from what is offered. */
+@Immutable
+sealed interface PasteFormat {
+	val kind: PasteKind
+
+	/** The bytes offered as [type], as they are. */
+	data class AsOffered(
+		override val kind: PasteKind,
+		val type: String,
+	) : PasteFormat
+
+	/** The HTML offered as [type], [into] Markdown or plain text. */
+	data class FromHtml(
+		val type: String,
+		val into: Written,
+	) : PasteFormat {
+		override val kind: PasteKind get() = into.kind
+	}
+
+	/** The text offered, as [kind] says. */
+	data class FromText(
+		val saved: TextAs,
+	) : PasteFormat {
+		override val kind: PasteKind get() = saved.kind
+	}
+
+	/** What is written: made from what [reader] holds now; null where it no longer holds what this is made from. */
+	fun made(reader: ClipReader): ByteArray? =
+		when (this) {
+			is AsOffered -> reader.read(type)
+			is FromHtml ->
+				reader
+					.read(type)
+					?.let(::decodedText)
+					?.let(Document::of)
+					?.let {
+						when (into) {
+							Written.Markdown -> it.markdown()
+							Written.Plain -> it.plain()
+						}
+					}?.encodeToByteArray()
+			is FromText -> reader.text()?.encodeToByteArray()
+		}
+}
+
+/**
+ * What the clipboard held as it was read to be pasted as a file: the types it offered, what of it was read then (its
+ * HTML and text types, and one picture, to show), and its text. It answers for what it read as the clipboard would,
+ * so a format is made from it as from the clipboard itself ([PasteFormat.made]), to show.
+ */
+@Immutable
+data class ClipContents(
+	val types: PersistentList<String>,
+	val read: PersistentMap<String, Bytes>,
+	val text: String?,
+) : ClipReader {
+	override fun types(): List<String> = types
+
+	override fun read(type: String): ByteArray? = read[type]?.toByteArray()
+
+	override fun text(): String? = text
+
+	/** The type offered of [kind], as it was written; null where it is not offered. */
+	fun offered(kind: PasteKind): String? = types.firstOrNull { essenceOf(it) in kind.types }
+
+	/** What the HTML offered means, as Markdown's blocks; null where none is offered. */
+	val document: Document? by lazy {
+		types
+			.firstOrNull {
+				essenceOf(it) == HTML
+			}?.let(read::get)
+			?.toByteArray()
+			?.let(::decodedText)
+			?.let(Document::of)
+	}
+
+	companion object {
+		/** What [reader] holds, read as "Paste as file" reads it before anything is chosen. */
+		fun of(reader: ClipReader): ClipContents {
+			val types = reader.types().distinct()
+			val essences = types.associateBy(::essenceOf)
+
+			val small =
+				listOf(
+					HTML,
+					*PasteKind.Markdown.types.toTypedArray(),
+					*PasteKind.Json.types.toTypedArray(),
+					"text/csv",
+				)
+
+			val shown =
+				PasteKind.SHOWN.firstNotNullOfOrNull { kind ->
+					kind.types.firstNotNullOfOrNull(essences::get)
+				}
+
+			return ClipContents(
+				types.toPersistentList(),
+				(small.mapNotNull(essences::get) + listOfNotNull(shown))
+					.mapNotNull { type -> reader.read(type)?.let { type to Bytes(it) } }
+					.toMap()
+					.toPersistentMap(),
+				reader.text(),
+			)
+		}
+
+		val EMPTY = ClipContents(persistentListOf(), persistentMapOf(), null)
+	}
+}
+
+/**
+ * The formats the clipboard can be saved as, and the one chosen, which is one of them: made only from what the
+ * clipboard held ([of]), and changed only to another of them ([choosing]), so what is chosen is always offered.
+ */
+@Immutable
+@ConsistentCopyVisibility
+data class PasteFormats private constructor(
+	val all: PersistentList<PasteFormat>,
+	val chosen: PasteFormat,
+) {
+	fun choosing(format: PasteFormat): PasteFormats =
+		if (format in all)
+			PasteFormats(all, format)
+		else
+			this
+
+	companion object {
+		/** What [contents] can be saved as, the likeliest first and chosen; null where it can be saved as nothing. */
+		fun of(contents: ClipContents): PasteFormats? =
+			ordered(contents)
+				.takeIf {
+					it.isNotEmpty()
+				}?.let { PasteFormats(it.toPersistentList(), it.first()) }
+
+		private fun ordered(contents: ClipContents): List<PasteFormat> {
+			fun offered(kind: PasteKind) =
+				contents.offered(kind)?.let { PasteFormat.AsOffered(kind, it) }
+
+			val pictures = PasteKind.PICTURES.mapNotNull(::offered)
+			val html = contents.offered(PasteKind.Html)
+			val markdown =
+				offered(PasteKind.Markdown)
+					?: html?.let { PasteFormat.FromHtml(it, Written.Markdown) }
+			val rich = offered(PasteKind.Markdown) != null || contents.document?.rich == true
+			val text = contents.text?.takeIf { it.isNotBlank() }
+			val json =
+				offered(PasteKind.Json)
+					?: text?.takeIf(::isJson)?.let { PasteFormat.FromText(TextAs.Json) }
+
+			val plain =
+				text?.let { PasteFormat.FromText(TextAs.Plain) }
+					?: html?.let { PasteFormat.FromHtml(it, Written.Plain) }
+
+			val texts =
+				listOfNotNull(
+					markdown.takeIf { rich },
+					json,
+					plain,
+					markdown.takeUnless { rich },
+					offered(PasteKind.Html),
+				) + listOf(PasteKind.Rtf, PasteKind.Csv, PasteKind.Pdf).mapNotNull(::offered)
+
+			return if (fromOffice(contents))
+				texts + pictures
+			else
+				pictures + texts
+		}
+
+		/**
+		 * Whether an office suite put this on the clipboard, which offers a picture of what was copied beside it: as
+		 * its own types say (LibreOffice's), or as RTF does, which only a word processor offers.
+		 */
+		private fun fromOffice(contents: ClipContents): Boolean =
+			contents.offered(PasteKind.Rtf) != null ||
+				contents.types.any { type -> OFFICE.any { essenceOf(type).startsWith(it) } }
+
+		private val OFFICE =
+			listOf(
+				"application/x-openoffice",
+				"application/vnd.oasis.opendocument",
+				"application/x-qt-windows-mime",
+			)
+	}
+}
+
+/** What is shown of what a format would write: the picture, or the first lines of the text. */
+@Immutable
+sealed interface PastePreview {
+	data class Picture(
+		val bytes: Bytes,
+	) : PastePreview
+
+	/** The first lines of what would be written, and whether there is more of it than they are. */
+	data class Lines(
+		val text: String,
+		val more: Boolean,
+	) : PastePreview
+
+	/** Nothing to show of it: a drawing, a PDF, RTF; or a picture not read. */
+	data object Nothing : PastePreview
+
+	companion object {
+		private const val LINES = 12
+		private const val CHARACTERS = 1200
+
+		/** What is shown of [format], made from [contents]. */
+		fun of(contents: ClipContents, format: PasteFormat): PastePreview =
+			when {
+				format.kind.picture ->
+					PasteKind.SHOWN
+						.firstNotNullOfOrNull(contents::offered)
+						?.let(contents.read::get)
+						?.takeIf { format.kind != PasteKind.Svg }
+						?.let(::Picture)
+						?: Nothing
+				format.kind in setOf(PasteKind.Rtf, PasteKind.Pdf) -> Nothing
+				else ->
+					format.made(contents)?.let(::decodedText)?.let { text ->
+						val shown =
+							text
+								.lines()
+								.take(LINES)
+								.joinToString("\n")
+								.take(CHARACTERS)
+								.trimEnd()
+
+						Lines(shown, shown.length < text.trimEnd().length)
+					} ?: Nothing
+			}
+	}
+}
+
+/**
+ * The name to suggest for [contents] saved as [format]: where a picture came from a page, the name of the file it was
+ * there (its `<img>`'s address, or failing that what it says it shows); where text begins with a heading, the
+ * heading; and otherwise what it is ("Pasted image", "Pasted text"). Never with anything a name cannot hold.
+ */
+fun suggestedStem(contents: ClipContents, format: PasteFormat): String {
+	val said =
+		if (format.kind.picture)
+			contents.document?.let(::firstPicture)?.let { stemOfAddress(it.target.href) ?: it.alt }
+		else
+			contents.document?.headline ?: contents.text?.let(::markdownHeadline)
+
+	return said?.let(::fitForName)?.takeIf { it.isNotEmpty() }
+		?: if (format.kind.picture)
+			"Pasted image"
+		else
+			"Pasted text"
+}
+
+/** [name], saved as [from], renamed for [to]: its extension swapped, where it ends with [from]'s; as it is, where not. */
+fun renamedFor(name: String, from: PasteFormat, to: PasteFormat): String =
+	if (name.endsWith(".${from.kind.extension}", ignoreCase = true))
+		name.dropLast(from.kind.extension.length) + to.kind.extension
+	else
+		name
+
+private fun firstPicture(document: Document): Inline.Picture? {
+	fun inInlines(inlines: List<Inline>): Inline.Picture? =
+		inlines.firstNotNullOfOrNull {
+			when (it) {
+				is Inline.Picture -> it
+				is Inline.Link -> inInlines(it.inlines)
+				is Inline.Strong -> inInlines(it.inlines)
+				is Inline.Emphasis -> inInlines(it.inlines)
+				is Inline.Strike -> inInlines(it.inlines)
+				else -> null
+			}
+		}
+
+	fun inBlocks(blocks: List<Block>): Inline.Picture? =
+		blocks.firstNotNullOfOrNull {
+			when (it) {
+				is Block.Paragraph -> inInlines(it.inlines)
+				is Block.Heading -> inInlines(it.inlines)
+				is Block.Quote -> inBlocks(it.blocks)
+				is Block.Items -> it.items.firstNotNullOfOrNull { item -> inBlocks(item.blocks) }
+				is Block.Table ->
+					(
+						listOf(
+							it.head,
+						) + it.rows
+					).flatten().firstNotNullOfOrNull(::inInlines)
+				else -> null
+			}
+		}
+
+	return inBlocks(document.blocks)
+}
+
+/** The name of the file at [address], without its extension; null where it names none (a `data:` picture). */
+private fun stemOfAddress(address: String): String? =
+	try {
+		URI(address.trim())
+			.takeIf { it.scheme == null || it.scheme in setOf("http", "https", "file") }
+			?.rawPath
+			?.substringAfterLast('/')
+			?.let { URLDecoder.decode(it.replace("+", "%2B"), Charsets.UTF_8) }
+			?.substringBeforeLast('.')
+			?.takeIf { it.isNotBlank() }
+	} catch (wrong: URISyntaxException) {
+		null
+	} catch (wrong: IllegalArgumentException) {
+		null
+	}
+
+/** The heading Markdown text starts with (`# Title`), where it starts with one. */
+private fun markdownHeadline(text: String): String? =
+	text
+		.lineSequence()
+		.firstOrNull { it.isNotBlank() }
+		?.let { Regex("""^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$""").find(it) }
+		?.groupValues
+		?.get(1)
+
+/** The longest a suggested name is, before its extension. */
+private const val LONGEST_STEM = 64
+
+/** [said] made fit to be a file's name: on one line, with no `/`, not hidden, and not too long, cut between words. */
+private fun fitForName(said: String): String {
+	val line =
+		said
+			.map {
+				if (it == '/' || it == '\\' || it.isISOControl())
+					' '
+				else
+					it
+			}.joinToString("")
+			.replace(Regex("\\s+"), " ")
+			.trim()
+			.trimStart('.')
+			.trim()
+
+	return if (line.length <= LONGEST_STEM)
+		line
+	else
+		line
+			.take(LONGEST_STEM)
+			.substringBeforeLast(' ')
+			.ifEmpty { line.take(LONGEST_STEM) }
+			.trimEnd(' ', ',', ';', ':', '-')
+}
+
+/** A type's essence: what it is, without its parameters (`text/html;charset=utf-8` is `text/html`), in lower case. */
+fun essenceOf(type: String): String = type.substringBefore(';').trim().lowercase()
+
+/**
+ * Text as a program put it on the clipboard: UTF-8, unless it says otherwise by a byte-order mark, or is UTF-16 with
+ * none (as Firefox has put HTML on the clipboard), which every other byte being zero says. A NUL some programs end it
+ * with is not part of it.
+ */
+fun decodedText(bytes: ByteArray): String {
+	fun at(index: Int) = bytes.getOrNull(index)?.toInt()?.and(0xFF)
+
+	val text =
+		when {
+			at(
+				0,
+			) == 0xEF && at(
+				1,
+			) == 0xBB && at(2) == 0xBF -> String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
+			at(0) == 0xFF && at(1) == 0xFE -> String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+			at(0) == 0xFE && at(1) == 0xFF -> String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+			bytes.size >= 4 && at(
+				0,
+			) != 0 && at(1) == 0 && at(3) == 0 -> String(bytes, Charsets.UTF_16LE)
+			else -> String(bytes, Charsets.UTF_8)
+		}
+
+	return text.trimEnd('\u0000')
+}
+
+/** Whether [text] is a JSON object or array: what is worth saving as JSON, and not a number or a word that parses. */
+private fun isJson(text: String): Boolean =
+	text.trim().let { trimmed ->
+		(trimmed.startsWith('{') || trimmed.startsWith('[')) &&
+			try {
+				Json.parseToJsonElement(trimmed).let { it is JsonObject || it is JsonArray }
+			} catch (wrong: SerializationException) {
+				false
+			} catch (wrong: IllegalArgumentException) {
+				false
+			}
+	}
+
+private const val HTML = "text/html"
+
+/** The types text is offered as, as a clipboard held in memory looks for it. */
+private val TEXT_TYPES =
+	listOf("text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", "TEXT")

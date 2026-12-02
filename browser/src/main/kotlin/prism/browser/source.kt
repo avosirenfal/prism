@@ -12,6 +12,7 @@ import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.nio.file.StandardWatchEventKinds.ENTRY_CREATE
 import java.nio.file.StandardWatchEventKinds.ENTRY_DELETE
 import java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY
@@ -91,8 +92,11 @@ interface Disk {
 	/** What is at each of [paths]. */
 	fun look(paths: List<Path>): Map<Path, Found>
 
-	/** [change] made, and what came of it. */
+	/** [change] made, and what came of it. A paste ([Change.Pasted]) is not the disk's alone: it is [write]'s. */
 	fun make(change: Change): ChangeResult
+
+	/** A new file made at [path], holding [bytes]: never over what is there. What undoes it trashes it. */
+	fun write(path: Path, bytes: ByteArray): ChangeResult
 
 	/** [erasing] deleted for good: null where all of it was, or why what came after what was could not be. */
 	fun erase(erasing: Erasing): String?
@@ -354,6 +358,17 @@ class SystemWorld(
 	override fun exists(path: Path): Boolean = Files.exists(path)
 }
 
+/**
+ * What is on the clipboard written as [change] asks, read now: what it holds may have changed since it was read to
+ * choose the format, and what is written is what it holds as it is written.
+ */
+private fun Services.pasted(change: Change.Pasted): ChangeResult =
+	change.format.made(clipboard.reader)?.let { disk.write(change.path, it) }
+		?: ChangeResult.Failed(
+			"The clipboard no longer holds what “${change.path.fileName}” was to be made from " +
+				"(${change.format.kind.label.lowercase()}).",
+		)
+
 /** The temporary folders of this process, made once: every window's, and removed when prism ends. */
 private val SHARED_TEMPS: Temps by lazy { Temps() }
 
@@ -385,7 +400,15 @@ fun Services.answer(
 				asking.path,
 				disk.look(listOf(asking.path))[asking.path] ?: Found.Nothing(inFolder = false),
 			)
-		is Effect.Make -> Answer.Changed(asking.change, disk.make(asking.change), asking.doing)
+		is Effect.Make ->
+			Answer.Changed(
+				asking.change,
+				when (val change = asking.change) {
+					is Change.Pasted -> pasted(change)
+					else -> disk.make(change)
+				},
+				asking.doing,
+			)
 		is Effect.Erase -> Answer.Erased(asking.erasing, disk.erase(asking.erasing))
 		Effect.ReadTrash -> Answer.TrashRead(disk.trash())
 		is Effect.ReadRecents -> Answer.RecentsRead(recentPage(asking))
@@ -436,6 +459,7 @@ fun Services.answer(
 					?: Launched.Failed("a terminal", "No desktop session is available."),
 			)
 		is Effect.ReadClip -> Answer.Clipped(asking.into, clipboard.read(), carried.get())
+		is Effect.ReadPaste -> Answer.PasteRead(asking.into, ClipContents.of(clipboard.reader))
 		is Effect.ListPlace ->
 			Answer.Listed(
 				asking.placed,
@@ -541,6 +565,8 @@ class JvmDisk(
 							change.entries.map(trash::putBack).toPersistentList(),
 						)
 					is Change.MakeFile -> Change.RemoveFile(Files.createFile(change.path))
+					// Answered apart, by write: what is written is the clipboard's, which the disk does not read.
+					is Change.Pasted -> error("written apart")
 					// Only an empty file: what was written into it since would be lost.
 					is Change.RemoveFile -> {
 						if (Files.size(change.path) != 0L)
@@ -614,6 +640,12 @@ class JvmDisk(
 			gone.failed,
 		)
 	}
+
+	override fun write(path: Path, bytes: ByteArray): ChangeResult =
+		attempted {
+			Files.write(path, bytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+			Change.Trash(persistentListOf(path))
+		}
 
 	override fun erase(erasing: Erasing): String? =
 		(

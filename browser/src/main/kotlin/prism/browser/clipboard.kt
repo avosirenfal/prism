@@ -21,10 +21,18 @@ interface FileClipboard {
 
 	/** What is there, as files; null where it is not files. */
 	fun read(): FileClip?
+
+	/** The same clipboard, read as whatever it holds, type by type: what "Paste as file" saves. */
+	val reader: ClipReader
 }
 
-/** A clipboard of this process's alone: the tests', and a picker's with no display. */
-class MemoryFileClipboard : FileClipboard {
+/**
+ * A clipboard of this process's alone: the tests', and a picker's with no display. Files put on it are files; read
+ * type by type, it holds [reader]'s, which are put there by whoever makes it.
+ */
+class MemoryFileClipboard(
+	override val reader: ClipReader = MemoryClipReader.EMPTY,
+) : FileClipboard {
 	private val held = Published<FileClip?>(null)
 
 	override fun put(clip: FileClip) = held.set(clip)
@@ -36,6 +44,8 @@ class MemoryFileClipboard : FileClipboard {
 object SystemFileClipboard : FileClipboard {
 	private const val GNOME = "x-special/gnome-copied-files"
 	private const val URI_LIST = "text/uri-list"
+
+	override val reader: ClipReader get() = SystemClipReader
 
 	override fun put(clip: FileClip) {
 		// The files first and their paths as text last: a program that takes the first type it knows gets the

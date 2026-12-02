@@ -1299,6 +1299,106 @@ sealed interface Notice {
 		/** What stops it from being kept, as the aliases' own page would say it: nothing, where it can be. */
 		val problem: AliasProblem? by lazy { Aliases.unfitAdded(among.written, name, query) }
 	}
+
+	/**
+	 * What is on the clipboard, to be saved as a file in [folder]: the [formats] it can be saved as, one of them
+	 * chosen; its [name], suggested until anything is [typed] into it, and suggested again for each format chosen
+	 * until then; and what the clipboard held as it was read ([contents]), which is what is shown of it. [taken] are
+	 * the names the folder's entries had as the window showed them: what says the name is one already.
+	 */
+	data class PastingFile(
+		val folder: Path,
+		val contents: ClipContents,
+		val formats: PasteFormats,
+		val name: String,
+		val typed: Boolean,
+		val taken: PersistentSet<String>,
+	) : Notice {
+		/** What stops the file from being saved under [name]: nothing, where it can be. */
+		val problem: NameProblem? by lazy {
+			when {
+				name.isBlank() -> NameProblem.Unnamed
+				refusalOf(name) != null -> NameProblem.Refused(refusalOf(name).orEmpty())
+				name in taken -> NameProblem.Taken(name)
+				else -> null
+			}
+		}
+
+		/** What is shown of what would be written. */
+		val preview: PastePreview by lazy { PastePreview.of(contents, formats.chosen) }
+
+		/** This, saved as [format] instead: a name not typed suggested anew for it, and one typed given its extension. */
+		fun choosing(format: PasteFormat): PastingFile =
+			formats.choosing(format).let { chosen ->
+				copy(
+					formats = chosen,
+					name =
+						if (typed)
+							renamedFor(name, formats.chosen, chosen.chosen)
+						else
+							freeIn(
+								taken,
+								suggestedStem(contents, chosen.chosen),
+								chosen.chosen.kind.extension,
+							),
+				)
+			}
+
+		companion object {
+			/** [contents] to be saved in [folder], whose entries are named [taken]: null where it can be saved as nothing. */
+			fun of(
+				folder: Path,
+				contents: ClipContents,
+				taken: PersistentSet<String>,
+			): PastingFile? =
+				PasteFormats.of(contents)?.let { formats ->
+					PastingFile(
+						folder,
+						contents,
+						formats,
+						freeIn(
+							taken,
+							suggestedStem(contents, formats.chosen),
+							formats.chosen.kind.extension,
+						),
+						typed = false,
+						taken = taken,
+					)
+				}
+
+			/** [stem] with [extension], or, where that is [taken], "STEM 2", "STEM 3" and so on, with it. */
+			private fun freeIn(taken: Set<String>, stem: String, extension: String): String =
+				(
+					sequenceOf("$stem.$extension") +
+						generateSequence(2) { it + 1 }.map { "$stem $it.$extension" }
+				).first { it !in taken }
+		}
+	}
+}
+
+/** What stops a file from being saved under the name typed: how the notice that asks for it says so. */
+@Immutable
+sealed interface NameProblem {
+	val said: String
+
+	/** Nothing is typed yet: not a mistake, and not said as one. */
+	data object Unnamed : NameProblem {
+		override val said: String get() = "Enter a name for the file."
+	}
+
+	/** It cannot be a name at all, for [why]. */
+	data class Refused(
+		val why: String,
+	) : NameProblem {
+		override val said: String get() = why
+	}
+
+	/** Something in the folder has it. */
+	data class Taken(
+		val name: String,
+	) : NameProblem {
+		override val said: String get() = "“$name” already exists in this folder."
+	}
 }
 
 /**

@@ -28,6 +28,9 @@ dependencies {
 	// The desktop's file types, applications and places, and the user's preferences (pins, bindings).
 	api(project(":desktop"))
 	api(project(":preferences"))
+	// Rich text, as a page or a document copied puts it on the clipboard, written as Markdown or plain text: what
+	// "Paste as file" saves it as.
+	implementation(project(":markup"))
 	// FSEvents, which says what changed in a folder shown on a Mac (the JVM's watcher there only polls).
 	implementation(project(":macos"))
 	// Native functions as typed Kotlin functions: libX11's.

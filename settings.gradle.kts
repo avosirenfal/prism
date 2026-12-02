@@ -44,6 +44,7 @@ include(
 	":platform",
 	":shared",
 	":parsing",
+	":markup",
 	":calc",
 	":ebpf",
 	":ebpf-loader",

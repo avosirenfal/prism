@@ -656,6 +656,15 @@ private fun spaceSlots(
 					id = "builtin.paste",
 				)
 			}
+		if (exploring && state.folder != null)
+			slot("builtin.paste-as-file") {
+				item(
+					"Paste as file…",
+					BrowserEvent.PastedAsFile(),
+					keys = bindings.keys(Action.PasteAsFile),
+					id = "builtin.paste-as-file",
+				)
+			}
 		slot("builtin.sort") { submenu("Sort by") { sorts(state) } }
 		slot("builtin.view") {
 			submenu("View") {

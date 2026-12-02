@@ -675,7 +675,7 @@ private fun refusedOf(asking: Effect.Asking, why: String): Answer? =
 		is Effect.ListFound -> null
 		is Effect.Look, is Effect.Locate, Effect.ReadStorage, is Effect.Search, is Effect.Stat,
 		is Effect.ReadEntries,
-		is Effect.Order, is Effect.ReadClip, is Effect.ReadRecents,
+		is Effect.Order, is Effect.ReadClip, is Effect.ReadPaste, is Effect.ReadRecents,
 		-> null
 	}
 

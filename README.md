@@ -8,7 +8,8 @@ light or dark preference through the portal, over a D-Bus library of its own.
 
 The same browser is also a file manager, `prism explore`, inspired by Explorer and Thunar: it opens files with the
 desktop's applications (detached from prism), offers "Open with" and changes the default for a type, shows files'
-properties and permissions, and has a preferences window where pinned places, the terminal, and every key and mouse
+properties and permissions, saves whatever is on the clipboard as a file (Ctrl+Shift+V: a screenshot as a PNG, a page's
+text as Markdown, under a name it asks for), and has a preferences window where pinned places, the terminal, and every key and mouse
 binding are set. Preferences are one file, watched, so a place pinned in one window is in every picker's and
 explorer's sidebar at once.
 
@@ -90,6 +91,7 @@ it up on a Mac").
 | `ebpf-loader` | ebpf, linux | a compiled program loaded and attached through libbpf, its ring buffer read in place |
 | `probe` | ebpf | the watcher: hooks on the exits of the VFS functions that change a directory |
 | `parsing` | nothing | parser combinators: grammars made of small parsers, each saying where it went wrong and what it would have taken there |
+| `markup` | nothing | rich text as the clipboard holds it: HTML read leniently into a tree, what it means made into Markdown's blocks and inlines, and that written as Markdown (CommonMark, with GitHub's tables and task lists) or plain text; what "Paste as file" saves a page or a document copied as |
 | `calc` | parsing | the calculator's language: Kotlin's arithmetic over exact Decimals, and over Kotlin's own number types where a value is converted to one, with their overflow said; typed overloads, and completion |
 | `index` | linux, parsing, zstd | the scanner and its backends, the ignore rules, the index as columns and its compressed file, queries (read from text by parser combinators that recover from anything, or built with a Kotlin DSL) and the search that runs them and ranks what it finds, and the usage kept in `$XDG_STATE_HOME`; nothing of eBPF |
 | `watcher` | probe, ebpf-loader, linux | the watcher: the probe's program compiled into the module, loaded, attached, and its ring read on a thread of its own |

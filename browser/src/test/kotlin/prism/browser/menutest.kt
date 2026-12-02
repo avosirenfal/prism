@@ -356,11 +356,13 @@ class MenuTest {
 				),
 			)
 
-		// What it does not name goes after the nearest before it in prism's: Paste and the actions before Copy path;
-		// pinning, the terminal and the properties after it; New file after New folder, and View after Sort by.
+		// What it does not name goes after the nearest before it in prism's: Paste, Paste as file and the actions
+		// before Copy path; pinning, the terminal and the properties after it; New file after New folder, and View
+		// after Sort by.
 		assertEquals(
 			listOf(
 				"Paste",
+				"Paste as file…",
 				"Mail it",
 				"Share ▸",
 				"Copy path",

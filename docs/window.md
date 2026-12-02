@@ -128,7 +128,8 @@ display's scale of a pixel, which a point may be only part of, as on Wayland and
 have them.
 
 **The clipboard** is by MIME type, as every platform's is underneath: what is copied is offered in each of the types
-given, and what is there read in whichever type a reader wants. prism's files go as a URI list, GNOME's
+given, and what is there read in whichever type a reader wants, or listed, every type it is offered as
+(`SystemClipboard.types`, what "Paste as file" chooses among: docs/explorer.md). prism's files go as a URI list, GNOME's
 `x-special/gnome-copied-files` (which says whether they were cut) and plain text. Compose's own clipboard, which text
 fields copy and paste through, is over it. A popup is given AWT's clipboard by Compose whatever its window provides, so
 prism's popups provide the window's again (`WindowLocals`).

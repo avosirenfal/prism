@@ -134,6 +134,7 @@ class InteractionTest {
 		finder: Finder? = null,
 		preferences: PreferenceStore = MemoryPreferences(),
 		speed: ScrollSpeed = ScrollSpeed.USUAL,
+		clipboard: FileClipboard = MemoryFileClipboard(),
 		check: ComposeUiTest.(Session) -> Unit,
 	) = runComposeUiTest {
 		val running = arrayOfNulls<Session>(1)
@@ -154,7 +155,12 @@ class InteractionTest {
 									BrowserState.NO_INDEX,
 								),
 						),
-						Services(JvmDisk(trash = FreedesktopTrash(bin)), finder, preferences = preferences),
+						Services(
+							JvmDisk(trash = FreedesktopTrash(bin)),
+							finder,
+							clipboard = clipboard,
+							preferences = preferences,
+						),
 						scope,
 						clipboard = { copied += it },
 					)
@@ -2831,6 +2837,102 @@ class InteractionTest {
 			press(Key.Escape)
 			waitForIdle()
 			assertEquals(0, onAllNodes(hasTestTag("search-layer")).fetchSemanticsNodes().size)
+		}
+	}
+
+	@Test
+	fun ctrlShiftVSavesAPagesTextAsMarkdownOrAsPlainTextUnderTheNameTyped() {
+		val page = "<h1>Trip notes</h1><p>We went <b>north</b>.</p>"
+
+		val clipboard =
+			MemoryFileClipboard(
+				MemoryClipReader(
+					linkedMapOf(
+						"text/html" to page.encodeToByteArray(),
+						"text/plain;charset=utf-8" to "Trip notes\n\nWe went north.".encodeToByteArray(),
+					),
+				),
+			)
+
+		picking(Choosing.Exploring(), clipboard = clipboard) { session ->
+			ctrlShift(Key.V)
+			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.notice is Notice.PastingFile }
+			waitForIdle()
+
+			// The keyboard in the name, which is the page's heading; the Markdown it would write shown under it.
+			field("paste-name").assertIsFocused()
+			field("paste-name").assertTextEquals("Trip notes.md")
+			onNodeWithTag("paste-lines", useUnmergedTree = true)
+				.assertTextEquals("# Trip notes\n\nWe went **north**.")
+
+			// Plain text chosen instead: the name's extension, and what is shown, go with it.
+			onNodeWithTag("paste-format").performClick()
+			waitForIdle()
+			onNodeWithTag("option:Plain text (.txt)").performClick()
+			waitForIdle()
+			field("paste-name").assertTextEquals("Trip notes.txt")
+			onNodeWithTag(
+				"paste-lines",
+				useUnmergedTree = true,
+			).assertTextEquals("Trip notes\n\nWe went north.")
+
+			// A name taken is said, and not saved over.
+			field("paste-name").performTextReplacement("todo.txt")
+			waitForIdle()
+			onNodeWithTag("paste-problem", useUnmergedTree = true)
+				.assertTextEquals("“todo.txt” already exists in this folder.")
+			onNodeWithTag("yes").assertIsNotEnabled()
+
+			field("paste-name").performTextReplacement("trip.txt")
+			waitForIdle()
+			press(Key.Enter)
+			waitUntil(timeoutMillis = TIMEOUT) { work.resolve("trip.txt").exists() }
+			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.notice == null }
+			assertEquals("Trip notes\n\nWe went north.", work.resolve("trip.txt").readText())
+			assertEquals("everything", work.resolve("todo.txt").readText())
+		}
+	}
+
+	@Test
+	fun aPictureOnTheClipboardIsShownAndSavedAsItIs() {
+		val png =
+			java.io
+				.ByteArrayOutputStream()
+				.also {
+					javax.imageio.ImageIO.write(
+						java.awt.image.BufferedImage(40, 30, java.awt.image.BufferedImage.TYPE_INT_RGB),
+						"png",
+						it,
+					)
+				}.toByteArray()
+
+		picking(
+			Choosing.Exploring(),
+			clipboard =
+				MemoryFileClipboard(
+					MemoryClipReader(
+						mapOf("image/png" to png),
+					),
+				),
+		) {
+			ctrlShift(Key.V)
+			waitUntil(timeoutMillis = TIMEOUT) {
+				onAllNodes(hasTestTag("paste-picture")).fetchSemanticsNodes().isNotEmpty()
+			}
+			field("paste-name").assertTextEquals("Pasted image.png")
+			// Only one format: said, not offered.
+			onNodeWithTag(
+				"paste-format",
+				useUnmergedTree = true,
+			).assertTextEquals("PNG image (.png)")
+			press(Key.Enter)
+			waitUntil(timeoutMillis = TIMEOUT) { work.resolve("Pasted image.png").exists() }
+			assertTrue(
+				png.contentEquals(
+					java.nio.file.Files
+						.readAllBytes(work.resolve("Pasted image.png")),
+				),
+			)
 		}
 	}
 }

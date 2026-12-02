@@ -190,6 +190,7 @@ val BUILTINS: Map<String, Builtin> =
 		Builtin("builtin.redo", "Redo", "When there is something to redo"),
 		Builtin("builtin.empty-trash", "Empty trash", "Explorer only"),
 		Builtin("builtin.paste", "Paste", "Explorer only"),
+		Builtin("builtin.paste-as-file", "Paste as file…", "Explorer only"),
 		Builtin("builtin.sort", "Sort by"),
 		Builtin("builtin.view", "View"),
 		Builtin("builtin.hidden-files", "Show hidden files"),
@@ -288,6 +289,7 @@ private fun listingHolds(kind: ListingKind, of: MenuOf): Set<String> {
 				if (kind == ListingKind.Folder)
 					addAll(
 						listOf(
+							"builtin.paste-as-file",
 							"builtin.new-folder",
 							"builtin.new-file",
 							"builtin.copy-path",
@@ -363,6 +365,7 @@ private val SPACE: List<Placed> =
 		slot("builtin.empty-trash"),
 		LINE,
 		slot("builtin.paste"),
+		slot("builtin.paste-as-file"),
 		LINE,
 		slot(ACTIONS),
 		LINE,

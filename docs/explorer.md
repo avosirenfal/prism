@@ -649,6 +649,51 @@ prism's own with no key held, a move within a volume and a copy across one. A mo
 application's to make; prism reads its folder again afterwards, and deletes nothing itself. docs/platform.md follows a
 drag through, and says what each platform does with it.
 
+## Paste as file
+
+A screenshot is taken, and Ctrl+Shift+V is pressed in a folder. A notice asks for a name: "Pasted image.png", with
+"Pasted image" chosen, so that what is typed replaces it and keeps the extension; under it the format, "PNG image
+(.png)"; and under that the picture. Enter saves it, the new file is chosen in the listing, and Ctrl+Z puts it in the
+trash. A picture copied from a page ("Copy image") is named as its file was there (`<img src=".../Sunset%20beach.jpg">`
+suggests "Sunset beach.png": the extension is the bytes', not the page's). A page's text copied is saved as Markdown,
+named by the heading it starts with, and the format's list offers its plain text, and the HTML as it was; choosing
+another format changes the extension of the name (and, while nothing has been typed into the name, suggests a name for
+that format). A name already in the folder, or none, is said under the field, and nothing is saved until it is another.
+
+What is on the clipboard is offered in several types at once, and which of them is "what was copied" is not said, so
+the types are read as the files they could be (`PasteFormat`: the bytes of a type as they are, HTML written as Markdown
+or as plain text, or the clipboard's text, as text or as JSON) and put in the order a person most likely wants
+(`PasteFormats.of`, browser/pasting.kt):
+
+- A picture first, unless an office suite put it there (as its own types say, or RTF does): an office suite offers a
+  picture of what was copied beside its text, while a picture copied, or a screenshot, is the picture. Of pictures: SVG,
+  then GIF (which may move, and which nothing makes from another picture's pixels), then PNG, which loses nothing, then
+  WebP, AVIF, JPEG, TIFF, BMP and icons, as offered. GTK offers a picture copied in every type it can write, each made
+  from the same pixels, so the order is prism's, not the program's.
+- Of text: Markdown, where what was copied says more than its text (a heading, a list, a link, emphasis, a table:
+  `Document.rich`), or where Markdown itself is offered; JSON, where the text is a JSON object or array; plain text;
+  Markdown where it would say nothing more (an editor's code, copied as one coloured block, is plain text first); then
+  the HTML itself, RTF, CSV and PDF, as offered.
+
+The clipboard is read as the notice opens: its types, and what is small and tells most (the HTML, Markdown, JSON and CSV
+offered, the text, and one picture Skia decodes, to show). The format and the name are chosen from that, and what would
+be written is shown from it. It is read again as the file is saved (`Change.Pasted`, made by `Services`, not the disk,
+since the disk does not read the clipboard), so that a picture in a type not chosen is never read, and what is saved is
+what the clipboard holds then: where it no longer holds that type, the notice says so and nothing is written. The file
+is made new, never over what is there. Text offered as UTF-16 (as Firefox has offered HTML) is read as such, by its
+byte-order mark or by every other byte being zero.
+
+Rich text is written as Markdown by the `markup` module: HTML read leniently into a tree, as a browser would mostly read
+it; what that means made into Markdown's blocks and inlines (`Document`); and that written as Markdown (CommonMark, with
+GitHub's tables, strikethrough and task lists) or as plain text. How text is set is worked out from elements and styles
+alike, so Google Docs' `<span style="font-weight:700">` is bold, and the `<b style="font-weight:normal">` it wraps every
+document in is not; a block in a font of one width that keeps its spaces (an editor's code) is a code block, in the
+language its class names (`language-kotlin`). Only what Markdown would read as markup where it is, is escaped: an `_`
+inside a word is not, a `#` at the start of a line is.
+
+On a Mac, SDL may not list the clipboard's types; there, prism asks for each type it knows by name (`SystemClipReader`).
+That, and the clipboards of real programs on Wayland and X11, have not yet been tried by hand.
+
 ## The listing's columns, order, filters and text
 
 A row's menu opens over its name, and over the space after it in the name's column; the other columns are the

@@ -202,6 +202,17 @@ object SystemClipboard {
 			}
 		}
 
+	/**
+	 * The types what is on the clipboard is offered as, in the order the program that put it there gave them. On a
+	 * platform whose SDL does not list them, none: whoever needs one asks for it by name ([has]).
+	 */
+	fun types(): List<String> =
+		Ui.call {
+			(own()?.types?.keys?.toList() ?: desktopTypes()).also {
+				Log.say { "clipboard: offered as $it" }
+			}
+		}
+
 	/** What is on the clipboard as [type]; null where it is not offered so. */
 	fun read(type: String): ByteArray? =
 		Ui.call {

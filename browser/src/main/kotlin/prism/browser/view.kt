@@ -495,6 +495,7 @@ private fun windowAction(
 			// Into the folder shown, from wherever in the window the keyboard is but a text field, which pastes into
 			// itself and never lets the key come this far.
 			Action.Paste -> BrowserEvent.Pasted().takeIf { exploring }
+			Action.PasteAsFile -> BrowserEvent.PastedAsFile().takeIf { exploring }
 			// Exploring, there is nothing to cancel: Escape lets go of what is chosen. A picker is cancelled.
 			Action.Cancel ->
 				if (exploring)
@@ -1659,6 +1660,7 @@ private fun ListingPane(
 							it.isNotEmpty() && exploring
 						}?.let { BrowserEvent.CutFiles(it.toPersistentList()) }
 				Action.Paste -> BrowserEvent.Pasted().takeIf { exploring }
+				Action.PasteAsFile -> BrowserEvent.PastedAsFile().takeIf { exploring }
 				Action.Properties ->
 					targets()
 						.mapNotNull { it.path }
@@ -3845,6 +3847,7 @@ private fun wordsOf(notice: Notice): Words =
 		is Notice.Asking -> Words(notice.prompt, "", "OK", "Cancel")
 		is Notice.NamingAlias -> Words("Save as alias", "", "Save", "Cancel")
 		is Notice.ConfirmAction -> Words(notice.label, notice.question, notice.label, "Cancel")
+		is Notice.PastingFile -> Words("Paste as file", "", "Save", "Cancel")
 	}
 
 /** How long a command runs before it is shown as running: one that is done at once shows nothing. */
@@ -3924,17 +3927,20 @@ private fun NoticeLayer(notice: Notice, onEvent: (BrowserEvent) -> Unit) {
 	// does nothing; what was asked for outright starts on Yes.
 	val wary = (notice as? Notice.ConfirmErase)?.wary == true
 	// What is answered by typing starts with the keyboard where it is typed.
-	val typed = notice is Notice.Asking || notice is Notice.NamingAlias
+	val typed =
+		notice is Notice.Asking || notice is Notice.NamingAlias || notice is Notice.PastingFile
 	val trouble = notice is Notice.Trouble || notice is Notice.ConfirmErase
 
 	Modal(
 		words.title,
 		onDismiss = { onEvent(BrowserEvent.Dismissed) },
 		width =
-			if (notice is Notice.Trouble)
-				ModalWidth.Large
-			else
-				ModalWidth.Small,
+			when (notice) {
+				is Notice.Trouble -> ModalWidth.Large
+				// Room for the picture or the text it shows.
+				is Notice.PastingFile -> ModalWidth.Medium
+				else -> ModalWidth.Small
+			},
 		tag = "notice",
 		focus = first,
 		leading =
@@ -3952,8 +3958,13 @@ private fun NoticeLayer(notice: Notice, onEvent: (BrowserEvent) -> Unit) {
 				Act(
 					words.yes,
 					"yes",
-					// An alias is saved only once it can be one.
-					enabled = (notice as? Notice.NamingAlias)?.problem == null,
+					// An alias is saved only once it can be one, and a file once it has a name it can have.
+					enabled =
+						when (notice) {
+							is Notice.NamingAlias -> notice.problem == null
+							is Notice.PastingFile -> notice.problem == null
+							else -> true
+						},
 					focus = first.takeIf { !typed && !wary },
 				) {
 					onEvent(
@@ -4027,6 +4038,8 @@ private fun NoticeLayer(notice: Notice, onEvent: (BrowserEvent) -> Unit) {
 			)
 		if (notice is Notice.NamingAlias)
 			NamingAlias(notice, first, ::entered) { onEvent(BrowserEvent.AnswerTyped(it)) }
+		if (notice is Notice.PastingFile)
+			PastingFile(notice, first, ::entered, onEvent)
 	}
 }
 

@@ -3,6 +3,7 @@ package prism.browser
 import java.nio.file.Path
 import java.time.Instant
 import kotlin.io.path.Path
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import prism.desktop.Place
@@ -165,10 +166,15 @@ object Fixtures {
 				}
 			}
 
+		/** Written, as far as a disk held in code can say: what undoes it trashes the file. */
+		override fun write(path: Path, bytes: ByteArray): ChangeResult =
+			ChangeResult.Done(Change.Trash(persistentListOf(path)))
+
 		/**
 		 * Every change done, as far as a disk held in code can say (the tree itself never changes), and answered with
 		 * what would undo it, the trash keeping each entry under its own name.
 		 */
+
 		override fun make(change: Change): ChangeResult =
 			if (change is Change.Trash)
 				ChangeResult.Trashed(
@@ -198,6 +204,8 @@ object Fixtures {
 							)
 						is Change.MakeFile -> Change.RemoveFile(change.path)
 						is Change.RemoveFile -> Change.MakeFile(change.path)
+						// Answered apart, by write.
+						is Change.Pasted -> error("written apart")
 						// Copies and moves keep their names: the tree holds nothing to clash with.
 						is Change.Copy ->
 							Change.Trash(

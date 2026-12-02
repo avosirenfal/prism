@@ -518,6 +518,19 @@ sealed interface BrowserEvent : Input {
 	) : BrowserEvent
 
 	/**
+	 * Whatever is on the clipboard to be saved as a file of [into] (the folder shown, where null): its name and its
+	 * format asked for first ([Notice.PastingFile]).
+	 */
+	data class PastedAsFile(
+		val into: Path? = null,
+	) : BrowserEvent
+
+	/** Another of the formats the clipboard can be saved as chosen, in the notice that asks ([Notice.PastingFile]). */
+	data class PasteFormatChosen(
+		val format: PasteFormat,
+	) : BrowserEvent
+
+	/**
 	 * Files dropped on [spot], to be copied, moved or linked there as [transfer] says; the spot says where. The files
 	 * may be the browser's own, dragged from its listing, or another application's.
 	 */
@@ -817,6 +830,12 @@ sealed interface Answer : Input {
 	data class Listed(
 		val placed: prism.browser.Placed,
 		val listing: PlaceListing,
+	) : Answer
+
+	/** What the clipboard held, read to be saved as a file of [into]. */
+	data class PasteRead(
+		val into: Path,
+		val contents: ClipContents,
 	) : Answer
 
 	/** What [job]'s commands came to: nothing where they all worked, or why the first that did not, did not. */
@@ -1240,6 +1259,15 @@ sealed interface Change {
 		val path: Path,
 	) : Change
 
+	/**
+	 * What is on the clipboard written to a new file at [path], as [format] makes it; never over something there.
+	 * The clipboard is read as it is written: what undoes it is trashing the file it made.
+	 */
+	data class Pasted(
+		val path: Path,
+		val format: PasteFormat,
+	) : Change
+
 	/** [sources] copied into [into], a name taken by something there given a free one ("a (copy).txt"). */
 	data class Copy(
 		val sources: PersistentList<Path>,
@@ -1445,6 +1473,11 @@ sealed interface Effect {
 	/** What was copied read, to be pasted into [into] (the place shown, where null), sent back as [Answer.Clipped]. */
 	data class ReadClip(
 		val into: Path?,
+	) : Asking
+
+	/** What the clipboard holds read, to be saved as a file of [into], sent back as [Answer.PasteRead]. */
+	data class ReadPaste(
+		val into: Path,
 	) : Asking
 
 	/** [placed] listed by its command, sent back as [Answer.Listed]. */

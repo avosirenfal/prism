@@ -236,6 +236,10 @@ enum class Action(
 	// From anywhere in the window but a text field, which pastes into itself: what is pasted goes into the folder
 	// shown, whichever part of the window was clicked last (the sidebar, to get to that folder).
 	Paste("Paste", Scope.Leftover, KeyGroups.Files, "Primary+V"),
+
+	// Whatever is on the clipboard (a picture, a page's text) saved as a file of the folder shown, under a name asked
+	// for: a chord no text field types, so from anywhere in the window.
+	PasteAsFile("Paste as file", Scope.Window, KeyGroups.Files, "Primary+Shift+V"),
 	CopyPaths("Copy path", Scope.Listing, KeyGroups.Files, "Primary+Shift+C"),
 	Trash(
 		"Move to trash",
@@ -304,7 +308,7 @@ enum class Action(
 
 		/** What only an explorer does: a picker has no key for these, since it would do nothing with one. */
 		val EXPLORING: Set<Action> =
-			setOf(NewFile, OpenTerminal, NewWindow, Preferences, Properties)
+			setOf(NewFile, PasteAsFile, OpenTerminal, NewWindow, Preferences, Properties)
 
 		/** What a picker does, in the order it is listed. */
 		val PICKING: List<Action> = entries - EXPLORING
