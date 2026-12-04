@@ -75,6 +75,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
@@ -461,7 +462,20 @@ fun Field(
 
 	Row(
 		modifier
-			.ring(felt.active, palette.focus, outset = 0.dp, width = 2.dp)
+			// A press anywhere in the field is the field's: on its edge or beside its text as on the text, it puts the
+			// keyboard there, and goes no further (to a row the field is drawn in, which would take the keyboard back).
+			.pointerInput(focus) {
+				awaitPointerEventScope {
+					while (true)
+						awaitPointerEvent().changes.forEach { change ->
+							if (change.changedToDownIgnoreConsumed()) {
+								if (!change.isConsumed)
+									focus.requestFocus()
+								change.consume()
+							}
+						}
+				}
+			}.ring(felt.active, palette.focus, outset = 0.dp, width = 2.dp)
 			.height(height)
 			.background(palette.field, shape)
 			.border(

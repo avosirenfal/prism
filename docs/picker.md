@@ -510,9 +510,11 @@ A picker is where people find a file is misnamed, or that a folder is needed, so
 the desktop's own dialogs can:
 
 - **Rename** (F2, or the menu): the row's name becomes a field with the name's stem selected, so typing replaces the
-  name but not its extension. Enter, or clicking away, gives the new name; Escape leaves it as it was. A name with a
-  slash in it, or `.` or `..`, is refused before the disk is asked. The disk never renames onto something already
-  there.
+  name but not its extension. Enter, or clicking away, gives the new name; Escape leaves it as it was. The pointer in
+  the field is the field's: a click puts the caret there, a drag selects, and neither presses the row, which would take
+  the keyboard back and give the name. A row whose name is being typed over is not dragged, nor dropped into, since
+  where it is is about to change. A name with a slash in it, or `.` or `..`, is refused before the disk is asked. The
+  disk never renames onto something already there.
 - **Move to trash** (Delete, or the menu): into the trash of the drive the entry is on, as the freedesktop.org trash
   specification lays them out, so any file manager can put it back. A trash is a folder of two: `files`, the entry,
   and `info`, a record of where it was and when. An entry is moved into a trash, never copied (a move within one mount
@@ -862,7 +864,7 @@ palette, takes the keys a desktop's controls take, and reports only what it is f
 | `PushButton` | a button with words: Open, Cancel, Replace, Move to trash | Enter, Space |
 | `ToolButton` | a button with a glyph: Back, Forward, Up, the list and the gallery (one of a set shown as selected) | none: they have shortcuts of their own, so Tab passes over them |
 | `MenuButton` | a tool button with a menu under it: the filters | |
-| `Field` | a line of text: the path, the search, the name, a name being renamed | as any text field; it selects all its text when the keyboard arrives (saving and renaming, the name without its extension, so typing replaces only the name) |
+| `Field` | a line of text: the path, the search, the name, a name being renamed | as any text field; it selects all its text when the keyboard arrives (saving and renaming, the name without its extension, so typing replaces only the name); a press anywhere in it, its edge as well as its text, is its own, and goes no further |
 | `Select` | a choice from a list: the application's filter | Enter, Space or Alt+Down open it; the arrows choose without opening it |
 | `MenuPopup` | a menu, anywhere | as above, under Menus |
 | `ring` | the ring around what the keyboard is on | |

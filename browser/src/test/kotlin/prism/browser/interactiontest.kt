@@ -1019,6 +1019,45 @@ class InteractionTest {
 		}
 
 	@Test
+	fun theNameBeingTypedHasThePointer_AndTheRowIsNotPressedThroughIt() =
+		picking { session ->
+			row("todo.txt").performClick()
+			press(Key.F2)
+			field("rename").assertIsFocused()
+
+			// A click in the field puts the caret there: the row is not pressed, so the name is still being typed.
+			field("rename").performMouseInput { click(Offset(width * 0.3f, height / 2f)) }
+			waitForIdle()
+			assertEquals(
+				RowId("todo.txt"),
+				session.state.value.renaming
+					?.row,
+			)
+			field("rename").assertIsFocused()
+			field("rename").assertTextEquals("todo.txt")
+
+			// Dragged across, it selects what it is dragged over, and drags no file.
+			field("rename").performMouseInput {
+				press()
+				moveTo(Offset(width * 0.05f, height / 2f))
+				moveTo(Offset(width * 0.9f, height / 2f))
+				release()
+			}
+			waitForIdle()
+			assertEquals(
+				RowId("todo.txt"),
+				session.state.value.renaming
+					?.row,
+			)
+			field("rename").assertIsFocused()
+
+			// Typed over and given, the name is the file's.
+			field("rename").performTextReplacement("done.txt")
+			press(Key.Enter)
+			waitUntil(timeoutMillis = TIMEOUT) { work.resolve("done.txt").exists() }
+		}
+
+	@Test
 	fun f2RenamesAndEscapeLeavesTheNameAsItWas() =
 		picking { session ->
 			row("todo.txt").performClick()

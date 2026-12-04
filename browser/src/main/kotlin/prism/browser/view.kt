@@ -1521,12 +1521,17 @@ private fun ListingPane(
 		deferred = null
 	}
 
-	/** The rows dragging [row] drags: every row chosen, where it is one; or it alone. */
+	/**
+	 * The rows dragging [row] drags: every row chosen, where it is one; or it alone. None, where one of them is having
+	 * its name typed over: what it is called, and so where it is, is about to change.
+	 */
 	fun draggedWith(row: Row): List<Row> =
-		if (row.id in chosen)
-			state.chosenRows
-		else
-			listOf(row)
+		(
+			if (row.id in chosen)
+				state.chosenRows
+			else
+				listOf(row)
+		).takeIf { rows -> rows.none { it.id == renaming?.row } }.orEmpty()
 
 	/** What dragging [row] drags, as files: none where any of it is not one on disk. */
 	fun dragged(row: Row): List<java.nio.file.Path> =
@@ -3118,13 +3123,21 @@ private data class RowLook(
 /**
  * [row] as something dragged (what [hands] says dragging it drags), and, for a folder on disk, as somewhere to drop:
  * a move another application made of what was dragged is the folder changed, read again.
+ *
+ * A row whose name is being typed over ([renamed]) is neither: the pointer pressed and moved in its field selects
+ * what it is moved over, and drags nothing; and nothing is dropped into a folder whose name, and so whose path, is
+ * about to change.
  */
 @Composable
 private fun draggingOf(
 	row: Row,
+	renamed: String?,
 	hands: androidx.compose.runtime.State<RowHands>,
 	onEvent: (BrowserEvent) -> Unit,
 ): Modifier {
+	if (renamed != null)
+		return Modifier
+
 	val pictures = rememberDragPictures()
 
 	return Modifier
@@ -3210,13 +3223,16 @@ private fun ListedRow(
 			onPress = { hands.value.press(row.id, it) },
 			onRelease = { hands.value.release(row.id) },
 			onEvent = onEvent,
-			modifier = draggingOf(row, hands, onEvent),
+			modifier = draggingOf(row, renamed, hands, onEvent),
 			// The row's menu over its name, and the space after it in the name's column; the other columns are the
-			// listing's, whose menu is the folder's.
+			// listing's, whose menu is the folder's. While the name is typed over, the field's menu is the one there.
 			nameMenu =
-				Modifier.contextMenu(menus, { hands.value.menuOpening(row) }) { held ->
-					hands.value.menuOf(row, held)
-				},
+				if (renamed == null)
+					Modifier.contextMenu(menus, { hands.value.menuOpening(row) }) { held ->
+						hands.value.menuOf(row, held)
+					}
+				else
+					Modifier,
 			quiet = mark?.stale == true,
 			trailing =
 				read?.takeIf { mark != null }?.let { at ->
@@ -3251,11 +3267,14 @@ private fun GalleryTile(
 		onRelease = { hands.value.release(row.id) },
 		onEvent = onEvent,
 		modifier =
-			draggingOf(row, hands, onEvent).contextMenu(menus, {
-				hands.value.menuOpening(row)
-			}) { held ->
-				hands.value.menuOf(row, held)
-			},
+			draggingOf(row, renamed, hands, onEvent).then(
+				if (renamed == null)
+					Modifier.contextMenu(menus, { hands.value.menuOpening(row) }) { held ->
+						hands.value.menuOf(row, held)
+					}
+				else
+					Modifier,
+			),
 	)
 }
 

@@ -31,7 +31,8 @@ import prism.window.application
 
 /**
  * A drag between two real windows, made by the pointer: an entry of an archive pressed in the archive's window,
- * dragged to a folder's window and let go there, as a person does it, through the display server. The pointer is X's
+ * dragged to a folder's window and let go there, as a person does it, through the display server; and a file whose
+ * name is being typed over, which is not dragged at all. The pointer is X's
  * own, moved by `xdotool`, so this runs only where it is asked for, on an X display: `xvfb-run ./gradlew :browser:test
  * --tests prism.browser.DragTest -Pbrowser.display`.
  */
@@ -43,8 +44,23 @@ class DragTest {
 		assertEquals(0, ProcessBuilder(listOf("xdotool") + words).inheritIO().start().waitFor())
 	}
 
-	/** The archive's window, the folder's beside it, and the pointer, for [test]; then the windows closed. */
-	private fun windowed(test: suspend (Session, Session, Path) -> Unit) {
+	/**
+	 * A window of what [left] opens (the archive's, unless it says otherwise), the folder's beside it, and the
+	 * pointer, for [test]; then the windows closed.
+	 */
+	private fun windowed(
+		left: (Actions, Sidebar) -> Step = { actions, sidebar ->
+			openedIn(
+				Placed(
+					actions.places.getValue("archive.tar"),
+					mapOf("archive" to root.resolve("code.tar").toString()).toPersistentMap(),
+				),
+				root,
+				sidebar,
+			)
+		},
+		test: suspend (Session, Session, Path) -> Unit,
+	) {
 		assumeTrue(
 			System.getProperty("browser.display") != null && System.getenv("DISPLAY") != null,
 		)
@@ -68,19 +84,7 @@ class DragTest {
 		val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 		val sidebar = sidebarOf(XdgPlaces(), root)
 
-		val archive =
-			Session(
-				openedIn(
-					Placed(
-						actions.places.getValue("archive.tar"),
-						mapOf("archive" to root.resolve("code.tar").toString()).toPersistentMap(),
-					),
-					root,
-					sidebar,
-				),
-				services,
-				scope,
-			)
+		val archive = Session(left(actions, sidebar), services, scope)
 
 		val folder = Session(opened(Choosing.Exploring(), out, root, sidebar), services, scope)
 		var failed: Throwable? = null
@@ -169,6 +173,49 @@ class DragTest {
 
 			assertFalse(out.resolve("src").exists())
 			assertEquals(emptyList<Work>(), archive.state.value.running)
+		}
+
+	@Test
+	fun aFileWhoseNameIsBeingTypedOverIsNotDragged_ThePointerSelectsInItsField() =
+		windowed({ _, sidebar ->
+			opened(Choosing.Exploring(), root.resolve("src"), root, sidebar)
+		}) { left, _, out ->
+			left.send(BrowserEvent.StartedRenaming(RowId("main.c")))
+			left.state.first { it.renaming != null }
+			delay(300)
+
+			// Clicked on its text, and on its edge, beside the text: the field's, each, and not the row's, which would
+			// take the keyboard back to the listing and so give the name.
+			for (x in listOf(340, 301)) {
+				withContext(Dispatchers.IO) { xdotool("mousemove", "$x", "$ROW", "click", "1") }
+				delay(400)
+				assertEquals(
+					RowId("main.c"),
+					left.state.value.renaming
+						?.row,
+					"clicked at $x",
+				)
+			}
+
+			withContext(Dispatchers.IO) {
+				// Pressed in the field (the row's name, past the sidebar) and dragged out of it, across to the folder's
+				// window, and let go there.
+				xdotool("mousemove", "340", "$ROW", "mousedown", "1")
+				for (step in 1..10)
+					xdotool("mousemove", "${340 + step * 66}", "${ROW + step * 18}")
+				xdotool("mousemove", "1000", "300", "sleep", "0.3", "mouseup", "1")
+			}
+			delay(800)
+
+			// Nothing was dragged: the file is where it was, as it was called, and nothing is in the folder.
+			assertFalse(out.resolve("main.c").exists())
+			assertEquals("int main;", root.resolve("src/main.c").readText())
+			// And the row was not pressed: its name is still being typed.
+			assertEquals(
+				RowId("main.c"),
+				left.state.value.renaming
+					?.row,
+			)
 		}
 
 	private companion object {
