@@ -468,6 +468,19 @@ fun ButtonRow(
 	}
 }
 
+/**
+ * How many entries of a list in a modal are in sight before it scrolls: a modal over a tall window is as tall as a
+ * modal, and not as the window.
+ */
+const val MODAL_LIST_ENTRIES = 10
+
+/**
+ * A list in a modal, each of whose entries is about [entry] tall: as tall as its entries, up to [MODAL_LIST_ENTRIES]
+ * of them, and less where the window has less room than that; scrolled past that.
+ */
+fun ColumnScope.modalList(entry: Dp, modifier: Modifier = Modifier): Modifier =
+	modifier.weight(1f, fill = false).heightIn(max = entry * MODAL_LIST_ENTRIES)
+
 /** How wide a modal is: a few words, a paragraph and a field, a list, or a form. */
 enum class ModalWidth(
 	val width: Dp,

@@ -118,7 +118,9 @@ while the keyboard was used last.
 - `ButtonRow`: the buttons at a dialog's foot. They are given as what they are, not where they go: what is aside (Reset,
   Copy) at its start; then the ways out (Cancel, Close); and what the dialog is for last, at the far end. Every
   dialog's buttons are in that order.
-- `Modal`: a card over a scrim. Escape and a click outside dismiss it, and the keyboard starts where it says.
+- `Modal`: a card over a scrim. Escape and a click outside dismiss it, and the keyboard starts where it says. A list
+  in one is as tall as `MODAL_LIST_ENTRIES` (ten) of its entries at most (`modalList`), shorter where the window is,
+  and scrolls past that: a tall window does not make a long list run down the screen.
 
 None of them takes padding from its caller.
 

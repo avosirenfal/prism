@@ -175,9 +175,11 @@ and pressed it ticks them all, or, all ticked already, clears them. Under the se
 for the file systems, with a box for the explorer and one for pickers; then a field that pins a folder by its path,
 read as the path across the top reads one (`~/Projects` is in the home folder), for the section the choice beside it
 says (at first, where this window's "Pin to sidebar" would pin it); and "Reset", prism's own pinned for every window in
-their own order before the folders pinned, which stay as they are pinned, and the file systems shown everywhere. The
-sections scroll, however many pins there are, over what is under them, which stays where it is; what is dragged near the
-top or the bottom of them scrolls them under it. What is changed is changed in the window's own copy: the sidebar
+their own order before the folders pinned, which stay as they are pinned, and the file systems shown everywhere. A
+section of no pins says "Nothing pinned" under its heading. The sections are as tall as ten pins at most
+(`modalList`, measured from a pin as it is drawn, so larger text makes it taller), or as the window has room for where
+that is less, and scroll past that, over what is under them, which stays where it is; what is dragged near the top or
+the bottom of them scrolls them under it. What is changed is changed in the window's own copy: the sidebar
 behind stays as it is, the window says "Unsaved changes", and "Apply" keeps the copy, at which every window shows it,
 and leaves the window open; "Close", or Escape, leaves with what was not applied forgotten, as a settings window's is.
 A change is undone and done again by the keys for that (Ctrl+Z, Ctrl+Shift+Z) while the window is open: the copy's own

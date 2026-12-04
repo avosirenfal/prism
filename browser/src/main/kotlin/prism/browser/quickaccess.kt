@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -28,9 +29,12 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.nio.file.Files
 import java.nio.file.Path
@@ -98,6 +102,8 @@ internal fun QuickAccessLayer(
 	val now by rememberUpdatedState(quick)
 	val scroll = rememberScrollState()
 	val menus = rememberContextMenus<Arranging>()
+	// How tall a pin's line is, as it is laid out: what the pins' room is ten of.
+	var pinned by remember { mutableIntStateOf(0) }
 
 	// Changed from elsewhere while this is open (a folder pinned from its menu in another window): a copy nothing
 	// was changed in is that now; one that was changed stays as it is, and applied, is what is kept, as a settings
@@ -181,9 +187,12 @@ internal fun QuickAccessLayer(
 				)
 			},
 		) {
-			// As tall as the window has room for, and scrolled where it has not.
+			// As tall as ten pins, or as the window has room for where that is less, and scrolled past that.
+			val entry =
+				with(LocalDensity.current) { pinned.takeIf { it > 0 }?.toDp() } ?: entryHeight()
+
 			ScrollArea(
-				Modifier.fillMaxWidth().weight(1f, fill = false),
+				modalList(entry, Modifier.fillMaxWidth()),
 				scroll,
 				tag = "quick-entries",
 			) {
@@ -217,9 +226,11 @@ internal fun QuickAccessLayer(
 									line.at,
 									line.among,
 									grip,
-									Modifier.contextMenu(menus) {
-										entryMenu(line, sections.filter { it.reach != line.section })
-									},
+									Modifier
+										.onSizeChanged { pinned = it.height }
+										.contextMenu(menus) {
+											entryMenu(line, sections.filter { it.reach != line.section })
+										},
 									inPickers =
 										line
 											.takeIf { it.section == Reach.Everywhere }
@@ -289,6 +300,22 @@ internal fun QuickAccessLayer(
 		}
 		ContextMenuHost(menus, ::act)
 	}
+}
+
+/**
+ * How tall a pin's line is, before one is laid out to say: its name over where it is, or its buttons where they are
+ * taller, with room above and below.
+ */
+@Composable
+private fun entryHeight(): Dp {
+	val type = LocalType.current
+	val lines =
+		with(LocalDensity.current) {
+			type.body.lineHeight.toDp() +
+				type.muted.lineHeight.toDp()
+		}
+
+	return maxOf(lines, type.control) + Space.s * 2
 }
 
 /** How wide the choice of the section a folder is pinned into is: as wide as its longest heading. */
@@ -426,6 +453,31 @@ private fun SectionHeading(section: Sidebar.Section, onPickers: (Boolean) -> Uni
 	val palette = LocalPalette.current
 	val type = LocalType.current
 
+	// The heading, and under it, where the section has no pins, that it has none: one entry of the column, the one
+	// over the other.
+	Column(Modifier.fillMaxWidth()) {
+		Heading(section, onPickers)
+		if (section.entries.isEmpty())
+			Text(
+				"Nothing pinned",
+				style = type.muted.copy(color = palette.textFaint),
+				modifier =
+					Modifier
+						.testTag("nothing-pinned:${section.heading}")
+						.padding(
+							horizontal = Space.m + type.icon * 2 + Space.s * 2,
+							vertical = Space.s,
+						),
+			)
+	}
+}
+
+/** A section's heading, with the box over the explorer's pins' boxes for pickers ([SectionHeading]). */
+@Composable
+private fun Heading(section: Sidebar.Section, onPickers: (Boolean) -> Unit) {
+	val palette = LocalPalette.current
+	val type = LocalType.current
+
 	Row(
 		Modifier
 			.fillMaxWidth()
@@ -462,16 +514,6 @@ private fun SectionHeading(section: Sidebar.Section, onPickers: (Boolean) -> Uni
 		// An entry's three buttons, or the room they would take.
 		Spacer(Modifier.width(type.control * 3))
 	}
-	if (section.entries.isEmpty())
-		Text(
-			"Nothing pinned",
-			style = type.muted.copy(color = palette.textFaint),
-			modifier =
-				Modifier.padding(
-					horizontal = Space.m + type.icon * 2 + Space.s * 2,
-					vertical = Space.s,
-				),
-		)
 }
 
 /**

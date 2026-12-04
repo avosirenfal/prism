@@ -10,6 +10,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -35,6 +36,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasAnyAncestor
@@ -42,6 +44,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -55,12 +58,17 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import java.awt.Container
 import java.awt.event.InputEvent
+import java.awt.image.BufferedImage
+import java.nio.file.Files
 import java.nio.file.Path
+import javax.imageio.ImageIO
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
@@ -124,9 +132,40 @@ class InteractionTest {
 		return work
 	}
 
+	/** Everything drawn, the window and what is open over it (a modal, a menu), as one picture at [file]. */
+	private fun ComposeUiTest.shot(file: Path) {
+		val roots = onAllNodes(isRoot())
+		val layers =
+			roots.fetchSemanticsNodes().indices.map {
+				roots[it].captureToImage().toAwtImage()
+			}
+
+		val whole =
+			BufferedImage(
+				layers.maxOf { it.width },
+				layers.maxOf { it.height },
+				BufferedImage.TYPE_INT_ARGB,
+			)
+
+		whole.createGraphics().apply {
+			layers.forEach { drawImage(it, 0, 0, null) }
+			dispose()
+		}
+		Files.createDirectories(file.parent)
+		ImageIO.write(whole, "png", file.toFile())
+	}
+
+	/** [test] run in a window of the test's usual size, or [size]. */
+	private fun windowed(size: IntSize?, test: ComposeUiTest.() -> Unit) =
+		if (size == null)
+			runComposeUiTest { test() }
+		else
+			runDesktopComposeUiTest(size.width, size.height) { test() }
+
 	/**
 	 * The picker running over [folder] and choosing [choosing], with [check] to do to it once its folder is shown; as
-	 * wide as the window, or as [width] says, which the check can change, as a window is made wider or narrower.
+	 * wide as the window, or as [width] says, which the check can change, as a window is made wider or narrower. The
+	 * window is the test's usual, or [window] large.
 	 */
 	private fun picking(
 		choosing: Choosing = Choosing.OneFile(),
@@ -137,8 +176,9 @@ class InteractionTest {
 		speed: ScrollSpeed = ScrollSpeed.USUAL,
 		clipboard: FileClipboard = MemoryFileClipboard(),
 		offered: Offered = Offered.ALL,
+		window: IntSize? = null,
 		check: ComposeUiTest.(Session) -> Unit,
-	) = runComposeUiTest {
+	) = windowed(window) {
 		val running = arrayOfNulls<Session>(1)
 
 		setContent {
@@ -1397,6 +1437,102 @@ class InteractionTest {
 			onNodeWithTag("place:Taxes").assertDoesNotExist()
 			onNodeWithTag("done").performClick()
 		}
+
+	@Test
+	fun theQuickAccessWindowFitsEveryWindowSize_AndItsPinsScrollPastTen() {
+		val sizes =
+			listOf(
+				IntSize(640, 480),
+				IntSize(800, 600),
+				IntSize(1024, 768),
+				IntSize(1366, 768),
+				IntSize(1280, 1024),
+				IntSize(900, 1600),
+				IntSize(1920, 1080),
+				IntSize(1920, 1200),
+				IntSize(2560, 1440),
+				IntSize(3840, 2160),
+			)
+
+		for (extra in listOf(0, 3, 120)) {
+			val preferences = MemoryPreferences()
+			val folders = (1..extra).map { "pin-%03d".format(it) }
+
+			folders.forEach { work.resolve("pins/$it").createDirectories() }
+			preferences.update {
+				arranging(
+					folders.fold(QuickAccess.DEFAULT) { quick, name ->
+						quick.pinning(Spot.Folder(work.resolve("pins/$name")), Reach.Everywhere)
+					},
+				)
+			}
+
+			for (size in sizes)
+				picking(Choosing.Exploring(), preferences = preferences, window = size) { session ->
+					val said = "${size.width}x${size.height}, $extra more pinned"
+
+					waitUntil(timeoutMillis = TIMEOUT) {
+						session.state.value.sidebar.quick.pins.size >=
+							8 + extra
+					}
+					onNodeWithTag("arrange-quick-access").performClick()
+					waitForIdle()
+
+					fun snap(shown: String) =
+						System.getProperty("browser.screenshots")?.takeIf { it.isNotBlank() }?.let { dir ->
+							shot(
+								Path
+									.of(
+										dir,
+									).resolve("quick-access-$extra-${size.width}x${size.height}$shown.png"),
+							)
+						}
+
+					snap("")
+
+					fun bounds(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+					// What is under the pins, and the buttons, are all in the window, whole.
+					val window = bounds("quick-access")
+
+					for (tag in listOf("quick-filesystems", "pin-path", "apply", "done", "reset"))
+						bounds(tag).let {
+							assertTrue(
+								it.top >= window.top && it.bottom <= window.bottom &&
+									it.left >= window.left && it.right <= window.right,
+								"$said: $tag at $it, out of $window",
+							)
+						}
+
+					// The pins are never taller than ten of them; more than that, in a window with room, ten of them.
+					// A pin's height as it is laid out, though it be scrolled out of sight.
+					val pin =
+						onNodeWithTag("quick:Home")
+							.fetchSemanticsNode()
+							.size.height
+							.toFloat()
+					val list = bounds("quick-entries").height
+
+					assertTrue(list <= pin * 10.5f, "$said: the pins are ${list / pin} tall")
+					if (extra > 10 && size.height >= 1024)
+						assertTrue(list >= pin * 9.5f, "$said: the pins are ${list / pin} tall")
+
+					// Where pickers have no pins of their own, that is said under their heading, not over it.
+					val heading = bounds("section:Picker quick access")
+
+					wheelTo("nothing-pinned:Picker quick access")
+					snap("-scrolled")
+					bounds("nothing-pinned:Picker quick access").let {
+						val under = bounds("section:Picker quick access")
+
+						assertTrue(
+							it.top >= under.bottom - 0.5f,
+							"$said: “Nothing pinned” at $it, over $under ($heading)",
+						)
+					}
+				}
+		}
+	}
 
 	@Test
 	fun manyFoldersPinnedScrollWhereTheyAreArranged_AndWhatIsDraggedScrollsThemUnderIt() {
