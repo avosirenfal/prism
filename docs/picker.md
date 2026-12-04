@@ -352,8 +352,26 @@ and they apply whatever kinds are on: with "Folders" chosen and hidden folders s
 entries are drawn dimmed. Ctrl+H shows every hidden entry, or, when every one is shown, none.
 
 The application that asks for a file can also send filters of its own, by name pattern ("PNG images", `*.png`), as
-the portal will. Those are the drop-down at the bottom, as in any file dialog, and it is shown only when the
-application offers more than one.
+the portal will. Those are the box at the bottom, beside the name, shown only when the application offers more than
+one. It is a combo box: clicked, it lists them all; typed into, it lists those whose name or extension has what is
+typed in it, the closest first, so that `png` finds "PNG image" (whose extension it is) before "PNG sequence" (whose
+name begins with it), and both before anything it is only inside. Enter chooses the first, or the one the arrows have
+lit; Escape, or clicking away, leaves the box as it was, so nothing but a filter offered is ever chosen.
+
+Saving, the name follows the filter: chosen, a filter gives the name its extension, where the name is not already one
+it admits. `photo.psd`, saved as PNG, is `photo.png`; an extension no filter offered knows is kept, and the filter's put
+after it (`notes.v2.png`); every file, or a filter of more than an extension (`frame-*.png`), leaves the name alone.
+
+**What each program saves as is kept.** A painting program's "Save a copy" offers its own format first and in use,
+and every picture after it, though what is saved through it is almost always a PNG or a JPEG: its "Save as" is there
+for its own format. So for each program, and each set of filters it offers (told apart by a digest of all their
+patterns, whatever their names or order: "Save a copy" and "Save as" are two sets), what the save was saved as is
+kept, weighed as everything used is (`Uses`, two weeks' half-life). A save that offers that set again opens on what
+was last saved as, its name given that filter's extension; and a button beside the box (a clock) offers four at once:
+the application's own, then the three it is saved as most. A save that offers one filter keeps nothing, and a picker
+to open files opens as the application asks. What is kept is in `$XDG_STATE_HOME/prism/save-types`, a line a filter
+saved as: its weight, the second it was last, the program, and the digests of the set and of the filter, between tabs
+(`SavedTypes`, browser/savetypes.kt; the picker's start, `offeredOf`, app/chooser.kt).
 
 ## The gallery
 
@@ -863,7 +881,7 @@ palette, takes the keys a desktop's controls take, and reports only what it is f
 |---|---|---|
 | `PushButton` | a button with words: Open, Cancel, Replace, Move to trash | Enter, Space |
 | `ToolButton` | a button with a glyph: Back, Forward, Up, the list and the gallery (one of a set shown as selected) | none: they have shortcuts of their own, so Tab passes over them |
-| `MenuButton` | a tool button with a menu under it: the filters | |
+| `MenuButton` | a tool button with a menu under it: the filters; a save's usual file types | |
 | `Field` | a line of text: the path, the search, the name, a name being renamed | as any text field; it selects all its text when the keyboard arrives (saving and renaming, the name without its extension, so typing replaces only the name); a press anywhere in it, its edge as well as its text, is its own, and goes no further |
 | `Select` | a choice from a list: the application's filter | Enter, Space or Alt+Down open it; the arrows choose without opening it |
 | `MenuPopup` | a menu, anywhere | as above, under Menus |

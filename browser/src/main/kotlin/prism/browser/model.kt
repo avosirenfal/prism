@@ -198,11 +198,29 @@ data class TypeFilter(
 ) {
 	private val compiled: List<Regex> by lazy { patterns.map(::globOf) }
 
+	/**
+	 * The extensions its patterns are of, in their order, without case: `png` of `*.png`. A pattern that says more of
+	 * a name than its extension (`report-??.txt`, `*.[ch]`) is of none.
+	 */
+	val extensions: List<String> by lazy {
+		patterns
+			.mapNotNull {
+				EXTENSION
+					.matchEntire(it)
+					?.groupValues
+					?.get(1)
+					?.lowercase()
+			}.distinct()
+	}
+
 	fun admits(name: String): Boolean =
 		patterns.isEmpty() || compiled.any { it.matches(name) }
 
 	companion object {
 		val ALL_FILES = TypeFilter("All files", persistentListOf())
+
+		/** A pattern of every name with one extension: `*.` and the extension, which has no pattern in it. */
+		private val EXTENSION = Regex("""\*\.([^*?\[\]/.]+)""")
 	}
 }
 
@@ -1850,34 +1868,88 @@ internal fun Cursor?.within(rows: Rows): Cursor? =
 /**
  * The filters of names the asking application offers, and the one in use, which is one of them: made only from the
  * filters ([of]), and changed only to another of them ([using]), so the one in use is never one that was not offered,
- * and there is always one.
+ * and there is always one. Beside it, the one the application [suggested] (which a save may not open on: the one the
+ * program is usually saved as may be in use instead), and the others it is [usual] to save as, which are offered
+ * together as the [quick] choices.
  */
 @Immutable
 @ConsistentCopyVisibility
 data class Offered private constructor(
 	val filters: PersistentList<TypeFilter>,
 	val using: TypeFilter,
+	/** The one the asking application would have in use: the one it names, or its first. */
+	val suggested: TypeFilter,
+	/** Others than [suggested] that the program saves as most, with these filters offered, the most first. */
+	val usual: PersistentList<TypeFilter>,
 ) {
+	/** What is offered to be chosen at once: the application's own, then the usual, at most [USUAL] of them. */
+	val quick: PersistentList<TypeFilter>
+		get() = persistentListOf(suggested).addingAll(usual)
+
 	/** These, with [filter] in use, where it is one of them; as they are, where it is not. */
 	fun using(filter: TypeFilter): Offered =
 		if (filter in filters)
-			Offered(filters, filter)
+			copy(using = filter)
 		else
 			this
 
-	companion object {
-		/** Every file, which is what is offered where nothing is. */
-		val ALL = Offered(listOf(TypeFilter.ALL_FILES).toPersistentList(), TypeFilter.ALL_FILES)
+	/**
+	 * [name] as a file saved as [filter] is named: with its extension, where it is not one [filter] admits. Its own
+	 * extension is replaced where it is one of a filter offered (`photo.psd`, saved as PNG, is `photo.png`), and kept
+	 * where not (`notes.v2` is `notes.v2.png`). As it is, where the filter has no extension of its own (every file), or
+	 * the name is empty.
+	 */
+	fun named(name: String, filter: TypeFilter): String {
+		val extension = filter.extensions.firstOrNull()
+		val dot = name.lastIndexOf('.').takeIf { it > 0 }
+		val typed = dot != null && filters.any { it.patterns.isNotEmpty() && it.admits(name) }
 
-		/** [filters] offered, the first in use, or [using] where it is one of them; [ALL], where none is offered. */
-		fun of(filters: List<TypeFilter>, using: TypeFilter? = null): Offered =
-			filters.firstOrNull()?.let {
-				Offered(
-					filters.toPersistentList(),
-					it,
-				).using(using ?: it)
+		return when {
+			extension == null || name.isBlank() || filter.admits(name) -> name
+			typed -> name.substring(0, dot) + "." + extension
+			else -> "$name.$extension"
+		}
+	}
+
+	companion object {
+		/** How many filters are offered as usual at most, beside the application's own. */
+		const val USUAL = 3
+
+		/** Every file, which is what is offered where nothing is. */
+		val ALL =
+			listOf(TypeFilter.ALL_FILES).toPersistentList().let {
+				Offered(it, TypeFilter.ALL_FILES, TypeFilter.ALL_FILES, persistentListOf())
 			}
-				?: ALL
+
+		/**
+		 * [filters] offered, [using] in use where it is one of them, and their first otherwise; the application's
+		 * own, [suggested] (what is in use, unless it says otherwise), and the [usual] that are among them, the first
+		 * [USUAL] that are not its own. [ALL], where none is offered.
+		 */
+		fun of(
+			filters: List<TypeFilter>,
+			using: TypeFilter? = null,
+			suggested: TypeFilter? = using,
+			usual: List<TypeFilter> = emptyList(),
+		): Offered {
+			val first = filters.firstOrNull() ?: return ALL
+			val offered = filters.toPersistentList()
+
+			fun among(filter: TypeFilter?): TypeFilter? = filter?.takeIf { it in offered }
+
+			val own = among(suggested) ?: first
+
+			return Offered(
+				offered,
+				among(using) ?: first,
+				own,
+				usual
+					.filter { it in offered && it != own }
+					.distinct()
+					.take(USUAL)
+					.toPersistentList(),
+			)
+		}
 	}
 }
 

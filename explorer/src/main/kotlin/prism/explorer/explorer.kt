@@ -36,6 +36,7 @@ import prism.browser.IndexSource
 import prism.browser.Landing
 import prism.browser.Location
 import prism.browser.MemoryRecents
+import prism.browser.Offered
 import prism.browser.Outcome
 import prism.browser.RecentStore
 import prism.browser.Request
@@ -227,9 +228,11 @@ data class Asking(
 	val choosing: Choosing,
 	/** Where it opens. */
 	val folder: Path,
-	/** The filters it offers: at least one; the first, unless [filter] is one of them, is the one in use at first. */
-	val filters: PersistentList<TypeFilter>,
-	val filter: TypeFilter? = null,
+	/**
+	 * The filters it offers (at least one, as [Offered] always has), the one in use at first, and those offered to be
+	 * chosen at once.
+	 */
+	val offered: Offered = Offered.ALL,
 	/** What the button that accepts says, in the application's words. */
 	val acceptLabel: String? = null,
 	/** The X11 window of the application that asked, which the picker is a dialog of. */
@@ -240,9 +243,11 @@ data class Asking(
 	 */
 	val asker: Asker? = null,
 ) {
-	init {
-		require(filters.isNotEmpty()) { "a picker offers at least one filter" }
-	}
+	/** The filters it offers. */
+	val filters: PersistentList<TypeFilter> get() = offered.filters
+
+	/** The filter in use as it opens. */
+	val filter: TypeFilter get() = offered.using
 }
 
 /** What a picker another application asked for ended with, and the filter in use as it did. */
@@ -656,11 +661,10 @@ class Explorer(
 				home,
 				sidebarOf(desktop.places, home, preferences.preferences.value),
 				title = asking.title,
-				filters = asking.filters,
 				listings = preferences.preferences.value.listings,
 				zoom = zoomOf(preferences.preferences.value, Role.Picker),
 				search = search,
-				filter = asking.filter,
+				offered = asking.offered,
 			).let { step ->
 				Step(
 					step.state.copy(acceptLabel = asking.acceptLabel, asker = asking.asker),

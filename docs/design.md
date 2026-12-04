@@ -95,7 +95,9 @@ listing's text and a menu's rows with the menus'.
 - `Chip`, `Tabs`, `Spinner` and `EmptyState`.
 - `Select` (`select.kt`): a drop-down list, with a field that narrows a long one (every font the system has).
 - `ComboBox` (`combo.kt`): a field that is a drop-down list too. Clicked, it lists every option; typed into, those whose
-  names have what is typed in them, the first lit for Enter. Its options come in groups (`OptionGroup`), each set apart
+  names have what is typed in them, the closest first (a name that is what is typed, then those that begin with it,
+  then those it is in: `narrowed`), the first lit for Enter. An option may be named by more than its label (a filter
+  of files, by its extensions too). Its options come in groups (`OptionGroup`), each set apart
   from the one before, under a heading where it has one, and faint where they can be chosen but are not the likely
   choice. The field keeps the keyboard throughout, and its text is selected when it is clicked, so typing starts a
   new search.

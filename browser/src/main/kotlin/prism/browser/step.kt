@@ -76,6 +76,8 @@ fun opened(
 	zoom: Float = 1f,
 	/** The filter in use as it opens, where it is one of [filters]; their first, otherwise. */
 	filter: TypeFilter? = null,
+	/** The filters offered, the one in use, and those offered to be chosen at once: [filters], and [filter] in use. */
+	offered: Offered = Offered.of(filters, filter),
 ): Step {
 	val shown = folder.toAbsolutePath().normalize()
 
@@ -89,7 +91,7 @@ fun opened(
 			sidebar = sidebar,
 			listing = Listing.Reading,
 			looks = Looks(listings),
-			offered = Offered.of(filters, filter),
+			offered = offered,
 			query = "",
 			pointed = null,
 			address = Address.Crumbs,
@@ -439,13 +441,25 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 			)
 		is BrowserEvent.Searched -> Step(state.rearranged(query = event.query))
 		// On the Recents page, the newest files are the newest the filter admits: asked for again.
+		// Saving, the name is given the extension of what it is now saved as.
 		is BrowserEvent.Filtered ->
-			state.rearranged(offered = state.offered.using(event.filter)).let {
-				if (it.at == Location.Recents)
-					it.reread()
-				else
-					Step(it)
-			}
+			state
+				.rearranged(offered = state.offered.using(event.filter))
+				.let { filtered ->
+					(filtered.choosing as? Choosing.SaveAs)
+						?.takeIf { filtered.typeFilter == event.filter }
+						?.let {
+							filtered.copy(
+								chose = it.copy(name = filtered.offered.named(it.name, event.filter)),
+							)
+						}
+						?: filtered
+				}.let {
+					if (it.at == Location.Recents)
+						it.reread()
+					else
+						Step(it)
+				}
 		is BrowserEvent.Named ->
 			Step(
 				state.copy(chose = state.choosing.named(event.text)),

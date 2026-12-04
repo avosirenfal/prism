@@ -43,6 +43,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -135,6 +136,7 @@ class InteractionTest {
 		preferences: PreferenceStore = MemoryPreferences(),
 		speed: ScrollSpeed = ScrollSpeed.USUAL,
 		clipboard: FileClipboard = MemoryFileClipboard(),
+		offered: Offered = Offered.ALL,
 		check: ComposeUiTest.(Session) -> Unit,
 	) = runComposeUiTest {
 		val running = arrayOfNulls<Session>(1)
@@ -154,6 +156,7 @@ class InteractionTest {
 								finder?.let { Search.Ready() } ?: Search.Unavailable(
 									BrowserState.NO_INDEX,
 								),
+							offered = offered,
 						),
 						Services(
 							JvmDisk(trash = FreedesktopTrash(bin)),
@@ -1056,6 +1059,55 @@ class InteractionTest {
 			press(Key.Enter)
 			waitUntil(timeoutMillis = TIMEOUT) { work.resolve("done.txt").exists() }
 		}
+
+	@Test
+	fun aSavesFileTypeIsFoundByTyping_AndTheUsualAreAButtonAway() {
+		fun filter(label: String, vararg patterns: String) =
+			TypeFilter(label, patterns.toList().toPersistentList())
+
+		val psd = filter("Photoshop", "*.psd")
+		val png = filter("PNG", "*.png")
+		val jpeg = filter("JPEG", "*.jpg", "*.jpeg")
+		val webp = filter("WebP", "*.webp")
+
+		picking(
+			Choosing.SaveAs("photo.psd"),
+			offered = Offered.of(listOf(psd, png, jpeg, webp), psd, usual = listOf(png, webp)),
+		) { session ->
+			fun saving() = session.state.value
+
+			// The box clicked, what it shows is chosen to be typed over: "jp" finds JPEG, by its name and extension,
+			// and Enter chooses it, and the name with it.
+			field("filter").performClick()
+			field("filter").performTextReplacement("jp")
+			onNodeWithTag("option:JPEG").assertExists()
+			onNodeWithTag("option:PNG").assertDoesNotExist()
+			field("filter").performKeyInput { pressKey(Key.Enter) }
+			waitForIdle()
+			assertEquals(jpeg, saving().typeFilter)
+			assertEquals("photo.jpg", saving().nameField)
+			field("filter").assertTextEquals("JPEG")
+
+			// What names none is no file type: left, the box shows what is chosen, as it was.
+			field("filter").performClick()
+			field("filter").performTextReplacement("gif")
+			onNodeWithText("No matches").assertExists()
+			field("filter").performKeyInput { pressKey(Key.Enter) }
+			field("filter").performKeyInput { pressKey(Key.Escape) }
+			waitForIdle()
+			assertEquals(jpeg, saving().typeFilter)
+			field("filter").assertTextEquals("JPEG")
+
+			// The button beside it offers the application's own, then the usual.
+			onNodeWithTag("usual-filters").performClick()
+			listOf("Photoshop", "PNG", "WebP").forEach { onNodeWithTag("menu:$it").assertExists() }
+			onNodeWithTag("menu:JPEG").assertDoesNotExist()
+			onNodeWithTag("menu:WebP").performClick()
+			waitForIdle()
+			assertEquals(webp, saving().typeFilter)
+			assertEquals("photo.webp", saving().nameField)
+		}
+	}
 
 	@Test
 	fun f2RenamesAndEscapeLeavesTheNameAsItWas() =

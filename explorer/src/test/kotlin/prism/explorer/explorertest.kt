@@ -34,13 +34,13 @@ import prism.browser.Disk
 import prism.browser.JvmDisk
 import prism.browser.Listing
 import prism.browser.MemoryFileClipboard
+import prism.browser.Offered
 import prism.browser.Outcome
 import prism.browser.Request
 import prism.browser.RowId
 import prism.browser.Search
 import prism.browser.Start
 import prism.browser.Target
-import prism.browser.TypeFilter
 import prism.browser.UserAction
 import prism.browser.subjectOf
 import prism.desktop.MimeType
@@ -515,7 +515,7 @@ class ExplorerTest {
 					"Open",
 					Choosing.OneFile(),
 					root.resolve("docs"),
-					listOf(TypeFilter.ALL_FILES).toPersistentList(),
+					Offered.ALL,
 					asker = Asker(asker),
 				)
 
@@ -569,7 +569,7 @@ class ExplorerTest {
 					"Open",
 					Choosing.OneFile(),
 					root,
-					listOf(TypeFilter.ALL_FILES).toPersistentList(),
+					Offered.ALL,
 				)
 
 			suspend fun picker(): ExplorerWindow.Picking =

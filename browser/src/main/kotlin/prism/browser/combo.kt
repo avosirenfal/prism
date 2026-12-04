@@ -55,8 +55,9 @@ import prism.window.WindowLocals
 
 /*
  * A combo box: a field that shows what is chosen, and a list that opens under it, as a desktop's editable drop-down is.
- * Clicked, it shows every option; typed into, it shows those whose names have what is typed in them, the first lit, so
- * that Enter chooses it. Its options come in groups, each set apart from the one before it, under a heading where it has
+ * Clicked, it shows every option; typed into, it shows those whose names have what is typed in them, the closest first
+ * (a name that is what is typed, then those that begin with it, then those it is in: [Match]), and lit, so that Enter
+ * chooses it. Its options come in groups, each set apart from the one before it, under a heading where it has
  * one, and drawn faint where they are there to be chosen but are not the likely choice. The field keeps the keyboard
  * throughout, and what is typed is the box's own: what is chosen is its caller's.
  */
@@ -82,11 +83,45 @@ private data class Listed<T>(
 	val first: Boolean,
 )
 
+/** How closely what is typed names an option, the closest first: it is a name of it, begins one, or is in one. */
+enum class Match {
+	Exact,
+	Start,
+	Inside,
+}
+
+/** How closely [query] names something by [terms] (its names): the closest of them, without case; none, for none. */
+fun matchOf(query: String, terms: List<String>): Match? =
+	terms
+		.mapNotNull { term ->
+			when {
+				term.equals(query, ignoreCase = true) -> Match.Exact
+				term.startsWith(query, ignoreCase = true) -> Match.Start
+				term.contains(query, ignoreCase = true) -> Match.Inside
+				else -> null
+			}
+		}.minOrNull()
+
+/**
+ * Those of [options] that [query] names by [terms], the closest first ([matchOf]), and in their own order otherwise;
+ * every one, where nothing is typed.
+ */
+fun <T> narrowed(options: List<T>, query: String, terms: (T) -> List<String>): List<T> =
+	if (query.isEmpty())
+		options
+	else
+		options
+			.mapNotNull { option -> matchOf(query, terms(option))?.let { option to it } }
+			.sortedBy { (_, match) -> match }
+			.map { (option, _) -> option }
+
 /**
  * One of the options in [groups], each named by [label], chosen by typing into the box or from the list it opens:
- * clicked, the list shows every option; typed into, those whose names have what is typed in them. Up and Down go
- * through the list, Enter chooses the one lit, and Escape, or the keyboard leaving, puts the box back as it was. The
- * field is tagged [tag], and each option `option:` and its name.
+ * clicked, the list shows every option; typed into, those whose names have what is typed in them, the closest first
+ * in each group ([narrowed]). An option's names are its label, and whatever else [terms] says it is called (a filter
+ * of files, its extensions). Up and Down go through the list, Enter chooses the one lit, and Escape, or the keyboard
+ * leaving, puts the box back as it was: nothing but an option is ever chosen. The field is tagged [tag], and each
+ * option `option:` and its name.
  */
 @Composable
 fun <T> ComboBox(
@@ -96,6 +131,7 @@ fun <T> ComboBox(
 	modifier: Modifier = Modifier,
 	tag: String = "combo",
 	hint: String = "Search",
+	terms: (T) -> List<String> = { listOf(label(it)) },
 	onChoose: (T) -> Unit,
 ) {
 	val type = LocalType.current
@@ -107,8 +143,7 @@ fun <T> ComboBox(
 
 	val shown =
 		groups.flatMap { group ->
-			group.options
-				.filter { query.isEmpty() || label(it).contains(query, ignoreCase = true) }
+			narrowed(group.options, query, terms)
 				.mapIndexed { index, option ->
 					Listed(
 						option,

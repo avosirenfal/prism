@@ -3,12 +3,15 @@ package prism.app
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import prism.browser.Asker
 import prism.browser.Choosing
 import prism.browser.FileKind
+import prism.browser.Offered
 import prism.browser.Recents
+import prism.browser.SavedTypes
 import prism.browser.TypeFilter
 import prism.browser.titleOf
 import prism.desktop.Applications
@@ -34,7 +37,9 @@ import prism.browser.Outcome as Ended
 
 /**
  * The picker [request] asks for, its filters' types made into names by [types]: for [asker], the application that
- * asked, where the portal could tell which, and opening where [startOf] says.
+ * asked, where the portal could tell which, and opening where [startOf] says. A save opens on the filter that program
+ * last saved as, offered the same ones ([offeredOf], as of [now]), its name given that filter's extension where that
+ * is not the application's own.
  */
 fun askingOf(
 	request: ChooserRequest,
@@ -42,8 +47,12 @@ fun askingOf(
 	home: Path,
 	recents: Recents = Recents(),
 	asker: Asker? = null,
+	now: Instant = Instant.now(),
 ): Asking {
 	val asked = request.asked
+	val (filters, filter) = filtersOf(asked, types)
+	val offered =
+		offeredOf(asked, filters.map { it.first }, filter, recents.saved, asker?.key, now)
 
 	val choosing =
 		when (asked) {
@@ -55,34 +64,52 @@ fun askingOf(
 				}
 			is Asked.Saving ->
 				Choosing.SaveAs(
-					asked.name ?: asked.file?.fileName?.toString() ?: "",
+					(asked.name ?: asked.file?.fileName?.toString() ?: "").let { name ->
+						if (offered.using == offered.suggested)
+							name
+						else
+							offered.named(name, offered.using)
+					},
 				)
 			is Asked.SavingMany -> Choosing.Folder(saving = true)
 		}
 
-	val (filters, filter) = filtersOf(asked, types)
-
 	// Where the picker opens goes by what kind of file it is for: what the filter in use at first admits.
-	val folder =
-		startOf(
-			asked,
-			asker?.key,
-			recents,
-			home,
-			filter ?: filters.firstOrNull()?.first,
-		)
+	val folder = startOf(asked, asker?.key, recents, home, offered.using)
 
 	return Asking(
 		title = asked.title.ifBlank { titleOf(choosing) },
 		choosing = choosing,
 		folder = folder,
-		filters = filters.map { it.first }.toPersistentList(),
-		filter = filter,
+		offered = offered,
 		acceptLabel = asked.acceptLabel ?: "Save here".takeIf { asked is Asked.SavingMany },
 		parent = (request.parent as? Parent.X11)?.window,
 		asker = asker,
 	)
 }
+
+/**
+ * The [filters] a picker for [asked] offers, and the one in use as it opens: the one the application [named], or their
+ * first. A save offered a choice of them opens instead on the one [app] last saved as, offered the same ones, and
+ * offers the application's own and those [app] saves as most ([SavedTypes]) to be chosen at once.
+ */
+internal fun offeredOf(
+	asked: Asked,
+	filters: List<TypeFilter>,
+	named: TypeFilter?,
+	saved: SavedTypes,
+	app: AppKey?,
+	now: Instant,
+): Offered =
+	if (asked is Asked.Saving && filters.size > 1)
+		Offered.of(
+			filters,
+			saved.last(app, filters) ?: named,
+			suggested = named,
+			usual = saved.most(app, filters, now),
+		)
+	else
+		Offered.of(filters, named)
 
 /**
  * The program [app] is, as the portal names it, and as the user does: what its desktop entry among [applications] calls

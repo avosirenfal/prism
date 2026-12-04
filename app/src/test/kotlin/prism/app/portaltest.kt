@@ -19,6 +19,7 @@ import prism.browser.Choosing
 import prism.browser.KindFolders
 import prism.browser.Recently
 import prism.browser.Recents
+import prism.browser.SavedTypes
 import prism.browser.TypeFilter
 import prism.desktop.FileTypes
 import prism.desktop.MimeType
@@ -368,6 +369,87 @@ class PortalTest {
 		assertEquals(
 			listOf(TypeFilter.ALL_FILES),
 			askingOf(request(opening()), types, root).filters,
+		)
+	}
+
+	@Test
+	fun aSaveOpensOnWhatItsProgramLastSavedAs_OfferedTheSameFilters_AndNamesTheFileSo() {
+		val psd = FileFilter("Photoshop", listOf(FilterRule(0u, "*.psd")))
+		val png = FileFilter("PNG", listOf(FilterRule(0u, "*.png")))
+		val jpeg = FileFilter("JPEG", listOf(FilterRule(0u, "*.jpg"), FilterRule(0u, "*.jpeg")))
+		val painter = Asker(AppKey.of("com.example.Painter")!!)
+		val now = Instant.parse("2026-12-01T12:00:00Z")
+
+		/** "Save a copy", as the painting program asks it: its own format first and in use, then the pictures. */
+		fun copying(filters: List<FileFilter> = listOf(psd, png, jpeg)) =
+			request(Asked.Saving("", null, emptyList(), filters, psd, "photo.psd", null, null))
+
+		val first = askingOf(copying(), types, root, Recents(), painter, now)
+
+		// Never saved as anything: as the program asks, its own format in use and the name as it gave it.
+		assertEquals("Photoshop", first.filter.label)
+		assertEquals(Choosing.SaveAs("photo.psd"), first.choosing)
+		assertEquals(listOf("Photoshop"), first.offered.quick.map { it.label })
+
+		// Saved as PNG, then JPEG twice before that: the next save opens on PNG, the last, named for it; and offers
+		// the program's own first, then what it saves as most.
+		val saved =
+			listOf(
+				3L to "JPEG",
+				2L to "JPEG",
+				1L to "PNG",
+			).fold(SavedTypes()) { kept, (days, label) ->
+				kept.saved(
+					painter.key,
+					first.offered.using(first.filters.single { it.label == label }),
+					now.minus(java.time.Duration.ofDays(days)),
+				)
+			}
+
+		val recents = Recents(saved = saved)
+		val again = askingOf(copying(), types, root, recents, painter, now)
+
+		assertEquals("PNG", again.filter.label)
+		assertEquals(Choosing.SaveAs("photo.png"), again.choosing)
+		assertEquals(listOf("Photoshop", "JPEG", "PNG"), again.offered.quick.map { it.label })
+		// What the program is answered is the filter in use, its own.
+		assertEquals(
+			Picked.Chose(listOf(root.resolve("photo.png")), png, emptyList()),
+			pickedOf(
+				copying(),
+				again,
+				Answered(Ended.Chosen(persistentListOf(root.resolve("photo.png"))), again.filter),
+				types,
+			),
+		)
+
+		// Another set of filters ("Save as": its own format alone, or with another), another program, and an open,
+		// are as they ask.
+		assertEquals(
+			"Photoshop",
+			askingOf(copying(listOf(psd, jpeg)), types, root, recents, painter, now).filter.label,
+		)
+		assertEquals(
+			"Photoshop",
+			askingOf(
+				copying(),
+				types,
+				root,
+				recents,
+				Asker(AppKey.of("org.example.Other")!!),
+				now,
+			).filter.label,
+		)
+		assertEquals(
+			"Photoshop",
+			askingOf(
+				request(opening(filters = listOf(psd, png, jpeg), current = psd)),
+				types,
+				root,
+				recents,
+				painter,
+				now,
+			).filter.label,
 		)
 	}
 

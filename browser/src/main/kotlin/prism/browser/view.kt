@@ -130,6 +130,7 @@ import kotlin.io.path.name
 import kotlin.math.roundToInt
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
@@ -3660,12 +3661,7 @@ private fun Footer(state: BrowserState, stops: Stops, onEvent: (BrowserEvent) ->
 			)
 			// The asking application's filters, where it offers a choice of them; a folder picker shows no files.
 			if (state.choosing !is Choosing.Folder && state.filters.size > 1)
-				Select(
-					state.filters.toPersistentList(),
-					state.arrangement.filter,
-					{ it.label },
-					Modifier.width(240.dp).testTag("filter"),
-				) { onEvent(BrowserEvent.Filtered(it)) }
+				Filters(state.offered, onEvent)
 		}
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			StatusLine(state, Modifier.weight(1f))
@@ -3682,6 +3678,46 @@ private fun Footer(state: BrowserState, stops: Stops, onEvent: (BrowserEvent) ->
 					).toPersistentList(),
 			)
 		}
+	}
+}
+
+/**
+ * The filters offered, to choose one from: typed into, by what one is called or an extension of it (`png`); and,
+ * where there is more to offer than the application's own, a button that offers it and those usually chosen (as a
+ * save is usually saved as a picture, where the application would have it saved as its own document).
+ */
+@Composable
+private fun Filters(offered: Offered, onEvent: (BrowserEvent) -> Unit) {
+	Row(
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(Space.xs),
+	) {
+		ComboBox(
+			persistentListOf(OptionGroup(offered.filters)),
+			offered.using,
+			{ it.label },
+			Modifier.width(240.dp),
+			tag = "filter",
+			hint = "File type",
+			terms = { listOf(it.label) + it.extensions },
+		) { onEvent(BrowserEvent.Filtered(it)) }
+		if (offered.quick.size > 1)
+			MenuButton(
+				Glyph.Recents,
+				"Usual file types",
+				{
+					menu {
+						offered.quick.forEachIndexed { index, filter ->
+							radio(filter.label, filter == offered.using, filter)
+							// The application's own, then those usually chosen.
+							if (index == 0)
+								separator()
+						}
+					}
+				},
+				{ onEvent(BrowserEvent.Filtered(it)) },
+				Modifier.testTag("usual-filters"),
+			)
 	}
 }
 

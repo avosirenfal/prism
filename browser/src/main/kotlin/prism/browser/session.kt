@@ -556,7 +556,13 @@ class Session(
 					val at = clock()
 
 					scope.launch(io) {
-						services.recents.picked(chosen.paths, state.choosing, state.asker?.key, at)
+						services.recents.picked(
+							chosen.paths,
+							state.choosing,
+							state.asker?.key,
+							at,
+							state.offered,
+						)
 						services.recents.flush(at)
 					}
 				}

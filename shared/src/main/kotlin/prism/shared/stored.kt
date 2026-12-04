@@ -97,6 +97,20 @@ interface Format<T> {
 	}
 }
 
+/** This format, of what [into] makes of what it reads and [outOf] makes back of: a value kept as another is kept. */
+fun <A, B> Format<A>.mapped(into: (A) -> B, outOf: (B) -> A): Format<B> =
+	object : Format<B> {
+		override val none = into(this@mapped.none)
+
+		override fun read(bytes: ByteArray): Parsed<B> =
+			when (val read = this@mapped.read(bytes)) {
+				is Loaded.Read -> Loaded.Read(into(read.value))
+				is Loaded.Unreadable -> read
+			}
+
+		override fun written(value: B): ByteArray = this@mapped.written(outOf(value))
+	}
+
 /**
  * A value that is [file]'s, as its [format] reads and writes it, and is not held: [read] reads the file, each time.
  * It is changed by [update] alone, which keeps its [writers] apart as they can be.

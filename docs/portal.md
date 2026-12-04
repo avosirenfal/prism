@@ -125,7 +125,9 @@ is Wayland's `xdg-foreign` protocol, which prism's windows (native Wayland ones,
 away, or is done waiting; prism closes the picker, and answers that it was cancelled.
 
 **The answer** is a response (0 chosen, 1 cancelled, 2 anything else) and results: the files chosen as `file://` URIs
-(`uris`), the filter in use as the application's own (`current_filter`), and each of its extra controls (`choices`) at
+(`uris`), the filter in use as the application's own (`current_filter`: what a save was saved as, which may not be
+the one the application had in use, where the picker opened on what that program usually saves as, docs/picker.md),
+and each of its extra controls (`choices`) at
 the value it asked for at first, since the picker does not show them. Saving several, each name asked for is placed in
 the folder chosen, under a free name ("a (copy).txt") where something there has it already.
 

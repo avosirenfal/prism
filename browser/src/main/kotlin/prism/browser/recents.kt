@@ -327,9 +327,9 @@ class KindFolders private constructor(
 
 /**
  * Everything kept of what is recent: the [folders] folder pickers were answered with, the [files] file pickers were
- * (to open, or to save), how much each folder has been gone to or picked from ([accesses]), and how much each
- * application was answered from each folder, to open from it or to save into it ([answered]). A file picked is not
- * its folder picked: its folder is only gone to, and answered from.
+ * (to open, or to save), how much each folder has been gone to or picked from ([accesses]), how much each
+ * application was answered from each folder, to open from it or to save into it ([answered]), and what each saved as
+ * ([saved]). A file picked is not its folder picked: its folder is only gone to, and answered from.
  */
 @Immutable
 data class Recents(
@@ -339,6 +339,8 @@ data class Recents(
 	val answered: Uses<AppFolder> = Uses(),
 	/** Where files of each kind were last picked, by each program. */
 	val byKind: KindFolders = KindFolders.NONE,
+	/** Which of the filters each program offered a save with it saved as. */
+	val saved: SavedTypes = SavedTypes(),
 ) {
 	/**
 	 * Where a picker for [app] opens when it is not told where. One that picks files ([picksFiles]) of [kinds], to
@@ -384,6 +386,7 @@ class RecentStore private constructor(
 	private val accesses: Stored<Uses<Path>>,
 	private val answered: Stored<Uses<AppFolder>>,
 	private val byKind: Stored<KindFolders>,
+	private val saved: Stored<SavedTypes>,
 	private val folderThere: (Path) -> Boolean,
 	private val fileThere: (Path) -> Boolean,
 ) {
@@ -405,18 +408,26 @@ class RecentStore private constructor(
 			},
 			answered.value.value,
 			byKind.value.value,
+			saved.value.value,
 		)
 
 	/**
 	 * A picker that was [choosing], for [app], was answered with [chosen] at [at]: a folder picker's answer is the
 	 * latest of the recent folders, a file picker's the latest of the recent files (to open, or to save); and the
 	 * folder each was picked from (a folder picked, itself) was gone to, and the application answered from it once
-	 * ([Recents.answered]). Exploring answers nobody.
+	 * ([Recents.answered]). A save offered a choice of filters saved as the one [offered] has in use
+	 * ([Recents.saved]). Exploring answers nobody.
 	 *
 	 * What is not there any more is let go as each is added, but never what was just chosen: a file to save is not
 	 * there until the application that asked has written it, which it does once the picker has answered.
 	 */
-	fun picked(chosen: List<Path>, choosing: Choosing, app: AppKey?, at: Instant) {
+	fun picked(
+		chosen: List<Path>,
+		choosing: Choosing,
+		app: AppKey?,
+		at: Instant,
+		offered: Offered = Offered.ALL,
+	) {
 		fun Recently.gone(there: (Path) -> Boolean): Recently =
 			without {
 				it !in chosen &&
@@ -446,6 +457,8 @@ class RecentStore private constructor(
 
 				files.update { used(chosen, app, at, picked).gone(fileThere) }
 				byKind.update { picked(chosen, app, picked, at) }
+				if (choosing is Choosing.SaveAs && offered.filters.size > 1)
+					saved.update { saved(app, offered, at) }
 				answeredFrom(from, picked)
 				from.forEach { went(it, at) }
 			}
@@ -501,6 +514,7 @@ class RecentStore private constructor(
 				Stored.inMemory(first.accesses),
 				Stored.inMemory(first.answered),
 				Stored.inMemory(first.byKind),
+				Stored.inMemory(first.saved),
 				{ true },
 				{ true },
 			)
@@ -508,8 +522,9 @@ class RecentStore private constructor(
 		/**
 		 * What is recent kept in [folder]: the folders in `recent-folders`, the files in `recent-files`
 		 * ([RecentFormat]), the accesses in `folder-accesses` ([AccessFormat]), where each application was
-		 * answered from in `answered-from` ([AnsweredFormat]), and where each program last picked each kind of file in
-		 * `kind-folders` ([KindFormat]). A file that cannot be read is nothing recent; one that
+		 * answered from in `answered-from` ([AnsweredFormat]), where each program last picked each kind of file in
+		 * `kind-folders` ([KindFormat]), and what each saved as in `save-types` ([SavedFormat]). A file that cannot be
+		 * read is nothing recent; one that
 		 * cannot be written is said to [report], and the use is kept for as long as this prism runs.
 		 */
 		fun inFolder(
@@ -527,6 +542,7 @@ class RecentStore private constructor(
 				kept("folder-accesses", AccessFormat, "how much each folder is used"),
 				kept("answered-from", AnsweredFormat, "where each application was answered from"),
 				kept("kind-folders", KindFormat, "where each program last picked each kind of file"),
+				kept("save-types", SavedFormat, "what each program saved as"),
 				Files::isDirectory,
 				Files::exists,
 			)
