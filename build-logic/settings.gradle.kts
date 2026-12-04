@@ -1,6 +1,6 @@
 // The build's own conventions (see build.gradle.kts here). It shares the version catalog with the main build.
-// Both repository lists are the main build's (settings.gradle.kts there): Google's mirror of Maven Central before
-// Maven Central itself. Without its own pluginManagement this build would fetch its plugins (kotlin-dsl and
+// Both repository lists are the main build's (settings.gradle.kts there): Google's mirror of Maven Central, then
+// Google's own repository, and Maven Central itself last. Without its own pluginManagement this build would fetch its plugins (kotlin-dsl and
 // the Kotlin compiler it brings) from the plugin portal alone.
 pluginManagement {
 	repositories {
@@ -8,8 +8,8 @@ pluginManagement {
 			name = "GoogleMavenCentralMirror"
 		}
 		gradlePluginPortal()
-		mavenCentral()
 		google()
+		mavenCentral()
 	}
 }
 
@@ -20,8 +20,8 @@ dependencyResolutionManagement {
 			name = "GoogleMavenCentralMirror"
 		}
 		gradlePluginPortal()
-		mavenCentral()
 		google()
+		mavenCentral()
 	}
 	versionCatalogs {
 		create("libs") {

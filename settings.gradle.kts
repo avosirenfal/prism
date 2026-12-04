@@ -2,16 +2,17 @@ pluginManagement {
 	// The build's conventions and the plugins they bring (see build-logic/build.gradle.kts).
 	includeBuild("build-logic")
 	repositories {
-		// Google's mirror of Maven Central first: the same artifacts, served from its CDN. Maven Central itself is the
-		// fallback for anything the mirror has not caught up with. Keep in step with dependencyResolutionManagement
+		// Google's mirror of Maven Central first: the same artifacts, served from its CDN. Then Google's own
+		// repository, and Maven Central itself last, for anything the mirror has not caught up with: Maven Central
+		// limits how often it is asked, and refuses (429) a build that asks it for everything. Keep in step with dependencyResolutionManagement
 		// below and build-logic/settings.gradle.kts: a settings script cannot share a repository list with its
 		// pluginManagement block.
 		maven("https://maven-central.storage-download.googleapis.com/maven2/") {
 			name = "GoogleMavenCentralMirror"
 		}
 		gradlePluginPortal()
-		mavenCentral()
 		google()
+		mavenCentral()
 	}
 }
 
@@ -28,8 +29,8 @@ dependencyResolutionManagement {
 		maven("https://maven-central.storage-download.googleapis.com/maven2/") {
 			name = "GoogleMavenCentralMirror"
 		}
-		mavenCentral()
 		google()
+		mavenCentral()
 	}
 }
 
