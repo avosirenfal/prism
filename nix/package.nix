@@ -150,7 +150,10 @@ stdenv.mkDerivation (finalAttrs: {
     # words about its heap are for a daemon that runs for weeks: garbage collected every five minutes where nothing
     # has, and the heap kept between a fifth and a half free, so that memory a burst of work took is given back. Kept
     # tighter (a tenth to three tenths, as it was), a broad search's own garbage filled what was free several times a
-    # key typed, and each time is a stop of the whole process, windows and all. extraJvmArgs come after, and win.
+    # key typed, and each time is a stop of the whole process, windows and all. And what was freed outside the heap,
+    # by Skia, SDL, zstd and the rest, given back to the system once a minute: glibc keeps it otherwise, in an arena
+    # for each thread that ever asked, and a daemon that ran for a day held a gigabyte so. extraJvmArgs come after,
+    # and win.
     cat > $out/share/prism/java.args <<ARGS
     --enable-native-access=ALL-UNNAMED
     -Djava.awt.headless=true
@@ -158,6 +161,7 @@ stdenv.mkDerivation (finalAttrs: {
     -XX:G1PeriodicGCInterval=300000
     -XX:MinHeapFreeRatio=20
     -XX:MaxHeapFreeRatio=50
+    -XX:TrimNativeHeapInterval=60000
     ${lib.concatStringsSep "\n" extraJvmArgs}
     -cp
     $classpath

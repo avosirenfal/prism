@@ -70,6 +70,7 @@ runCommand name
       -Djava.awt.headless=true \
       -Dprism.launcher="$root/libexec/prism/prism" \
       -XX:G1PeriodicGCInterval=300000 -XX:MinHeapFreeRatio=20 -XX:MaxHeapFreeRatio=50 \
+      -XX:TrimNativeHeapInterval=60000 \
       -cp "$root/share/prism/lib/*" \
       prism.app.MainKt "$@"
     LAUNCHER

@@ -285,10 +285,13 @@ It puts NixOS's graphics drivers (`/run/opengl-driver/lib`) and the libraries SD
 store. It also keeps what `LD_LIBRARY_PATH` was, and prism gives that back to every program it starts
 (docs/running.md, "Programs prism starts"), so an application opened from prism does not inherit prism's libraries.
 
-The Java prism is given three words about its memory, for a daemon that runs for weeks: garbage is collected every
+The Java prism is given four words about its memory, for a daemon that runs for weeks: garbage is collected every
 five minutes where nothing else has (`-XX:G1PeriodicGCInterval=300000`), and the heap is kept between a fifth and a
 half free (`-XX:MinHeapFreeRatio=20 -XX:MaxHeapFreeRatio=50`), so that what a burst of work took is given back to the
-system. The less is left free, the oftener garbage is collected while prism works, and each collection stops the
+system; and what was freed outside the heap is given back once a minute (`-XX:TrimNativeHeapInterval=60000`). That
+last is memory the libraries prism draws and compresses with (Skia, SDL, zstd) asked of the C library and let go of,
+which glibc otherwise keeps, in an arena of 64 MB or so for each thread that asked: a daemon that had run for a day
+held over a gigabyte that way, against a heap of a quarter of that. The less is left free, the oftener garbage is collected while prism works, and each collection stops the
 whole process for a few milliseconds, its windows too; the more, the more memory an idle daemon holds.
 
 `extraJvmArgs` gives its Java more words, which come after those and win over them: a bound on the heap, the two
