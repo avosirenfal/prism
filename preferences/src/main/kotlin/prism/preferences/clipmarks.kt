@@ -10,6 +10,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ClipMarks(
 	val cutFades: Boolean = true,
-	val cutIcon: Boolean = false,
-	val copyIcon: Boolean = false,
+	val cutIcon: Boolean = true,
+	val copyIcon: Boolean = true,
 )
