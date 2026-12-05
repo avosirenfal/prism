@@ -803,6 +803,18 @@ Display page (`"jumpPause": 2.5`), says how long that pause is, in seconds: from
 quarter (`JumpPause`), and a second and a half by default. A file that says some other number is read as the nearest
 step.
 
+**What is on the clipboard.** A file cut (Ctrl+X) is drawn faded until it is pasted, as Windows Explorer, Dolphin and
+Thunar draw one: its icon and its text, never its row's fill or ring, so a row cut and chosen still looks
+chosen. "Fade cut files", on the Display page, turns that off. Two more, off by default, put an icon on the corner of
+each file's icon, or its tile's picture: grey scissors on a file cut ("Scissors on cut files"), and a quiet blue copy on a
+file copied ("Icon on copied files"), so that a copy is seen to have been taken, and of which files. Each is said apart
+(`"clipMarks": {"cutFades": true, "cutIcon": false, "copyIcon": false}`, `ClipMarks`). What is marked is what the
+desktop's clipboard holds, not what a window did: a file cut in one window is faded in every window showing it, a file
+cut in another file manager is faded here, and the marks go as soon as anything else is copied, in any program. SDL
+says when the clipboard changes (`SDL_EVENT_CLIPBOARD_UPDATE`, counted by `SystemClipboard.changed`); the files on it are
+read again then, once for every window (`FileClipboard.clips`), and each window is told (`Answer.Clipboard`). Entries of
+a place (an archive's), which are copied as what brings them out of it rather than as files, are not marked.
+
 **Scrolling.** The wheel scrolls a list by its own rows, three a notch (a gallery by a line of tiles), however large it
 is drawn: a notch moves as far through the folder at 300 % as at 100 %. A touchpad's small scrolls move it as much
 less as they are smaller. Every list and page that scrolls has its bar beside it whenever there is more than fits.

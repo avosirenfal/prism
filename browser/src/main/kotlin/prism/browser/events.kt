@@ -942,6 +942,11 @@ sealed interface Answer : Input {
 		val shown: Boolean,
 	) : Answer
 
+	/** The files on the clipboard, as it now holds them, put there here or anywhere else; null where it holds none. */
+	data class Clipboard(
+		val clip: FileClip?,
+	) : Answer
+
 	/** The sections of the Recents page the user has collapsed, as the preferences now say: here, or in another window. */
 	data class RecentsFolded(
 		val collapsed: PersistentSet<RecentSection>,
@@ -1003,7 +1008,21 @@ sealed interface DropSpot {
 data class FileClip(
 	val paths: PersistentList<Path>,
 	val cut: Boolean,
-)
+) {
+	private val held: Set<Path> by lazy { paths.toHashSet() }
+
+	/** How these hold [path]: copied, or cut, where it is one of them. */
+	fun of(path: Path?): Clipped? =
+		path?.takeIf { it in held }?.let {
+			if (cut)
+				Clipped.Cut
+			else
+				Clipped.Copied
+		}
+}
+
+/** How a file is on the clipboard: copied, to be copied where it is pasted, or cut, to be moved there. */
+enum class Clipped { Copied, Cut }
 
 /** What only the application around a browser can do: open a window of its own. */
 @Immutable

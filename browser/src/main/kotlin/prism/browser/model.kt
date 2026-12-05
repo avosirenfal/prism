@@ -2026,6 +2026,8 @@ data class BrowserState(
 	val recentsCollapsed: PersistentSet<RecentSection> = persistentSetOf(),
 	/** Whether files are shown by small pictures of themselves: the user's choice, every window's. */
 	val thumbnails: Boolean = true,
+	/** The files on the clipboard, copied or cut, here or in any other program: what the rows of them are marked as. */
+	val clip: FileClip? = null,
 	/** What the user has hidden from the Recents page: theirs, every window's. */
 	val recentsHidden: PersistentSet<Path> = persistentSetOf(),
 	/** Whether this window's Recents page shows what is hidden from it all the same: an explorer's alone, asked to. */

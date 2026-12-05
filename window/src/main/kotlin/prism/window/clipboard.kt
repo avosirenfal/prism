@@ -21,6 +21,7 @@ import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.lwjgl.PointerBuffer
 import org.lwjgl.sdl.SDLClipboard.SDL_ClearClipboardData
 import org.lwjgl.sdl.SDLClipboard.SDL_GetClipboardData
@@ -72,6 +73,17 @@ object SystemClipboard {
 	 */
 	val offering: StateFlow<Boolean> = ours.asStateFlow()
 
+	private val changes = MutableStateFlow(0L)
+
+	/**
+	 * How many times what is on the clipboard has changed since this process began: put there by this process or
+	 * another, or let go of. What it holds is to be read again as this changes; it says nothing of what that is.
+	 */
+	val changed: StateFlow<Long> = changes.asStateFlow()
+
+	/** What is on the clipboard changed: the desktop said so (SDL's clipboard update), or this process put or let go. */
+	internal fun changed() = changes.update { it + 1 }
+
 	private class Held(
 		val offer: ClipOffer,
 		/** A type this offer alone has, with nothing in it: what tells it on the clipboard from any other. */
@@ -119,6 +131,7 @@ object SystemClipboard {
 				SDL_ClipboardCleanupCallback.create { _ ->
 					Log.say { "clipboard: what was put is let go" }
 					ours.value = false
+					changed()
 				}
 
 			holding = Held(offer, "application/x-prism-offer-${UUID.randomUUID()}", data, cleanup)
@@ -140,6 +153,7 @@ object SystemClipboard {
 			}
 			held = holding.takeIf { done }
 			ours.value = done
+			changed()
 			Log.say { "clipboard: put ${offer.types.keys}, ${if (done) "taken" else "refused"}" }
 
 			done

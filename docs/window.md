@@ -130,7 +130,9 @@ have them.
 **The clipboard** is by MIME type, as every platform's is underneath: what is copied is offered in each of the types
 given, and what is there read in whichever type a reader wants, or listed, every type it is offered as
 (`SystemClipboard.types`, what "Paste as file" chooses among: docs/explorer.md). prism's files go as a URI list, GNOME's
-`x-special/gnome-copied-files` (which says whether they were cut) and plain text. Compose's own clipboard, which text
+`x-special/gnome-copied-files` (which says whether they were cut) and plain text. Whenever what is on the clipboard
+changes, put there by prism or by any other program, `SystemClipboard.changed` counts it (from SDL's
+`SDL_EVENT_CLIPBOARD_UPDATE`, and prism's own puts), so what shows the clipboard can read it again. Compose's own clipboard, which text
 fields copy and paste through, is over it. A popup is given AWT's clipboard by Compose whatever its window provides, so
 prism's popups provide the window's again (`WindowLocals`).
 

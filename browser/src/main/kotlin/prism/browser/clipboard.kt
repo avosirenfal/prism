@@ -4,7 +4,17 @@ import java.net.URI
 import java.nio.file.Path
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
-import prism.shared.Published
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import prism.window.ClipOffer
 import prism.window.SystemClipboard
 
@@ -24,6 +34,9 @@ interface FileClipboard {
 
 	/** The same clipboard, read as whatever it holds, type by type: what "Paste as file" saves. */
 	val reader: ClipReader
+
+	/** What is there as files ([read]), now and again each time it changes, by this process or any other. */
+	val clips: Flow<FileClip?>
 }
 
 /**
@@ -33,11 +46,15 @@ interface FileClipboard {
 class MemoryFileClipboard(
 	override val reader: ClipReader = MemoryClipReader.EMPTY,
 ) : FileClipboard {
-	private val held = Published<FileClip?>(null)
+	private val held = MutableStateFlow<FileClip?>(null)
 
-	override fun put(clip: FileClip) = held.set(clip)
+	override val clips: StateFlow<FileClip?> = held.asStateFlow()
 
-	override fun read(): FileClip? = held.now
+	override fun put(clip: FileClip) {
+		held.value = clip
+	}
+
+	override fun read(): FileClip? = held.value
 }
 
 /** The desktop's clipboard, through the window's (prism.window), by MIME type. */
@@ -46,6 +63,15 @@ object SystemFileClipboard : FileClipboard {
 	private const val URI_LIST = "text/uri-list"
 
 	override val reader: ClipReader get() = SystemClipReader
+
+	/** Where what is on the clipboard is read as it changes: once a change, whichever windows show it. */
+	private val reading = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+	override val clips: Flow<FileClip?> =
+		SystemClipboard.changed
+			.map { read() }
+			.distinctUntilChanged()
+			.shareIn(reading, SharingStarted.WhileSubscribed(), replay = 1)
 
 	override fun put(clip: FileClip) {
 		// The files first and their paths as text last: a program that takes the first type it knows gets the

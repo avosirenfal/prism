@@ -22,6 +22,7 @@ import java.lang.foreign.MemorySegment
 import java.util.concurrent.CompletableFuture
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineExceptionHandler
+import org.lwjgl.sdl.SDLEvents.SDL_EVENT_CLIPBOARD_UPDATE
 import org.lwjgl.sdl.SDLEvents.SDL_EVENT_QUIT
 import org.lwjgl.sdl.SDLKeyboard.SDL_GetModState
 import org.lwjgl.sdl.SDLKeycode.SDL_KMOD_GUI
@@ -310,6 +311,8 @@ internal class Application(
 					open.values.toList().forEach { window -> guarded(window) { it.onCloseRequest() } }
 				else
 					running = false
+			// Another program copied something, or this one did: whoever shows what is on the clipboard reads it again.
+			SDL_EVENT_CLIPBOARD_UPDATE -> SystemClipboard.changed()
 			Ui.wakeType -> Unit
 			// Every event of a window's says which, in the same place.
 			else ->

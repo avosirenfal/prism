@@ -1573,6 +1573,7 @@ private fun answered(state: BrowserState, answer: Answer): Step =
 		is Answer.Aliased -> state.aliased(answer.aliases)
 		is Answer.RecentsFolded -> Step(state.rearranged(collapsed = answer.collapsed))
 		is Answer.Thumbnailed -> Step(state.copy(thumbnails = answer.shown))
+		is Answer.Clipboard -> Step(state.copy(clip = answer.clip))
 		is Answer.Located -> state.located(answer)
 		is Answer.RecentsHid -> Step(state.rearranged(hidden = answer.hidden))
 		// Taken up, unless what this window asked last is still to be kept: then it is a step on the way to that.

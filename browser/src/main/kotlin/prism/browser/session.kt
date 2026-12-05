@@ -194,6 +194,11 @@ class Session(
 				.collect { inputs.send(Answer.Thumbnailed(it)) }
 		}
 
+		// The files on the clipboard, as it changes: copied or cut here, in another window, or in another program.
+		scope.launch(io) {
+			services.clipboard.clips.collect { inputs.send(Answer.Clipboard(it)) }
+		}
+
 		// The sections of the Recents page the user has collapsed, in any window.
 		scope.launch(io) {
 			services.preferences.preferences

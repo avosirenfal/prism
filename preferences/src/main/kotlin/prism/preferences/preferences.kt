@@ -115,6 +115,8 @@ data class Preferences(
 	val scales: Scales = Scales(),
 	/** How dates are written. */
 	val dates: DateFormat = DateFormat.Written,
+	/** How the rows of files copied or cut to the clipboard are marked. */
+	val clipMarks: ClipMarks = ClipMarks(),
 	/**
 	 * Whether a window has a title bar, to move it by and close it from. On a Mac it is the system's. On Linux it is
 	 * asked of the compositor, which says through xdg-decoration who draws it: itself (KDE, sway), the window

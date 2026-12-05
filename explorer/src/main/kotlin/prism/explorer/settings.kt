@@ -20,6 +20,7 @@ import prism.browser.Edits
 import prism.browser.Keymap
 import prism.browser.Sidebar
 import prism.desktop.TerminalChoice
+import prism.preferences.ClipMarks
 import prism.preferences.DateFormat
 import prism.preferences.Held
 import prism.preferences.IndexUpkeep
@@ -327,6 +328,8 @@ data class Settings(
 	/** How large the listing of a new window is drawn, an explorer's and a picker's, and the sidebar's quick access. */
 	val scales: Scales = base.scales,
 	val dates: DateFormat = base.dates,
+	/** How the rows of files copied or cut to the clipboard are marked. */
+	val clipMarks: ClipMarks = base.clipMarks,
 	/** Whether windows have a title bar. */
 	val titlebar: Boolean = base.titlebar,
 	/** Which way the wheel scrolls the windows. */
@@ -550,6 +553,7 @@ data class Settings(
 				typography = kept(Preferences::typography, typography),
 				rows = kept(Preferences::rows, rows),
 				dates = kept(Preferences::dates, dates),
+				clipMarks = kept(Preferences::clipMarks, clipMarks),
 				titlebar = kept(Preferences::titlebar, titlebar),
 				scrolling = kept(Preferences::scrolling, scrolling),
 				scrollSpeed = kept(Preferences::scrollSpeed, scrollSpeed),

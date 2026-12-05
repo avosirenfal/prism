@@ -67,6 +67,7 @@ fun HostedBrowser(
 						Scales.LARGEST,
 					),
 				LocalRows provides set.rows,
+				LocalClipMarks provides set.clipMarks,
 			) {
 				Box(Modifier.fillMaxSize().mouseChords { chords.tryEmit(it) }) {
 					SessionBrowser(session, mouseChords = chords)

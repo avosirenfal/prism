@@ -120,6 +120,9 @@ enum class Glyph {
 	/** Two sheets, one over the other: a copy made. */
 	Copy,
 
+	/** Scissors, open: what is cut, to be moved where it is pasted. */
+	Cut,
+
 	/** Three dots: what more can be done. */
 	More,
 
@@ -442,6 +445,13 @@ fun DrawScope.drawGlyph(
 				tint,
 				listOf(15f to 6f, 15f to 4.5f, 4.5f to 4.5f, 4.5f to 15f, 6f to 15f),
 			)
+		}
+		Glyph.Cut -> {
+			// Two rings, the handles, on the left; from each a blade, crossing the other's to the right.
+			drawCircle(tint, 3f * unit, at(unit, 6f, 6.5f), style = line(unit))
+			drawCircle(tint, 3f * unit, at(unit, 6f, 17.5f), style = line(unit))
+			stroked(unit, tint, listOf(8.5f to 8.2f, 20f to 17.5f))
+			stroked(unit, tint, listOf(8.5f to 15.8f, 20f to 6.5f))
 		}
 		Glyph.More ->
 			for (x in listOf(5.5f, 12f, 18.5f))

@@ -127,6 +127,7 @@ import prism.desktop.TerminalOption
 import prism.desktop.TerminalOptions
 import prism.preferences.Align
 import prism.preferences.AppKey
+import prism.preferences.ClipMarks
 import prism.preferences.ColumnId
 import prism.preferences.DateFormat
 import prism.preferences.Filters
@@ -525,6 +526,45 @@ private fun DisplayPage(settings: Settings, change: Changer<Settings>) {
 						settings.jumpPause,
 						tag = "jump-pause",
 					) { change { current -> current.copy(jumpPause = it) } }
+				}
+			}
+		}
+		Section(
+			"Clipboard",
+			description = "How files that are copied or cut look until they are pasted.",
+		) {
+			val marks = settings.clipMarks
+
+			fun marked(marks: ClipMarks) = change { it.copy(clipMarks = marks) }
+
+			Card {
+				SettingRow(
+					"Fade cut files",
+					description =
+						"Files cut to be moved are drawn faded, as other file managers draw them.",
+				) {
+					Switch(marks.cutFades, Modifier.testTag("cut-fades")) {
+						marked(marks.copy(cutFades = it))
+					}
+				}
+				SettingRow(
+					"Scissors on cut files",
+					description = "A grey scissors icon on each file cut.",
+				) {
+					GlyphIcon(Glyph.Cut, LocalPalette.current.clipCut, type.icon)
+					Switch(
+						marks.cutIcon,
+						Modifier.testTag("cut-icon"),
+					) { marked(marks.copy(cutIcon = it)) }
+				}
+				SettingRow(
+					"Icon on copied files",
+					description = "A blue copy icon on each file copied.",
+				) {
+					GlyphIcon(Glyph.Copy, LocalPalette.current.clipCopy, type.icon)
+					Switch(marks.copyIcon, Modifier.testTag("copy-icon")) {
+						marked(marks.copy(copyIcon = it))
+					}
 				}
 			}
 		}

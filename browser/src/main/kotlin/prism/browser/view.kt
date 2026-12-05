@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -46,6 +47,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -86,6 +88,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -120,6 +123,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -144,6 +148,7 @@ import prism.desktop.Place
 import prism.index.query.AliasProblem
 import prism.preferences.Align
 import prism.preferences.Builtin
+import prism.preferences.ClipMarks
 import prism.preferences.ColumnId
 import prism.preferences.ColumnSetting
 import prism.preferences.Columns
@@ -1414,6 +1419,7 @@ private fun ListingPane(
 	val rowHeight = rowHeightOf(LocalRows.current, LocalType.current) * zoom
 	val chosen = state.choosing.rows
 	val renaming = state.renaming
+	val clip = state.clip
 	// Whether the last key pressed was dealt with as it was pressed: what it then types, told of apart from the
 	// press by prism's own window, is no letter of a row's name.
 	var spent by remember { mutableStateOf(false) }
@@ -2099,6 +2105,7 @@ private fun ListingPane(
 									GalleryTile(
 										row,
 										chosen = row.id in chosen,
+										clipped = clip?.of(row.path),
 										cursor = felt.ringed && row.id == cursor,
 										zoom = scale,
 										renamed = renaming?.takeIf { it.row == row.id }?.text,
@@ -2135,6 +2142,7 @@ private fun ListingPane(
 													row,
 													look,
 													chosen = row.id in chosen,
+													clipped = clip?.of(row.path),
 													cursor = felt.ringed && row.id == cursor,
 													renamed = renaming?.takeIf { it.row == row.id }?.text,
 													mark = mark,
@@ -3179,6 +3187,7 @@ private fun ListedRow(
 	row: Row,
 	look: RowLook,
 	chosen: Boolean,
+	clipped: Clipped?,
 	cursor: Boolean,
 	renamed: String?,
 	mark: RecentPage.Mark?,
@@ -3217,6 +3226,7 @@ private fun ListedRow(
 			layout = look.layout,
 			dates = look.dates,
 			chosen = chosen,
+			clipped = clipped,
 			cursor = cursor,
 			zoom = look.zoom,
 			renamed = renamed,
@@ -3248,6 +3258,7 @@ private fun ListedRow(
 private fun GalleryTile(
 	row: Row,
 	chosen: Boolean,
+	clipped: Clipped?,
 	cursor: Boolean,
 	zoom: Float,
 	renamed: String?,
@@ -3260,6 +3271,7 @@ private fun GalleryTile(
 		row,
 		row.path,
 		chosen = chosen,
+		clipped = clipped,
 		cursor = cursor,
 		zoom = zoom,
 		renamed = renamed,
@@ -3295,6 +3307,8 @@ private fun EntryRow(
 	onRelease: () -> Unit,
 	onEvent: (BrowserEvent) -> Unit,
 	modifier: Modifier = Modifier,
+	/** How it is on the clipboard, where it is: what it is marked as, as the user says ([LocalClipMarks]). */
+	clipped: Clipped? = null,
 	nameMenu: Modifier = Modifier,
 	/** Its name drawn as what is said about it is: a row of less account than those above it. */
 	quiet: Boolean = false,
@@ -3323,6 +3337,12 @@ private fun EntryRow(
 			else -> Color.Transparent
 		}
 
+	val marks = LocalClipMarks.current
+	val icon = rowIconOf(rows, type) * zoom
+	// What it shows faded, where it was cut: its icon and its text, never its fill, its ring or the icon on it that
+	// says it was cut, so that a row cut and chosen is as plainly chosen as any.
+	val faded = Modifier.alpha(fadeOf(clipped, marks))
+
 	Row(
 		modifier
 			.alpha(if (row.hidden) 0.6f else 1f)
@@ -3338,7 +3358,12 @@ private fun EntryRow(
 		verticalAlignment = Alignment.CenterVertically,
 	) {
 		for (column in columns) {
-			val cell = Modifier.width(layout.of(column.id)).padding(horizontal = Dims.cell)
+			val cell =
+				Modifier
+					.width(
+						layout.of(column.id),
+					).padding(horizontal = Dims.cell)
+					.then(faded)
 
 			when (column.id) {
 				// The row's menu over its name, and the space after it in the name's column.
@@ -3352,12 +3377,26 @@ private fun EntryRow(
 						verticalAlignment = Alignment.CenterVertically,
 						horizontalArrangement = arrangementOf(column.aligned),
 					) {
-						GlyphIcon(
-							if (row.isFolder) Glyph.Folder else Glyph.File,
-							palette.text,
-							rowIconOf(rows, type) * zoom,
-							category = row.category,
-						)
+						Box {
+							GlyphIcon(
+								if (row.isFolder) Glyph.Folder else Glyph.File,
+								palette.text,
+								icon,
+								faded,
+								category = row.category,
+							)
+							// Over the icon's corner, and a little out past it, where it hides least of the icon.
+							maxOf(icon * 0.6f, type.icon * 0.75f).let { badge ->
+								ClipBadge(
+									clipped,
+									marks,
+									badge,
+									row.name,
+									background.compositeOver(palette.surface),
+									Modifier.align(Alignment.BottomEnd).offset(badge * 0.25f, badge * 0.15f),
+								)
+							}
+						}
 						Spacer(Modifier.width((Space.s + Space.xxs) * zoom))
 						NameOf(
 							row,
@@ -3365,11 +3404,12 @@ private fun EntryRow(
 							body,
 							stops,
 							onEvent,
-							Modifier.weight(
-								1f,
-								fill =
-									renamed != null,
-							),
+							Modifier
+								.weight(
+									1f,
+									fill =
+										renamed != null,
+								).then(faded),
 						)
 					}
 				ColumnId.Modified ->
@@ -3499,6 +3539,7 @@ private fun Tile(
 	row: Row,
 	path: Path?,
 	chosen: Boolean,
+	clipped: Clipped?,
 	cursor: Boolean,
 	zoom: Float,
 	renamed: String?,
@@ -3514,19 +3555,22 @@ private fun Tile(
 	val hovered by hover.collectIsHoveredAsState()
 	val pressed by rememberUpdatedState(onPress)
 	val shape = RoundedCornerShape(Radius.large)
+	val marks = LocalClipMarks.current
+	// Its picture and its name faded, where it was cut; its fill, its ring and the icon on it never ([EntryRow]).
+	val faded = Modifier.alpha(fadeOf(clipped, marks))
+	val background =
+		when {
+			chosen -> palette.chosen
+			hovered -> palette.hover
+			else -> Color.Transparent
+		}
 
 	Column(
 		modifier
 			.alpha(if (row.hidden) 0.6f else 1f)
 			.height(Dims.tileHeight * zoom)
-			.background(
-				when {
-					chosen -> palette.chosen
-					hovered -> palette.hover
-					else -> Color.Transparent
-				},
-				shape,
-			).ring(cursor, palette.focus, corner = Radius.large, outset = 0.dp, width = 1.5.dp)
+			.background(background, shape)
+			.ring(cursor, palette.focus, corner = Radius.large, outset = 0.dp, width = 1.5.dp)
 			.hoverable(hover)
 			.pressing({ pressed(it) }, onRelease)
 			.semantics { selected = chosen }
@@ -3538,7 +3582,21 @@ private fun Tile(
 		val name = type.body.times(minOf(zoom, 1.5f))
 
 		Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-			Picture(row, path, zoom)
+			Picture(row, path, zoom, faded) { drawn ->
+				// Over the corner of the icon or the picture as it is drawn, a little in from it.
+				val badge = type.icon * 1.25f * zoom
+
+				ClipBadge(
+					clipped,
+					marks,
+					badge,
+					row.name,
+					background.compositeOver(palette.surface),
+					Modifier
+						.align(Alignment.Center)
+						.offset(drawn.width / 2 - badge * 0.35f, drawn.height / 2 - badge * 0.35f),
+				)
+			}
 		}
 		Spacer(Modifier.height(Space.xs))
 		NameOf(
@@ -3547,11 +3605,64 @@ private fun Tile(
 			name,
 			stops,
 			onEvent,
-			Modifier.fillMaxWidth().height(
-				with(LocalDensity.current) { name.lineHeight.toDp() * 2 },
-			),
+			Modifier
+				.fillMaxWidth()
+				.height(
+					with(LocalDensity.current) { name.lineHeight.toDp() * 2 },
+				).then(faded),
 			maxLines = 2,
 			textAlign = TextAlign.Center,
+		)
+	}
+}
+
+/** How opaque an entry is drawn, as it is on the clipboard: faded, where it was cut and cut files are to fade. */
+private fun fadeOf(clipped: Clipped?, marks: ClipMarks): Float =
+	if (clipped == Clipped.Cut && marks.cutFades)
+		CUT_FADE
+	else
+		1f
+
+/** How opaque a file cut is drawn, where cut files fade: as other file managers draw one, plainly there but on its way. */
+private const val CUT_FADE = 0.45f
+
+/**
+ * The icon that says an entry is on the clipboard, put where [modifier] says over what it marks (its icon, or its
+ * tile's picture), [size] large on a disc of what is behind the entry ([ground]), which sets it off from what it is
+ * over: grey scissors where it was cut, a quiet blue copy where it was copied. Nothing, where it is neither, or the
+ * user would not have that marked.
+ */
+@Composable
+private fun ClipBadge(
+	clipped: Clipped?,
+	marks: ClipMarks,
+	size: Dp,
+	name: String,
+	ground: Color,
+	modifier: Modifier,
+) {
+	val palette = LocalPalette.current
+	val shown = clipped ?: return
+	val glyph =
+		when (shown) {
+			Clipped.Cut -> Glyph.Cut.takeIf { marks.cutIcon }
+			Clipped.Copied -> Glyph.Copy.takeIf { marks.copyIcon }
+		} ?: return
+
+	Box(
+		modifier
+			.size(size)
+			.background(ground, CircleShape)
+			.testTag("clipped:${shown.name.lowercase()}:$name"),
+		contentAlignment = Alignment.Center,
+	) {
+		GlyphIcon(
+			glyph,
+			if (shown == Clipped.Cut)
+				palette.clipCut
+			else
+				palette.clipCopy,
+			size * 0.8f,
 		)
 	}
 }
@@ -3559,10 +3670,17 @@ private fun Tile(
 /**
  * The picture of [row]: a small picture of the file (LocalThumbnails: an image's own, or the thumbnail the desktop's
  * programs share of anything else), made on an IO thread while its icon is shown, at a size for how large it is
- * drawn; or the icon alone, for a file with neither.
+ * drawn; or the icon alone, for a file with neither. The picture or the icon is drawn as [shown] says; then, over it,
+ * what [over] draws, told how large the picture or the icon is drawn, in the middle of its room.
  */
 @Composable
-private fun Picture(row: Row, path: Path?, zoom: Float) {
+private fun Picture(
+	row: Row,
+	path: Path?,
+	zoom: Float,
+	shown: Modifier = Modifier,
+	over: @Composable BoxScope.(DpSize) -> Unit = {},
+) {
 	val palette = LocalPalette.current
 	val thumbnails = LocalThumbnails.current
 	val pictured = LocalPictured.current
@@ -3587,22 +3705,42 @@ private fun Picture(row: Row, path: Path?, zoom: Float) {
 			}
 		}
 
-		when (val shown = picture) {
-			null ->
-				GlyphIcon(
-					if (row.isFolder) Glyph.Folder else Glyph.File,
-					palette.text,
-					minOf(64.dp * zoom, minOf(maxWidth, maxHeight) * 0.8f),
-					category = row.category,
-				)
-			else ->
-				Image(
-					shown,
-					contentDescription = row.name,
-					modifier = Modifier.fillMaxSize().testTag("picture:${row.name}"),
-					contentScale = ContentScale.Inside,
-				)
-		}
+		val drawn =
+			when (val image = picture) {
+				null ->
+					minOf(64.dp * zoom, minOf(maxWidth, maxHeight) * 0.8f)
+						.also { size ->
+							GlyphIcon(
+								if (row.isFolder) Glyph.Folder else Glyph.File,
+								palette.text,
+								size,
+								shown,
+								category = row.category,
+							)
+						}.let { DpSize(it, it) }
+				else -> {
+					Image(
+						image,
+						contentDescription = row.name,
+						modifier = shown.fillMaxSize().testTag("picture:${row.name}"),
+						contentScale = ContentScale.Inside,
+					)
+
+					// As large as it is, or as fits its room where it is larger: what drawing it inside comes to.
+					val fit =
+						minOf(
+							1f,
+							constraints.maxWidth.toFloat() / image.width,
+							constraints.maxHeight.toFloat() / image.height,
+						)
+
+					with(LocalDensity.current) {
+						DpSize((image.width * fit).toDp(), (image.height * fit).toDp())
+					}
+				}
+			}
+
+		over(drawn)
 	}
 }
 

@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -45,6 +46,7 @@ import prism.desktop.TerminalOptions
 import prism.preferences.Align
 import prism.preferences.AppKey
 import prism.preferences.Builtin
+import prism.preferences.ClipMarks
 import prism.preferences.ColumnId
 import prism.preferences.JumpPause
 import prism.preferences.Layout
@@ -334,6 +336,35 @@ class SettingsViewTest {
 
 			onNodeWithText("Apply").assertIsEnabled()
 			assertEquals(3.75f, settings.over(Preferences.DEFAULT).jumpPause.seconds)
+		}
+
+	@Test
+	fun theDisplayPageSaysHowFilesOnTheClipboardAreMarked_FadedWhereCutAtFirst() =
+		// Tall enough that the page's every section is in the window, to be pressed.
+		runDesktopComposeUiTest(1024, 2400) {
+			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Display))
+
+			setContent {
+				BrowserTheme {
+					SettingsView(settings, { settings = it }, onApply = {}, onClose = {})
+				}
+			}
+
+			// As other file managers have it: a file cut fades, and nothing is drawn on one.
+			assertEquals(
+				ClipMarks(cutFades = true, cutIcon = false, copyIcon = false),
+				settings.clipMarks,
+			)
+
+			listOf("cut-fades", "cut-icon", "copy-icon").forEach {
+				onNodeWithTag(it).performClick()
+				waitForIdle()
+			}
+			assertEquals(
+				ClipMarks(cutFades = false, cutIcon = true, copyIcon = true),
+				settings.clipMarks,
+			)
+			assertEquals(settings.clipMarks, settings.over(Preferences.DEFAULT).clipMarks)
 		}
 
 	@Test

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import prism.preferences.ClipMarks
 import prism.preferences.DateFormat
 import prism.preferences.Rows
 import prism.preferences.TextPart
@@ -90,6 +91,16 @@ data class Palette(
 	val pdf: Color,
 	val isDark: Boolean,
 ) {
+	/** The scissors on a file cut to the clipboard: grey, and quiet, as what is cut is not yet gone anywhere. */
+	val clipCut: Color get() = textMuted
+
+	/** The sheets on a file copied to the clipboard: a blue with little of its colour, said without being loud. */
+	val clipCopy: Color get() =
+		if (isDark)
+			Color(0xFF8A9DBD)
+		else
+			Color(0xFF6A84AB)
+
 	/** What is drawn behind the part of a line that a text search matched. */
 	val match: Color get() =
 		if (isDark)
@@ -433,6 +444,9 @@ val LocalDateFormat = staticCompositionLocalOf { DateFormat.Written }
 
 /** How tall the list's rows are, and how large their icons. */
 val LocalRows = staticCompositionLocalOf { Rows.Larger }
+
+/** How the rows of files on the clipboard are marked: faded where cut, and an icon on each, as the user says. */
+val LocalClipMarks = staticCompositionLocalOf { ClipMarks() }
 
 /** How many times its usual size the sidebar's quick access, and the window that arranges it, are drawn. */
 val LocalSidebarScale = staticCompositionLocalOf { 1f }

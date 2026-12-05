@@ -73,6 +73,7 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -85,6 +86,7 @@ import org.junit.jupiter.api.io.TempDir
 import prism.desktop.freedesktop.FreedesktopTrash
 import prism.desktop.freedesktop.XdgPlaces
 import prism.preferences.Builtin
+import prism.preferences.ClipMarks
 import prism.preferences.ColumnId
 import prism.preferences.Context
 import prism.preferences.Hidden
@@ -177,6 +179,7 @@ class InteractionTest {
 		clipboard: FileClipboard = MemoryFileClipboard(),
 		offered: Offered = Offered.ALL,
 		window: IntSize? = null,
+		marks: ClipMarks = ClipMarks(),
 		check: ComposeUiTest.(Session) -> Unit,
 	) = windowed(window) {
 		val running = arrayOfNulls<Session>(1)
@@ -218,6 +221,7 @@ class InteractionTest {
 						// Nothing moves for its own sake, so that the view comes to rest and can be looked at.
 						LocalMotion provides false,
 						LocalScrollSpeed provides speed,
+						LocalClipMarks provides marks,
 					) {
 						Box(width?.let { Modifier.width(it.value) } ?: Modifier) { SessionBrowser(session) }
 					}
@@ -1517,18 +1521,22 @@ class InteractionTest {
 					if (extra > 10 && size.height >= 1024)
 						assertTrue(list >= pin * 9.5f, "$said: the pins are ${list / pin} tall")
 
-					// Where pickers have no pins of their own, that is said under their heading, not over it.
-					val heading = bounds("section:Picker quick access")
+					// Where pickers have no pins of their own, that is said under their heading, not over it: however many
+					// the explorer has, so looked at where it has few, rather than scrolled past a hundred at every size,
+					// which drawn without a GPU takes a minute at the largest.
+					if (extra <= 10) {
+						val heading = bounds("section:Picker quick access")
 
-					wheelTo("nothing-pinned:Picker quick access")
-					snap("-scrolled")
-					bounds("nothing-pinned:Picker quick access").let {
-						val under = bounds("section:Picker quick access")
+						wheelTo("nothing-pinned:Picker quick access")
+						snap("-scrolled")
+						bounds("nothing-pinned:Picker quick access").let {
+							val under = bounds("section:Picker quick access")
 
-						assertTrue(
-							it.top >= under.bottom - 0.5f,
-							"$said: “Nothing pinned” at $it, over $under ($heading)",
-						)
+							assertTrue(
+								it.top >= under.bottom - 0.5f,
+								"$said: “Nothing pinned” at $it, over $under ($heading)",
+							)
+						}
 					}
 				}
 		}
@@ -3064,6 +3072,93 @@ class InteractionTest {
 			press(Key.Escape)
 			waitForIdle()
 			assertEquals(0, onAllNodes(hasTestTag("search-layer")).fetchSemanticsNodes().size)
+		}
+	}
+
+	@Test
+	fun filesCopiedOrCutAreMarkedAsTheUserSays_UntilTheClipboardHoldsSomethingElse() {
+		val clipboard = MemoryFileClipboard()
+		val notes = work.resolve("notes.md")
+		val photo = home().resolve("photo.png")
+
+		ImageIO.write(
+			BufferedImage(160, 100, BufferedImage.TYPE_INT_RGB),
+			"png",
+			photo.toFile(),
+		)
+
+		fun ComposeUiTest.marked(tag: String) =
+			onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().size
+
+		picking(
+			Choosing.Exploring(),
+			clipboard = clipboard,
+			marks = ClipMarks(cutIcon = true, copyIcon = true),
+		) { session ->
+			row("todo.txt").performClick()
+			ctrl(Key.C)
+			waitUntil(timeoutMillis = TIMEOUT) {
+				session.state.value.clip
+					?.cut == false
+			}
+			waitForIdle()
+			snap("clip-copied")
+			// What was copied is marked so, and nothing else is.
+			assertEquals(1, marked("clipped:copied:todo.txt"))
+			assertEquals(0, marked("clipped:copied:notes.md"))
+
+			ctrl(Key.X)
+			waitUntil(timeoutMillis = TIMEOUT) {
+				session.state.value.clip
+					?.cut == true
+			}
+			waitForIdle()
+			snap("clip-cut")
+			assertEquals(1, marked("clipped:cut:todo.txt"))
+			assertEquals(0, marked("clipped:copied:todo.txt"))
+
+			// The gallery marks its tiles as the list its rows.
+			ctrl(Key.Two)
+			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.layout == Layout.Gallery }
+			waitForIdle()
+			snap("clip-cut-gallery")
+			assertEquals(1, marked("clipped:cut:todo.txt"))
+
+			// Something else put on the clipboard, here or by another program: what is marked is what it now holds.
+			clipboard.put(FileClip(persistentListOf(notes, photo), cut = false))
+			waitUntil(timeoutMillis = TIMEOUT) {
+				session.state.value.clip
+					?.paths ==
+					listOf(notes, photo)
+			}
+			waitUntil(timeoutMillis = TIMEOUT) { marked("picture:photo.png") == 1 }
+			waitForIdle()
+			snap("clip-copied-gallery")
+			assertEquals(0, marked("clipped:cut:todo.txt"))
+			assertEquals(1, marked("clipped:copied:notes.md"))
+			assertEquals(1, marked("clipped:copied:photo.png"))
+		}
+	}
+
+	@Test
+	fun filesOnTheClipboardHaveNoIconOnThem_WhereTheUserHasNotAskedForOne() {
+		val clipboard = MemoryFileClipboard()
+
+		clipboard.put(FileClip(persistentListOf(work.resolve("todo.txt")), cut = true))
+		picking(Choosing.Exploring(), clipboard = clipboard) { session ->
+			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.clip != null }
+			waitForIdle()
+			assertEquals(
+				0,
+				onAllNodes(hasTestTag("clipped:cut:todo.txt")).fetchSemanticsNodes().size,
+			)
+		}
+	}
+
+	/** What is shown now, at `<browser.screenshots>/[name].png`, where screenshots are asked for. */
+	private fun ComposeUiTest.snap(name: String) {
+		System.getProperty("browser.screenshots")?.takeIf { it.isNotBlank() }?.let { dir ->
+			shot(Path.of(dir).resolve("$name.png"))
 		}
 	}
 
