@@ -73,6 +73,7 @@ import prism.portal.own
 import prism.portal.serveFileChooser
 import prism.portal.serveFileManager
 import prism.preferences.PreferenceStore
+import prism.preferences.Theme
 import prism.shared.Guarded
 import prism.shared.Once
 import prism.thumbnails.Watching
@@ -99,7 +100,8 @@ import prism.browser.Request as Wanted
 
 /** What a prism's windows are opened with: the same for every window of the process. */
 internal data class Hosting(
-	val theme: Theme = Theme.Auto,
+	/** The theme a command line named, which every window then has; null where the preferences' is theirs. */
+	val theme: Theme? = null,
 	/** Whether the window manager draws each window a title bar. */
 	val decorated: Boolean = false,
 	/** How a window's search of the index starts: ready, or saying why there is none. */
@@ -423,9 +425,9 @@ internal class Windows(
 			pictures.value
 				?: processThumbnails(preferences, desktop, hosting.watching).also(pictures::set)
 
-		Appearance.follow(hosting.theme).use { appearance ->
+		Appearance.follow(themeOf(hosting.theme, preferences)).use { appearance ->
 			application(APP_ID) {
-				val scheme by appearance.changes.collectAsState(appearance.first)
+				val palette by appearance.palettes.collectAsState(appearance.first)
 				val scope = rememberCoroutineScope()
 
 				val explorer =
@@ -489,7 +491,7 @@ internal class Windows(
 					}
 				}
 
-				ExplorerWindows(explorer, paletteOf(hosting.theme, scheme), hosting.decorated)
+				ExplorerWindows(explorer, palette, hosting.decorated)
 			}
 		}
 	}

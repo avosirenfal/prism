@@ -50,6 +50,7 @@ import prism.index.IndexFile
 import prism.index.IndexRead
 import prism.index.UsageFile
 import prism.preferences.Role
+import prism.preferences.Theme
 import prism.preferences.preferences
 import prism.window.LocalScrollDirection
 import prism.window.Window
@@ -110,7 +111,8 @@ private class Picking(
 	/** The picker over its folder, read: what a snapshot draws. */
 	fun state(args: Args): BrowserState = pickerOf(folder(args), choosing(args))
 
-	fun theme(args: Args): Theme = args[theme]
+	/** The theme named, where one is: the preferences' otherwise. */
+	fun theme(args: Args): Theme? = args[theme]
 }
 
 /**
@@ -185,7 +187,7 @@ object PickCommand : Command(
 	private fun picked(
 		first: Step,
 		services: Services,
-		theme: Theme,
+		theme: Theme?,
 		decorated: Boolean,
 	): Ended {
 		val ended = CompletableDeferred<Ended>()
@@ -194,9 +196,9 @@ object PickCommand : Command(
 				processThumbnails(services.preferences, it, services.watcher.watching())
 			} ?: Thumbnails()
 
-		Appearance.follow(theme).use { appearance ->
+		Appearance.follow(themeOf(theme, services.preferences)).use { appearance ->
 			application(APP_ID) {
-				val scheme by appearance.changes.collectAsState(appearance.first)
+				val palette by appearance.palettes.collectAsState(appearance.first)
 				val scope = rememberCoroutineScope()
 				val session = remember { Session(first, services, scope) }
 				val state by session.state.collectAsState()
@@ -206,7 +208,6 @@ object PickCommand : Command(
 					exitApplication()
 				}
 
-				val palette = paletteOf(theme, scheme)
 				val preferences by services.preferences.preferences.collectAsState()
 
 				CompositionLocalProvider(
@@ -270,15 +271,15 @@ object SnapshotCommand : Command(
 		option("--scale", type = ParamType.COUNT, default = 2, help = "display scale factor")
 
 	override fun run(args: Args): Outcome {
-		val theme = picking.theme(args)
-		val scheme = Appearance.follow(theme).use { it.first }
+		val themes = themeOf(picking.theme(args), preferencesHere)
+		val palette = Appearance.follow(themes).use { it.first }
 
 		val png =
 			renderedPng(
 				picking.state(args),
 				args[size].width,
 				args[size].height,
-				paletteOf(theme, scheme),
+				palette,
 				args[scale].toFloat(),
 			)
 

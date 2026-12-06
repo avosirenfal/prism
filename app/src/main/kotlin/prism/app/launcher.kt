@@ -36,7 +36,7 @@ internal object LaunchCommand :
 	}
 
 	override fun apart(args: Args): Boolean =
-		args[isolated] || indexing.given(args) || args[theme] != Theme.Auto
+		args[isolated] || indexing.given(args) || args[theme] != null
 
 	override fun run(args: Args): Outcome {
 		val home = Path(System.getProperty("user.home"))

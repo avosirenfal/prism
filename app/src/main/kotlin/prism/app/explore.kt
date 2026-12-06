@@ -89,7 +89,7 @@ internal object ExploreCommand :
 
 	/** What is said of how its windows are is said of a prism of its own: a running one's are as it was started. */
 	override fun apart(args: Args): Boolean =
-		args[isolated] || indexing.given(args) || args[theme] != Theme.Auto || args[decorated]
+		args[isolated] || indexing.given(args) || args[theme] != null || args[decorated]
 
 	override fun run(args: Args): Outcome {
 		val home = Path(System.getProperty("user.home"))

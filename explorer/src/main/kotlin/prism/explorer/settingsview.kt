@@ -142,6 +142,7 @@ import prism.preferences.Rows
 import prism.preferences.ScrollSpeed
 import prism.preferences.Sort
 import prism.preferences.TextPart
+import prism.preferences.Theme
 import prism.preferences.Typography
 import prism.shared.ScrollDirection
 import prism.window.GraphicsReport
@@ -489,6 +490,7 @@ private fun DisplayPage(settings: Settings, change: Changer<Settings>) {
 		}
 		Section("Windows") {
 			Card {
+				ThemeRow(settings.theme) { theme -> change { it.copy(theme = theme) } }
 				SettingRow(
 					"Titlebar",
 					description = "A bar along the top of each window, to move it by and close it from.",
@@ -632,6 +634,27 @@ private fun DisplayPage(settings: Settings, change: Changer<Settings>) {
 				}
 			}
 		}
+	}
+}
+
+/**
+ * The row that chooses the [theme] every window is drawn in, wherever it is offered (Display, and the launcher's
+ * settings): one of those this platform has ([Theme.offeredOn]), so following the desktop is offered only where prism
+ * can ask it.
+ */
+@Composable
+internal fun ThemeRow(theme: Theme, onChoose: (Theme) -> Unit) {
+	val offered = remember { Theme.offeredOn().toPersistentList() }
+
+	SettingRow(
+		"Theme",
+		description =
+			if (Theme.Auto in offered)
+				"Colours of every prism window. Auto follows the desktop's light or dark setting."
+			else
+				"Colours of every prism window.",
+	) {
+		Segmented(offered, theme.on(), Theme::label, tag = "theme", onChoose = onChoose)
 	}
 }
 

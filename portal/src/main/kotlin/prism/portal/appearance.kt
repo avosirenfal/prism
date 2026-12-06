@@ -1,9 +1,11 @@
 package prism.portal
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.Serializable
 import prism.dbus.BusName
@@ -97,22 +99,29 @@ suspend fun Connection.currentColorScheme(): ColorScheme =
 
 /**
  * The colour scheme the user prefers, now and each time it changes, the same value never twice in a row. Subscribed
- * before it reads, so a change the user makes as the picker opens is not lost.
+ * before it reads, so a change the user makes as the picker opens is not lost. Read again each time the portal
+ * starts: a prism that starts before the portal does (with the session, say) reads no preference, and a portal that
+ * starts afterwards says nothing of a scheme that was already set, so that only asking it finds it.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 fun Connection.colorScheme(): Flow<ColorScheme> {
 	val changed = Settings.colorSchemeChanged
+	val portal = BusName(Settings.DESKTOP)
 
-	return watch(
-		changed,
-		sender = BusName(Settings.DESKTOP),
-		matching =
-			listOf(
-				changed.where(SettingChanged<ColorScheme>::namespace, Settings.APPEARANCE),
-				changed.where(SettingChanged<ColorScheme>::key, Settings.COLOR_SCHEME),
-			),
-		read = { currentColorScheme() },
-		changed = { it.arguments.value.value },
-	).distinctUntilChanged()
+	return arrivals(portal)
+		.flatMapLatest {
+			watch(
+				changed,
+				sender = portal,
+				matching =
+					listOf(
+						changed.where(SettingChanged<ColorScheme>::namespace, Settings.APPEARANCE),
+						changed.where(SettingChanged<ColorScheme>::key, Settings.COLOR_SCHEME),
+					),
+				read = { currentColorScheme() },
+				changed = { it.arguments.value.value },
+			)
+		}.distinctUntilChanged()
 }
 
 /**

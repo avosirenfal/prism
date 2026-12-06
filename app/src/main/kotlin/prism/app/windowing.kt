@@ -25,6 +25,7 @@ import prism.index.IndexFile
 import prism.index.IndexRead
 import prism.index.Usage
 import prism.index.UsageFile
+import prism.preferences.Theme
 import prism.shared.Loaded
 import prism.shared.orElse
 import prism.window.activationToken
@@ -48,14 +49,14 @@ internal fun windowsDesktop(
 		applicationsFrom,
 	)
 
-/** `--theme`: the palette, the desktop's colour scheme by default. */
-internal fun Command.themeOption(): Param<Theme> =
+/** `--theme`: the palette, whatever the preferences say; null where it is not given, and theirs is the one. */
+internal fun Command.themeOption(): Param<Theme?> =
 	option(
 		"--theme",
-		type = Theme.TYPE,
-		default = Theme.Auto,
-		help = "colour theme; auto follows the desktop's setting",
-		shown = "auto",
+		type = THEME,
+		help =
+			"colour theme, instead of the one set in the preferences; " +
+				"auto follows the desktop's setting",
 	)
 
 /**

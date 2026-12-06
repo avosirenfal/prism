@@ -178,6 +178,11 @@ not decode as its declared type is passed over.
 Following a value is a common need: read it once, then follow its changes. `watch` does that, and in an order that
 loses nothing: it subscribes first, then reads, so a change made between the two is still seen.
 
+A service that starts later says nothing of what it already holds: its values did not change, so it sends no signal
+for them. `arrivals(name)` is for that: it emits once as it is collected, and again each time the bus gives `name` an
+owner (the bus's own `NameOwnerChanged`), so whoever follows a service's value can ask for it again each time the
+service starts.
+
 ```kotlin
 bus.watch(
     colorSchemeChanged,
@@ -231,8 +236,15 @@ a connection it has not named, so that is not used as a test.)
 The `portal` module declares the portal's Settings methods and signal, and `Connection.colorScheme()` follows the
 colour scheme as a flow. The app (`prism pick`) asks for the first value before its window opens, so the window
 opens in the right palette, then switches palette whenever the user changes their preference. Where there is no
-session bus or no portal, the preference is "none", and the picker is light. `--theme light` or `--theme dark`
-overrides it.
+session bus or no portal, the preference is "none", and the picker is light.
+
+The scheme is read again each time the portal starts (`arrivals`). A prism started with the session, as the daemon
+is, asks before the portal is running, and is told there is no preference; the portal that starts a moment later
+already holds the user's scheme, and so never says it changed. Asking again as it starts is what finds it.
+
+Whether the desktop is followed at all is the theme, set on the preferences' Display page and in the launcher's
+settings (`"theme"`: `Auto`, `Light` or `Dark`), and followed as it is applied. `--theme` on a command line is that
+theme instead, whatever the preferences say.
 
 A portal older than version 2 of the Settings interface has no `ReadOne`; for those, the older `Read` is used, whose
 value comes in a variant within a variant (`Variant<Variant<ColorScheme>>`).

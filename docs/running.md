@@ -148,7 +148,7 @@ they go, so they run in the foreground whether or not you say so.
 
 **The other switches.** `--no-file-chooser` leaves the portal's file chooser to another backend, `--no-file-manager`
 leaves `org.freedesktop.FileManager1`, `--replace` takes a name another has, `--no-windows` is the index and nothing
-else, and `--theme` and `--decorated` are how every window it opens is drawn.
+else, and `--theme` and `--decorated` are how every window it opens is drawn, whatever the preferences say of either.
 
 **The watcher.** As it starts, the daemon looks for a watcher left in the kernel for it (the next section), and
 reads that. Where there is none it tries to load one itself, which only root may; and where it may not, it says so and

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 import prism.shared.Guarded
 import prism.shared.Published
 
@@ -411,6 +412,29 @@ class Connection internal constructor(
 		}
 
 	/**
+	 * Each time [name] is there to be asked: once as this is collected, whether or not anyone owns the name, and again
+	 * each time the bus gives it an owner (a service started, or started again). Listened for before the first is
+	 * said, so a service that starts while whoever collects this is asking it something is not missed: what follows a
+	 * service's value asks again at each of these, since a service that starts says nothing of what it already holds.
+	 */
+	fun arrivals(name: BusName): Flow<Unit> =
+		flow {
+			val changed = BusSignals.nameOwnerChanged
+
+			subscribe(
+				changed,
+				sender = BusName.BUS,
+				matching = listOf(changed.where(NameOwnerChanged::name, name.value)),
+			).orThrow().use { subscription ->
+				emit(Unit)
+				subscription.received.collect {
+					if (it.arguments.newOwner.isNotEmpty())
+						emit(Unit)
+				}
+			}
+		}
+
+	/**
 	 * Calls of [method], at its path and on its interface, answered by [answer] until the returned handle is closed.
 	 * A call whose arguments are not [method]'s is answered `InvalidArgs` without [answer] seeing it; an [answer]
 	 * that throws is answered `Failed`, and the connection goes on.
@@ -615,6 +639,24 @@ class Subscription<A> internal constructor(
 				withContext(Dispatchers.IO) { link.send(call) }
 			}
 	}
+}
+
+/** A name of the bus changing hands: who had it and who has it now, each empty where nobody. */
+@Serializable
+internal data class NameOwnerChanged(
+	val name: String,
+	val oldOwner: String,
+	val newOwner: String,
+)
+
+/** The bus's own signals this library listens for. */
+internal object BusSignals {
+	val nameOwnerChanged =
+		signal<NameOwnerChanged>(
+			"/org/freedesktop/DBus",
+			"org.freedesktop.DBus",
+			"NameOwnerChanged",
+		)
 }
 
 /** The bus's own methods this library calls to do its work: plumbing, not anything a program declares. */

@@ -838,7 +838,8 @@ it. A file's properties write dates in full, to the second, whatever it says.
 **The preferences window** sets all of these, and Apply makes them so without closing it. Its changes not yet applied
 are undone and done again by the keys for that (Ctrl+Z, Ctrl+Shift+Z), each as it was made, the window going back to
 where it was made; a move about the window (another page, another menu shown) is no change to undo, and a field
-undoes its own typing first. Applied, or closed, they are forgotten; no other window's are touched. Display: each part's font
+undoes its own typing first. Applied, or closed, they are forgotten; no other window's are touched. Display: the theme (light, dark, or auto, which follows the desktop's colour scheme
+and is offered where prism can ask it: Linux and a Mac; the launcher's settings have the same choice), each part's font
 and size, the rows and how long the letters typed into them last, the sizes, the dates. Renderer: whether prism's windows are drawn on the GPU or the CPU, and why,
 first, in a sentence and what to do about it (a window that OpenGL could not draw, though it runs, says so, with the
 reason it was given); then each graphics device the computer has, with its driver, its nodes and

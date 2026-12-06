@@ -53,6 +53,7 @@ import prism.launcher.launcherBindings
 import prism.preferences.LauncherPreferences
 import prism.preferences.Preferences
 import prism.preferences.Scales
+import prism.preferences.Theme
 import prism.preferences.least
 import prism.preferences.most
 import prism.preferences.plus
@@ -87,6 +88,8 @@ enum class LauncherPage(
 data class LauncherSettings(
 	val base: Preferences,
 	val launcher: LauncherPreferences = base.launcher,
+	/** Which palette every window is drawn in: the preferences' window's to change too. */
+	val theme: Theme = base.theme,
 	val rebinding: Rebinding =
 		Rebinding(launcherBindings(base.launcher), takes = Taking.NothingTyped),
 	val page: LauncherPage = LauncherPage.General,
@@ -121,8 +124,9 @@ data class LauncherSettings(
 	val changed: Boolean get() = written != base
 
 	/**
-	 * [current], with what was changed here: the launcher's settings are this window's alone to change, and the
-	 * aliases are written where they were changed here and nothing is wrong with them.
+	 * [current], with what was changed here: the launcher's settings are this window's alone to change; the theme,
+	 * which is every window's, is written where it was changed here; and the aliases are, where they were changed
+	 * here and nothing is wrong with them.
 	 */
 	fun over(current: Preferences): Preferences =
 		current.copy(
@@ -131,6 +135,7 @@ data class LauncherSettings(
 					edited
 				else
 					current.launcher,
+			theme = theme.takeIf { it != base.theme } ?: current.theme,
 			aliases =
 				(
 					aliasing.written?.takeIf {
@@ -242,6 +247,7 @@ private fun GeneralPage(settings: LauncherSettings, change: Changer<LauncherSett
 	) {
 		Section("Appearance") {
 			Card {
+				ThemeRow(settings.theme) { theme -> change { it.copy(theme = theme) } }
 				SettingRow("Width") {
 					Stepper(
 						"${set.width}",

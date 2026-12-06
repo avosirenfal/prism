@@ -39,6 +39,7 @@ import prism.preferences.Rows
 import prism.preferences.Scales
 import prism.preferences.ScrollSpeed
 import prism.preferences.TerminalChoiceSerializer
+import prism.preferences.Theme
 import prism.preferences.Typography
 import prism.preferences.WhenSpec
 import prism.shared.ScrollDirection
@@ -328,6 +329,8 @@ data class Settings(
 	/** How large the listing of a new window is drawn, an explorer's and a picker's, and the sidebar's quick access. */
 	val scales: Scales = base.scales,
 	val dates: DateFormat = base.dates,
+	/** Which palette every window is drawn in. */
+	val theme: Theme = base.theme,
 	/** How the rows of files copied or cut to the clipboard are marked. */
 	val clipMarks: ClipMarks = base.clipMarks,
 	/** Whether windows have a title bar. */
@@ -553,6 +556,7 @@ data class Settings(
 				typography = kept(Preferences::typography, typography),
 				rows = kept(Preferences::rows, rows),
 				dates = kept(Preferences::dates, dates),
+				theme = kept(Preferences::theme, theme),
 				clipMarks = kept(Preferences::clipMarks, clipMarks),
 				titlebar = kept(Preferences::titlebar, titlebar),
 				scrolling = kept(Preferences::scrolling, scrolling),

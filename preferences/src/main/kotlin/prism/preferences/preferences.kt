@@ -115,6 +115,8 @@ data class Preferences(
 	val scales: Scales = Scales(),
 	/** How dates are written. */
 	val dates: DateFormat = DateFormat.Written,
+	/** Which palette every window is drawn in: light, dark, or as the desktop's colour scheme asks. */
+	val theme: Theme = Theme.Auto,
 	/** How the rows of files copied or cut to the clipboard are marked. */
 	val clipMarks: ClipMarks = ClipMarks(),
 	/**

@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -153,6 +154,33 @@ class AppearanceTest {
 		live {
 			bus.connect().use { client ->
 				assertEquals(ColorScheme.NoPreference, client.colorScheme().first())
+			}
+		}
+
+	@Test
+	fun aPortalThatStartsLaterIsAskedForTheSchemeItAlreadyHas() =
+		live {
+			bus.connect().use { client ->
+				// As at the start of a session: prism follows the scheme before any portal is there to say it.
+				val waiting = CompletableDeferred<Unit>()
+
+				val seen =
+					async {
+						client
+							.colorScheme()
+							.onEach { waiting.complete(Unit) }
+							.take(2)
+							.toList()
+					}
+
+				waiting.await()
+				// The portal starts, dark already, and so with no change to say.
+				portal(ColorScheme.PreferDark).use {
+					assertEquals(
+						listOf(ColorScheme.NoPreference, ColorScheme.PreferDark),
+						seen.await(),
+					)
+				}
 			}
 		}
 

@@ -158,7 +158,7 @@ object PortalShow : Command(
 					listOf(ExploreCommand.name, "--") + paths.map { it.toString() },
 					Caller.here(),
 				),
-				apart = args[theme] != Theme.Auto,
+				apart = args[theme] != null,
 			) { Hosting(args[theme]) }
 	}
 }

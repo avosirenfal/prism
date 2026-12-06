@@ -31,7 +31,7 @@ The project is set up and every part named in the first brief exists, builds, an
 | the desktop | `desktop`: file types, applications and defaults, launching, places and a file's facts as interfaces; freedesktop.org's implementation (shared-mime-info's globs, desktop entries and `Exec` lines, `mimeapps.list` in the specification's order, `setsid` and `systemd-run`, the XDG user directories, statx for when a file was made) |
 | the preferences | `preferences`: pins, bindings and the terminal as one immutable value, a JSON file in `$XDG_CONFIG_HOME/prism`, read once by the one store a process has and written whole at each change, which the store hands every window; one that does not read is kept aside, not overwritten |
 | D-Bus | `dbus`: the connection (handshake and `Hello` as it opens), messages as data, kotlinx.serialization for bodies with signatures worked out from the types and checked before decoding, calls with replies as values, signals as flows, `watch`, served methods (docs/dbus.md) |
-| the colour scheme | `portal`: the portal's Settings declared; `prism pick` opens in the desktop's palette and follows its changes; light where there is no bus or portal; `--theme` overrides |
+| the colour scheme | `portal`: the portal's Settings declared; `prism pick` opens in the desktop's palette and follows its changes; light where there is no bus or portal, and asked again when the portal starts; the theme (auto, light, dark) is a preference, on the Display page and in the launcher's settings; `--theme` overrides |
 
 About 640 tests, passing in the development container but for one of the archives' (`code.zip` with `unzip` and
 `zipinfo` alone), which fails there with or without this work; eleven skipped there, those that need a display or

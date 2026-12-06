@@ -20,9 +20,13 @@ import prism.dbus.PrivateBus
 import prism.dbus.Variant
 import prism.dbus.method
 import prism.dbus.orThrow
+import prism.platform.Os
 import prism.portal.ColorScheme
 import prism.portal.SettingChanged
 import prism.portal.Settings
+import prism.preferences.MemoryPreferences
+import prism.preferences.Preferences
+import prism.preferences.Theme
 
 @Serializable
 data class NameRequest(
@@ -58,9 +62,43 @@ class ThemeTest {
 	@Test
 	fun withNoBusThePickerOpensLight() {
 		Appearance.follow(Theme.Auto, environment = emptyMap()).use { appearance ->
-			assertEquals(ColorScheme.NoPreference, appearance.first)
-			assertEquals(Palette.Light, paletteOf(Theme.Auto, appearance.first))
+			assertEquals(Palette.Light, appearance.first)
 		}
+	}
+
+	@Test
+	fun theThemeSetInThePreferencesIsFollowedAsItChangesUnlessOneIsNamed() {
+		val preferences = MemoryPreferences(Preferences(theme = Theme.Dark))
+
+		Appearance.follow(themeOf(null, preferences), emptyMap()).use { appearance ->
+			assertEquals(Palette.Dark, appearance.first)
+
+			runBlocking {
+				withTimeout(30.seconds) {
+					preferences.update { copy(theme = Theme.Light) }
+					appearance.palettes.first { it == Palette.Light }
+					// Following a desktop that says nothing is light, and so no change; dark again is one.
+					preferences.update { copy(theme = Theme.Auto) }
+					preferences.update { copy(theme = Theme.Dark) }
+					appearance.palettes.first { it == Palette.Dark }
+				}
+			}
+		}
+
+		// A theme named on the command line is the one, whatever the preferences say.
+		Appearance.follow(themeOf(Theme.Light, preferences), emptyMap()).use {
+			assertEquals(Palette.Light, it.first)
+		}
+	}
+
+	@Test
+	fun followingTheDesktopIsOfferedOnlyWhereItCanBeAsked() {
+		assertEquals(Theme.entries, Theme.offeredOn(Os.Linux))
+		assertEquals(Theme.entries, Theme.offeredOn(Os.MacOS))
+		assertEquals(listOf(Theme.Light, Theme.Dark), Theme.offeredOn(Os.Windows))
+		assertEquals(Theme.Light, Theme.Auto.on(Os.Windows))
+		assertEquals(Theme.Dark, Theme.Dark.on(Os.Windows))
+		assertEquals(Theme.Auto, Theme.Auto.on(Os.Linux))
 	}
 
 	@Test
@@ -83,11 +121,8 @@ class ThemeTest {
 								mapOf("DBUS_SESSION_BUS_ADDRESS" to bus.address),
 							).use { appearance ->
 								// What the window opens in, and the picture it draws: the window's own background is dark.
-								assertEquals(ColorScheme.PreferDark, appearance.first)
-								assertEquals(
-									Palette.Dark.window.toArgb(),
-									cornerOf(paletteOf(Theme.Auto, appearance.first)),
-								)
+								assertEquals(Palette.Dark, appearance.first)
+								assertEquals(Palette.Dark.window.toArgb(), cornerOf(appearance.first))
 
 								// The user changes their preference; the window follows. (The changes replay the latest, so
 								// the light scheme is waited for as such: it may arrive before the waiting starts.)
@@ -101,7 +136,7 @@ class ThemeTest {
 											Variant(ColorScheme.PreferLight),
 										),
 									).orThrow()
-								appearance.changes.first { it == ColorScheme.PreferLight }
+								appearance.palettes.first { it == Palette.Light }
 							}
 					}
 				}
