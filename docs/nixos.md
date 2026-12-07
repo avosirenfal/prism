@@ -297,7 +297,12 @@ decoded pictures for a day on twenty-four processors then held 1.2 GB free and u
 that. prism holds that size where glibc starts it.
 
 The less of the heap is left free, the oftener garbage is collected while prism works, and each collection stops the
-whole process for a few milliseconds, its windows too; the more, the more memory an idle daemon holds.
+whole process for a few milliseconds, its windows too; the more, the more memory an idle daemon holds. So those two
+ratios are for a prism with a window open. Once its last window has been closed a minute, it lets go of the pictures
+it kept decoded, tells its heap to keep a twentieth to a tenth free (never more than it was started with), and
+collects garbage once; when a window opens the ratios are as they were started (the app module's resting.kt). A
+daemon with an index of 2.4 million entries held 1.06 GB with no window open before that, 280 MB of it heap kept free
+and 60 MB pictures.
 
 `extraJvmArgs` gives its Java more words, which come after those and win over them: a bound on the heap, the two
 ratios otherwise, another collector (`-XX:+UseZGC` stops the process for under a millisecond whatever the heap, for

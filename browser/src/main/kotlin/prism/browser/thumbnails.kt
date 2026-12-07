@@ -247,11 +247,23 @@ class Thumbnails(
 				oldest.remove()
 			}
 		}
+
+		/** Every picture let go of. What is known to have none is kept: it is small, and soon forgotten anyway. */
+		fun forget() {
+			pictures.clear()
+			pixels = 0
+		}
 	}
 
 	private val kept = Guarded(Kept(budget))
 
 	private val decoding: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(parallel)
+
+	/**
+	 * Every picture kept let go of, for when no window is left to draw one: they are sixty megabytes or so outside
+	 * the heap, and are made again as they are asked for.
+	 */
+	fun forget() = kept.guarded { forget() }
 
 	/**
 	 * [path]'s picture, last changed at [modified] and of [bytes] bytes where that is known, to be drawn [side] pixels

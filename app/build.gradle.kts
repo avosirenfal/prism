@@ -24,6 +24,7 @@ dependencies {
 	implementation(project(":macos"))
 
 	testImplementation(testFixtures(project(":dbus")))
+	testImplementation(libs.kotlinx.coroutines.test)
 }
 
 /** The JDK the modules are compiled for: Compose runs and packages the app on it, whatever JDK runs Gradle. */

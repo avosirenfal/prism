@@ -26,6 +26,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -475,6 +476,11 @@ internal class Windows(
 						launch {
 							stopping.await()
 							exitApplication()
+						}
+						// A prism with no window open holds less: the heap's slack, and the pictures (resting.kt).
+						launch(Dispatchers.Default) {
+							Resting(Heap.ofThisProcess, thumbnails::forget)
+								.follow(explorer.windows.map { it.isEmpty() })
 						}
 						if (lasting == Lasting.UntilLastCloses)
 							launch {

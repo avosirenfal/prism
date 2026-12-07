@@ -429,6 +429,24 @@ class ThumbnailTest {
 		}
 
 	@Test
+	fun picturesLetGoOfAreMadeAgainWhenAskedFor() =
+		runBlocking {
+			val thumbnails = Thumbnails()
+			val photo = picture(work, "photo.png", 400, 300)
+			val modified = Files.getLastModifiedTime(photo).toInstant()
+			val kept = thumbnails.of(photo, modified, 200)!!
+
+			thumbnails.forget()
+
+			val again = thumbnails.of(photo, modified, 200)!!
+
+			assertNotSame(kept, again)
+			assertEquals(kept.width, again.width)
+			// And kept from then on, as before.
+			assertSame(again, thumbnails.of(photo, modified, 200))
+		}
+
+	@Test
 	fun aSmallImageIsNotScaledUp() =
 		runBlocking {
 			val icon = picture(work, "icon.jpg", 32, 24)
