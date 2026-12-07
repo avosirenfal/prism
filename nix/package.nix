@@ -151,9 +151,9 @@ stdenv.mkDerivation (finalAttrs: {
     # has, and the heap kept between a fifth and a half free, so that memory a burst of work took is given back. Kept
     # tighter (a tenth to three tenths, as it was), a broad search's own garbage filled what was free several times a
     # key typed, and each time is a stop of the whole process, windows and all. And what was freed outside the heap,
-    # by Skia, SDL, zstd and the rest, given back to the system once a minute: glibc keeps it otherwise, in an arena
-    # for each thread that ever asked, and a daemon that ran for a day held a gigabyte so. extraJvmArgs come after,
-    # and win.
+    # by Skia, SDL, zstd and the rest, given back to the system once a minute: glibc keeps it otherwise, where it
+    # lies between blocks still in use (what lies free at the end of a thread's arena, which was a gigabyte of a daemon
+    # that ran for a day, prism gives back itself: the linux module's malloc.kt). extraJvmArgs come after, and win.
     cat > $out/share/prism/java.args <<ARGS
     --enable-native-access=ALL-UNNAMED
     -Djava.awt.headless=true

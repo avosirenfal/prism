@@ -45,7 +45,7 @@ window whenever a `prism` is started (docs/running.md).
 | module | depends on | what it is |
 |---|---|---|
 | `cli` | nothing | the command line: typed parameters, a one-pass reader that refuses what it cannot read, help made from the same declarations (metis's, with its errors returned rather than thrown) |
-| `linux` | nothing | libc through the FFM API: openat, getdents64 read in place, statx, mmap, epoll, each with its errno captured at the call |
+| `linux` | nothing | libc through the FFM API: openat, getdents64 read in place, statx, mmap, epoll, each with its errno captured at the call; and glibc's `malloc` held to giving back what is freed |
 | `ebpf` | nothing | the eBPF DSL: programs declared in typed Kotlin and emitted as C for clang's BPF target; a reader of the kernel's BTF and a check of a program's declarations against it (docs/ebpf.md) |
 | `ebpf-loader` | ebpf, linux | a program's compiled object loaded and attached through libbpf, and its ring buffer read in place |
 | `probe` | ebpf | the watcher, declared in the DSL: hooks on the exits of the VFS functions that change a directory |

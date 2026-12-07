@@ -8,6 +8,8 @@ import kotlin.system.exitProcess
 import prism.cli.Category
 import prism.cli.Group
 import prism.cli.execute
+import prism.linux.freedMemoryGivenBack
+import prism.platform.Os
 import prism.shared.Published
 
 /**
@@ -90,6 +92,10 @@ fun main(args: Array<String>) {
 
 	Report.install()
 	Self.words = args.toList()
+
+	// Before anything allocates much: what a thread frees is the system's again, not kept by the thread (malloc.kt).
+	if (Os.current == Os.Linux)
+		freedMemoryGivenBack()
 
 	val ran =
 		try {

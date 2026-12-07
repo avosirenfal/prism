@@ -290,8 +290,13 @@ five minutes where nothing else has (`-XX:G1PeriodicGCInterval=300000`), and the
 half free (`-XX:MinHeapFreeRatio=20 -XX:MaxHeapFreeRatio=50`), so that what a burst of work took is given back to the
 system; and what was freed outside the heap is given back once a minute (`-XX:TrimNativeHeapInterval=60000`). That
 last is memory the libraries prism draws and compresses with (Skia, SDL, zstd) asked of the C library and let go of,
-which glibc otherwise keeps, in an arena of 64 MB or so for each thread that asked: a daemon that had run for a day
-held over a gigabyte that way, against a heap of a quarter of that. The less is left free, the oftener garbage is collected while prism works, and each collection stops the
+which glibc otherwise keeps where it lies between blocks still in use. What lies free at the end of a thread's arena
+is not given back so, and is prism's own to see to as it starts, on any Linux (the linux module's malloc.kt): glibc
+gives it back only past a size that it raises, for good, the first time a large block is freed, and a daemon that had
+decoded pictures for a day on twenty-four processors then held 1.2 GB free and unused, against a heap of a quarter of
+that. prism holds that size where glibc starts it.
+
+The less of the heap is left free, the oftener garbage is collected while prism works, and each collection stops the
 whole process for a few milliseconds, its windows too; the more, the more memory an idle daemon holds.
 
 `extraJvmArgs` gives its Java more words, which come after those and win over them: a bound on the heap, the two
