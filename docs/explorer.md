@@ -695,7 +695,8 @@ byte-order mark or by every other byte being zero.
 
 **Read whole, or not at all.** A program that copies writes what it holds into a pipe the reader gives it. On Wayland
 SDL gives it a pipe that does not block, so a write to it fails once the pipe is full (64 KiB) where it would otherwise
-wait; a program that writes until a write fails (Chromium's, and what is built on it) stops there, and SDL returns
+wait; a program that writes until a write fails (Chromium's, and what is built on it; the clipboard manager cursor-clip
+before 1.0.3, which re-offers whatever is copied, a compositor's screenshot too) stops there, and SDL returns
 what it had: a picture of which only the top is there. So on Wayland prism reads the clipboard itself
 (window/waylandselection.kt): a data device of its own on the seat, a pipe that blocks its writer as GTK's and Qt's
 do, read on the thread that asked until the writer closes it. What stops before that (nothing written for five
