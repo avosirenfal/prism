@@ -228,8 +228,11 @@ sealed interface PasteFormat {
 	/** What is written: made from what [reader] holds now; null where it no longer holds what this is made from. */
 	fun made(reader: ClipReader): ByteArray? =
 		when (this) {
-			is AsOffered -> reader.read(type)
-			is AsJpeg -> reader.read(type)?.let(::jpegOf)
+			is AsOffered -> reader.read(type)?.takeIf { kind != PasteKind.Png || isWholePng(it) }
+			is AsJpeg -> reader
+					.read(type)
+					?.takeIf { essenceOf(type) !in PasteKind.Png.types || isWholePng(it) }
+					?.let(::jpegOf)
 			is FromHtml ->
 				reader
 					.read(type)
@@ -561,6 +564,31 @@ private fun fitForName(said: String): String {
 			.ifEmpty { line.take(LONGEST_STEM) }
 			.trimEnd(' ', ',', ';', ':', '-')
 }
+
+/**
+ * Whether [bytes] are a PNG to its end: its chunks, each as long as it says, down to the one that ends it (`IEND`).
+ * What a program stopped writing part way is not, though a reader shows the top of it as if it were.
+ */
+fun isWholePng(bytes: ByteArray): Boolean {
+	fun int(at: Int) = (0..3).fold(0L) { sum, i -> sum shl 8 or (bytes[at + i].toLong() and 0xFF) }
+
+	tailrec fun ended(at: Int): Boolean =
+		when {
+			at + PNG_CHUNK > bytes.size -> false
+			String(bytes, at + 4, 4, Charsets.ISO_8859_1) == "IEND" -> true
+			else -> {
+				val next = at + PNG_CHUNK + int(at)
+
+				next <= bytes.size && ended(next.toInt())
+			}
+		}
+
+	return bytes.size >= PNG_SIGNATURE && ended(PNG_SIGNATURE)
+}
+
+/** How long a PNG's signature is, and a chunk of it besides what it holds: its length, its name, and its check. */
+private const val PNG_SIGNATURE = 8
+private const val PNG_CHUNK = 12
 
 /** How much of a picture a JPEG made here keeps, of 100: enough that what is lost is not seen. */
 private const val JPEG_QUALITY = 90

@@ -482,6 +482,11 @@ class Session(
 			is Effect.Preview -> shows.tryEmit(effect)
 			is Effect.FilterText -> filters.tryEmit(effect)
 			is Effect.FindText -> finds.tryEmit(effect)
+			is Effect.Altering -> {
+				val done = services.unfinished.finished(io) { answerOf(effect) }
+
+				scope.launch { inputs.send(done.await()) }
+			}
 			is Effect.Asking -> scope.launch(io) { inputs.send(answerOf(effect)) }
 			is Effect.Copy -> clipboard(effect.text)
 			is Effect.Clip ->

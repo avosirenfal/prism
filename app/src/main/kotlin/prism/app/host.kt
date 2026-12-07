@@ -42,6 +42,7 @@ import prism.browser.RecentsFiles
 import prism.browser.Search
 import prism.browser.SystemFileClipboard
 import prism.browser.Thumbnails
+import prism.browser.Unfinished
 import prism.browser.thumbnailsFor
 import prism.browser.watching
 import prism.cli.Args
@@ -481,6 +482,8 @@ internal class Windows(
 								combine(tally, explorer.windows) { asked, open ->
 									asked.done > 0 && asked.doing == 0 && open.isEmpty()
 								}.first { it }
+								// What a window closed left being done to the disk (a paste, a copy) is finished first.
+								Unfinished.SHARED.none.first { it }
 								// What this prism copied is pasted from this prism: it stays, with no window,
 								// until the clipboard is another's, or long enough for it to have been pasted.
 								withTimeoutOrNull(CLIPBOARD_KEPT) {

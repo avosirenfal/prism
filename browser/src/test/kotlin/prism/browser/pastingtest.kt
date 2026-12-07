@@ -4,12 +4,21 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import kotlin.io.path.exists
 import kotlin.io.path.readBytes
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -437,6 +446,83 @@ class PastingTest {
 		assertFalse(home.resolve("trip.txt").exists())
 		assertTrue(undone.rows.list.none { it.name == "trip.txt" })
 	}
+
+	@Test
+	fun aPictureOfWhichOnlyPartCameIsNotSavedAsIfItWereWhole() {
+		val part = cutOut.copyOf(cutOut.size - 12)
+
+		assertTrue(isWholePng(cutOut))
+		assertFalse(isWholePng(part))
+		assertFalse(isWholePng(ByteArray(0)))
+
+		val asPng = PasteFormat.AsOffered(PasteKind.Png, "image/png")
+
+		val partly = MemoryClipReader(mapOf("image/png" to part))
+
+		assertNull(asPng.made(partly))
+		assertNull(PasteFormat.AsJpeg("image/png").made(partly))
+		assertArrayEquals(
+			cutOut,
+			asPng.made(MemoryClipReader(mapOf("image/png" to cutOut))),
+		)
+	}
+
+	@Test
+	fun aFileIsWrittenWholeUnderItsNameNeverOverAnotherAndLeavesNothingBeside() {
+		val disk = JvmDisk(trash = FreedesktopTrash(bin))
+		val file = home.resolve("new.png")
+
+		assertTrue(disk.write(file, cutOut) is ChangeResult.Done)
+		assertArrayEquals(cutOut, file.readBytes())
+		assertTrue(disk.write(file, png) is ChangeResult.Failed)
+		assertArrayEquals(cutOut, file.readBytes())
+		assertEquals(listOf(file), Files.list(home).use { it.toList() })
+	}
+
+	@Test
+	fun aPasteUnderWayIsFinishedThoughItsWindowIsClosed() {
+		val reading = CountDownLatch(1)
+		val closed = CountDownLatch(1)
+		val held = MemoryClipReader(mapOf("image/png" to cutOut))
+
+		// A clipboard whose picture is still being written as the window is closed.
+		val slow =
+			object : ClipReader by held {
+				override fun read(type: String): ByteArray? {
+					reading.countDown()
+					closed.await()
+
+					return held.read(type)
+				}
+			}
+
+		val services =
+			Services(
+				JvmDisk(trash = FreedesktopTrash(bin)),
+				clipboard = MemoryFileClipboard(slow),
+				unfinished = Unfinished(),
+			)
+
+		val window = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+		val asked =
+			step(explorerOf(home), BrowserEvent.PastedAsFile())
+				.settled(Services(JvmDisk(), clipboard = MemoryFileClipboard(held)))
+
+		Session(step(asked, BrowserEvent.Confirmed), services, window)
+		assertTrue(reading.await(10, TimeUnit.SECONDS))
+		window.cancel()
+		closed.countDown()
+		runBlocking { withTimeout(10_000) { services.unfinished.none.first { it } } }
+		assertArrayEquals(cutOut, home.resolve("Pasted image.png").readBytes())
+	}
+
+	private fun explorerOf(folder: Path): BrowserState =
+		opened(
+			Choosing.Exploring(),
+			folder,
+			home,
+			sidebarOf(XdgPlaces(), home),
+		).settled(JvmDisk())
 
 	@Test
 	fun whatWasReadIsSavedAsItIsNowAndAPictureByteForByte() {

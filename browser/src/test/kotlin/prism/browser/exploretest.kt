@@ -255,6 +255,30 @@ class ExploreTest {
 	}
 
 	@Test
+	fun everyFileAPasteMadeIsChosenAfterIt() {
+		made("a/one.txt", "a/two.txt", "a/three.txt", "b/kept.txt")
+
+		val inA = explorer(root.resolve("a"))
+
+		after(
+			inA,
+			BrowserEvent.CopiedFiles(listOf(inA.id("one.txt"), inA.id("two.txt")).toPersistentList()),
+		)
+
+		val pasted = after(explorer(root.resolve("b")), BrowserEvent.Pasted())
+
+		assertEquals(setOf("one.txt", "two.txt"), pasted.chosenRows.map { it.name }.toSet())
+
+		// And every file a cut brought.
+		after(pasted, BrowserEvent.CutFiles(pasted.chosenRows.map { it.id }.toPersistentList()))
+
+		val moved = after(explorer(), BrowserEvent.Pasted())
+
+		assertEquals(setOf("one.txt", "two.txt"), moved.chosenRows.map { it.name }.toSet())
+		assertFalse(root.resolve("b/one.txt").exists())
+	}
+
+	@Test
 	fun filesCutAreMovedWherePastedAndPutBackByAnUndo() {
 		made("a/one.txt", "b/two.txt")
 

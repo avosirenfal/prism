@@ -1402,6 +1402,9 @@ sealed interface Effect {
 	/** Something to find out on disk, whose answer comes back as an [Answer]. */
 	sealed interface Asking : Effect
 
+	/** Something done to the disk: begun, it is finished, though the window that asked is closed meanwhile. */
+	sealed interface Altering : Asking
+
 	/** [folder] read, and the answer sent back as [Answer.Arrived]. */
 	data class Read(
 		val folder: Path,
@@ -1422,12 +1425,12 @@ sealed interface Effect {
 	data class Make(
 		val change: Change,
 		val doing: Doing = Doing.New,
-	) : Asking
+	) : Altering
 
 	/** [erasing] deleted for good, and what came of it sent back as [Answer.Erased]. */
 	data class Erase(
 		val erasing: Erasing,
-	) : Asking
+	) : Altering
 
 	/** Every trash's entries read, and sent back as [Answer.TrashRead]. */
 	data object ReadTrash : Asking

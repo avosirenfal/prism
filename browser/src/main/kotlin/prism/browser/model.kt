@@ -1098,10 +1098,27 @@ sealed interface Landing {
 		val choose: Boolean,
 	) : Landing
 
+	/** On [row], with it and [others] chosen, those of them that are shown: the files a paste made, all of them. */
+	data class Each(
+		override val row: RowId,
+		val others: PersistentSet<RowId>,
+	) : Landing
+
 	/** On a row, chosen, with its name being typed over: a folder just made, as a file manager names one. */
 	data class Renaming(
 		override val row: RowId,
 	) : Landing
+
+	companion object {
+		/** On the first of [rows], all of them chosen; null where there are none. */
+		fun each(rows: List<RowId>): Landing? =
+			rows.firstOrNull()?.let {
+				if (rows.size == 1)
+					On(it, choose = true)
+				else
+					Each(it, rows.drop(1).toPersistentSet())
+			}
+	}
 }
 
 /** A row whose name is being typed over in the listing: the row, and its new name as typed so far. */

@@ -37,6 +37,15 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import prism.desktop.Activation
 import prism.desktop.Desktop
 import prism.desktop.FileTypes
@@ -95,7 +104,10 @@ interface Disk {
 	/** [change] made, and what came of it. A paste ([Change.Pasted]) is not the disk's alone: it is [write]'s. */
 	fun make(change: Change): ChangeResult
 
-	/** A new file made at [path], holding [bytes]: never over what is there. What undoes it trashes it. */
+	/**
+	 * A new file made at [path], holding [bytes]: never over what is there, and there whole or not at all, so that
+	 * nothing that watches the folder reads half of it. What undoes it trashes it.
+	 */
 	fun write(path: Path, bytes: ByteArray): ChangeResult
 
 	/** [erasing] deleted for good: null where all of it was, or why what came after what was could not be. */
@@ -303,6 +315,8 @@ data class Services(
 	val carried: AtomicReference<Carried?> = AtomicReference(null),
 	/** The folders made for a while, which are removed when they are done with. */
 	val temps: Temps = SHARED_TEMPS,
+	/** What is being done to the disk that outlives the window that asked for it. */
+	val unfinished: Unfinished = Unfinished.SHARED,
 	/** What says the folder shown has changed on disk; nothing does, unless whoever runs the browser gives one. */
 	val watcher: FolderWatcher = FolderWatcher.NONE,
 	/**
@@ -366,8 +380,38 @@ private fun Services.pasted(change: Change.Pasted): ChangeResult =
 	change.format.made(clipboard.reader)?.let { disk.write(change.path, it) }
 		?: ChangeResult.Failed(
 			"The clipboard no longer holds what “${change.path.fileName}” was to be made from " +
-				"(${change.format.kind.label.lowercase()}).",
+				"(${change.format.kind.label.lowercase()}), or gave only part of it.",
 		)
+
+/**
+ * What is done to the disk and finished whether or not the window that asked for it is still there: a paste or a copy
+ * under way as its window is closed. The process that has the windows waits for [none] before it ends.
+ */
+class Unfinished {
+	private val scope = CoroutineScope(SupervisorJob())
+	private val count = MutableStateFlow(0)
+
+	/** Whether nothing is being done. */
+	val none: Flow<Boolean> = count.map { it == 0 }
+
+	/** [work] done on [dispatcher], to its end: what waits for it may stop waiting, and it is done all the same. */
+	fun <T> finished(dispatcher: CoroutineDispatcher, work: () -> T): Deferred<T> {
+		count.update { it + 1 }
+
+		return scope.async(dispatcher) {
+			try {
+				work()
+			} finally {
+				count.update { it - 1 }
+			}
+		}
+	}
+
+	companion object {
+		/** This process's, every window's. */
+		val SHARED: Unfinished = Unfinished()
+	}
+}
 
 /** The temporary folders of this process, made once: every window's, and removed when prism ends. */
 private val SHARED_TEMPS: Temps by lazy { Temps() }
@@ -643,7 +687,24 @@ class JvmDisk(
 
 	override fun write(path: Path, bytes: ByteArray): ChangeResult =
 		attempted {
-			Files.write(path, bytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+			// Written beside under a name of its own, then given its name: a link is made only where nothing has the
+			// name, and a volume with no links (FAT) moves it, which does not replace either.
+			val beside = path.resolveSibling(".${path.fileName}.${System.nanoTime()}.part")
+
+			try {
+				Files.write(beside, bytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+				try {
+					Files.createLink(path, beside)
+				} catch (unlinked: UnsupportedOperationException) {
+					Files.move(beside, path)
+				} catch (unlinked: java.nio.file.FileSystemException) {
+					if (Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+						throw unlinked
+					Files.move(beside, path)
+				}
+			} finally {
+				Files.deleteIfExists(beside)
+			}
 			Change.Trash(persistentListOf(path))
 		}
 

@@ -269,10 +269,10 @@ internal object Posix {
 	private const val CHUNK = 64L * 1024
 
 	/**
-	 * How long whoever writes may say nothing before what it writes is given up: long enough for a program to make a
-	 * large picture's file before its first byte, and far longer than any takes between two writes.
+	 * How long whoever writes may say nothing before what it writes is given up, as long as SDL waits: a program that
+	 * holds a picture has it made before it is asked, and none takes a moment between two writes.
 	 */
-	val IDLE: Duration = 15.seconds
+	val IDLE: Duration = 5.seconds
 
 	/**
 	 * A pipe, both ends blocking: a write to it waits for room, as every program that writes to a pipe expects. Null

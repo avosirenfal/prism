@@ -688,7 +688,9 @@ offered, the text, and one picture Skia decodes, to show). The format and the na
 be written is shown from it. It is read again as the file is saved (`Change.Pasted`, made by `Services`, not the disk,
 since the disk does not read the clipboard), so that a picture in a type not chosen is never read, and what is saved is
 what the clipboard holds then: where it no longer holds that type, the notice says so and nothing is written. The file
-is made new, never over what is there. Text offered as UTF-16 (as Firefox has offered HTML) is read as such, by its
+is made new, never over what is there. It is written beside under a hidden name and given its own name once whole, so nothing
+that watches the folder (a thumbnailer, a sync) reads half of it. Begun, a paste is finished though its window is
+closed meanwhile, as a copy, a move or a deletion is: a prism with no window left stays until they are done. Text offered as UTF-16 (as Firefox has offered HTML) is read as such, by its
 byte-order mark or by every other byte being zero.
 
 **Read whole, or not at all.** A program that copies writes what it holds into a pipe the reader gives it. On Wayland
@@ -696,9 +698,11 @@ SDL gives it a pipe that does not block, so a write to it fails once the pipe is
 wait; a program that writes until a write fails (Chromium's, and what is built on it) stops there, and SDL returns
 what it had: a picture of which only the top is there. So on Wayland prism reads the clipboard itself
 (window/waylandselection.kt): a data device of its own on the seat, a pipe that blocks its writer as GTK's and Qt's
-do, read on the thread that asked until the writer closes it. What stops before that (nothing written for fifteen
+do, read on the thread that asked until the writer closes it. What stops before that (nothing written for five
 seconds) is nothing, never the part that came, and the notice says the clipboard no longer holds it. Text is read the
-same way. SDL still says which types there are, and reads where prism was told of no selection, and on X11.
+same way. A PNG is checked besides, chunk by chunk down to the one that ends it: one that stops short, though its
+writer closed the pipe as if done (a clipboard manager that gave up on the program it was reading from), is not saved
+either, nor made a JPEG of. SDL still says which types there are, and reads where prism was told of no selection, and on X11.
 
 Rich text is written as Markdown by the `markup` module: HTML read leniently into a tree, as a browser would mostly read
 it; what that means made into Markdown's blocks and inlines (`Document`); and that written as Markdown (CommonMark, with
@@ -819,6 +823,9 @@ listing"), for as long as each comes before the pause after the one before it ru
 Display page (`"jumpPause": 2.5`), says how long that pause is, in seconds: from half a second to four, in steps of a
 quarter (`JumpPause`), and a second and a half by default. A file that says some other number is read as the nearest
 step.
+
+**What a paste made.** Once files are pasted, every one of them that is in the folder shown is chosen, the cursor on
+the first: what was brought is what is acted on next. An undo that puts several back chooses them the same way.
 
 **What is on the clipboard.** A file cut (Ctrl+X) is drawn faded until it is pasted, as Windows Explorer, Dolphin and
 Thunar draw one: its icon and its text, never its row's fill or ring, so a row cut and chosen still looks

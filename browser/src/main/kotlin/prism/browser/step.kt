@@ -989,21 +989,32 @@ private const val AHEAD = 160
 
 /** The cursor where [landing] says, if that row is shown. */
 internal fun BrowserState.landed(landing: Landing): BrowserState =
-	if (landing.row !in rows)
+	if (landing is Landing.Each)
+		Landing.each((listOf(landing.row) + landing.others).filter { it in rows })?.let(::landedOn) ?: this
+	else if (landing.row !in rows)
 		this
 	else
-		when (landing) {
-			is Landing.On ->
-				copy(
-					pointed = Cursor(landing.row, landing.row),
-					chose =
-						if (landing.choose)
-							choosing.chose(setOf(landing.row), rows)
-						else
-							choosing,
-				)
-			is Landing.Renaming -> renaming(landing.row)
-		}
+		landedOn(landing)
+
+/** The cursor where [landing] says, every row of which is shown. */
+private fun BrowserState.landedOn(landing: Landing): BrowserState =
+	when (landing) {
+		is Landing.On ->
+			copy(
+				pointed = Cursor(landing.row, landing.row),
+				chose =
+					if (landing.choose)
+						choosing.chose(setOf(landing.row), rows)
+					else
+						choosing,
+			)
+		is Landing.Each ->
+			copy(
+				pointed = Cursor(landing.row, landing.row),
+				chose = choosing.chose(landing.others + landing.row, rows),
+			)
+		is Landing.Renaming -> renaming(landing.row)
+	}
 
 // ---- the listing ------------------------------------------------------------------------------------------------
 
@@ -2603,7 +2614,7 @@ private fun BrowserState.landingAfter(
 
 	return when (change) {
 		is Change.Copy, is Change.Link, is Change.Move, is Change.Relocate ->
-			made?.firstOrNull(::here)?.let { Landing.On(rowOf(it), choose = true) }
+			made?.filter(::here)?.map(::rowOf)?.let(Landing::each)
 		is Change.MakeFile ->
 			change.path.takeIf(::here)?.let {
 				if (doing == Doing.New)
@@ -2629,7 +2640,7 @@ private fun BrowserState.landingAfter(
 					Landing.On(rowOf(it), choose = true)
 			}
 		is Change.PutBack ->
-			change.originals.firstOrNull(::here)?.let { Landing.On(rowOf(it), choose = true) }
+			Landing.each(change.originals.filter(::here).map(::rowOf))
 		is Change.Trash, is Change.RemoveFolder -> null
 	}
 }
