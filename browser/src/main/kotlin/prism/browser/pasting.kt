@@ -14,6 +14,11 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Color
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.Surface
 import prism.markup.Block
 import prism.markup.Document
 import prism.markup.Inline
@@ -35,7 +40,11 @@ import prism.window.SystemClipboard
  * - A picture first, unless an office suite put it there: a picture copied is what "Copy image" and a screenshot put
  *   on the clipboard, while an office suite offers a picture of what was copied beside the text that was. Of the
  *   pictures, a drawing (SVG) before any made of pixels, then GIF (which may move, and which no program makes from
- *   another picture's pixels, so it is the one that was copied), then PNG, which loses nothing, then the rest.
+ *   another picture's pixels, so it is the one that was copied). Then JPEG, where nothing of the picture is
+ *   see-through: a file a fraction of a PNG's size, which is what most pictures copied are wanted as. It is the
+ *   clipboard's own where it offers one, and otherwise made here from the picture it does offer
+ *   ([PasteFormat.AsJpeg]). Then PNG, which loses nothing, and the rest. A picture with anything see-through in it
+ *   is PNG first, which keeps that, and JPEG, which cannot, last.
  * - Of text: Markdown, where what was copied is rich (headings, lists, links, emphasis; [Document.rich]); JSON, where
  *   the text is JSON; then plain text; then Markdown where it would say nothing the text does not; then the HTML
  *   itself, RTF, CSV and PDF, as they were offered.
@@ -191,6 +200,16 @@ sealed interface PasteFormat {
 		val type: String,
 	) : PasteFormat
 
+	/**
+	 * The picture offered as [type], written as a JPEG: what a clipboard that offers no JPEG is saved as one from.
+	 * Whatever of it is see-through is put on white, since a JPEG has nothing see-through.
+	 */
+	data class AsJpeg(
+		val type: String,
+	) : PasteFormat {
+		override val kind: PasteKind get() = PasteKind.Jpeg
+	}
+
 	/** The HTML offered as [type], [into] Markdown or plain text. */
 	data class FromHtml(
 		val type: String,
@@ -210,6 +229,7 @@ sealed interface PasteFormat {
 	fun made(reader: ClipReader): ByteArray? =
 		when (this) {
 			is AsOffered -> reader.read(type)
+			is AsJpeg -> reader.read(type)?.let(::jpegOf)
 			is FromHtml ->
 				reader
 					.read(type)
@@ -228,14 +248,20 @@ sealed interface PasteFormat {
 /**
  * What the clipboard held as it was read to be pasted as a file: the types it offered, what of it was read then (its
  * HTML and text types, and one picture, to show), and its text. It answers for what it read as the clipboard would,
- * so a format is made from it as from the clipboard itself ([PasteFormat.made]), to show.
+ * so a format is made from it as from the clipboard itself ([PasteFormat.made]), to show. [opaque] is whether the
+ * picture read has nothing see-through in it, looked at as it was read: what decides whether it is a JPEG first.
  */
 @Immutable
 data class ClipContents(
 	val types: PersistentList<String>,
 	val read: PersistentMap<String, Bytes>,
 	val text: String?,
+	val opaque: Boolean = false,
 ) : ClipReader {
+	/** The type of the picture read to show, as it was offered: what a JPEG is made from; null where there is none. */
+	val shown: String?
+		get() = PasteKind.SHOWN.firstNotNullOfOrNull(::offered)?.takeIf(read::containsKey)
+
 	override fun types(): List<String> = types
 
 	override fun read(type: String): ByteArray? = read[type]?.toByteArray()
@@ -275,13 +301,16 @@ data class ClipContents(
 					kind.types.firstNotNullOfOrNull(essences::get)
 				}
 
+			val read =
+				(small.mapNotNull(essences::get) + listOfNotNull(shown))
+					.mapNotNull { type -> reader.read(type)?.let { type to it } }
+					.toMap()
+
 			return ClipContents(
 				types.toPersistentList(),
-				(small.mapNotNull(essences::get) + listOfNotNull(shown))
-					.mapNotNull { type -> reader.read(type)?.let { type to Bytes(it) } }
-					.toMap()
-					.toPersistentMap(),
+				read.mapValues { Bytes(it.value) }.toPersistentMap(),
 				reader.text(),
+				opaque = shown?.let(read::get)?.let(::isOpaque) ?: false,
 			)
 		}
 
@@ -317,7 +346,17 @@ data class PasteFormats private constructor(
 			fun offered(kind: PasteKind) =
 				contents.offered(kind)?.let { PasteFormat.AsOffered(kind, it) }
 
-			val pictures = PasteKind.PICTURES.mapNotNull(::offered)
+			// Before any made of pixels: a drawing, and what may move.
+			val first = listOf(PasteKind.Svg, PasteKind.Gif)
+			val jpeg = offered(PasteKind.Jpeg) ?: contents.shown?.let(PasteFormat::AsJpeg)
+			val lossless = (PasteKind.PICTURES - first - PasteKind.Jpeg).mapNotNull(::offered)
+
+			val pictures =
+				first.mapNotNull(::offered) +
+					if (contents.opaque)
+						listOfNotNull(jpeg) + lossless
+					else
+						lossless + listOfNotNull(jpeg)
 			val html = contents.offered(PasteKind.Html)
 			val markdown =
 				offered(PasteKind.Markdown)
@@ -522,6 +561,38 @@ private fun fitForName(said: String): String {
 			.ifEmpty { line.take(LONGEST_STEM) }
 			.trimEnd(' ', ',', ';', ':', '-')
 }
+
+/** How much of a picture a JPEG made here keeps, of 100: enough that what is lost is not seen. */
+private const val JPEG_QUALITY = 90
+
+/** The picture [encoded] holds, read; null where it is no picture Skia reads. */
+private fun <T> picture(encoded: ByteArray, read: (Image) -> T): T? =
+	try {
+		Image.makeFromEncoded(encoded).use(read)
+	} catch (unreadable: RuntimeException) {
+		null
+	}
+
+/** Whether the picture [encoded] holds has nothing see-through in it; false where it is no picture Skia reads. */
+fun isOpaque(encoded: ByteArray): Boolean =
+	picture(encoded) { image ->
+		image.isOpaque || Bitmap.makeFromImage(image).use { it.computeIsOpaque() }
+	} ?: false
+
+/**
+ * The picture [encoded] holds, as a JPEG: what of it is see-through put on white. Null where it is no picture Skia
+ * reads.
+ */
+fun jpegOf(encoded: ByteArray): ByteArray? =
+	picture(encoded) { image ->
+		Surface.makeRasterN32Premul(image.width, image.height).use { surface ->
+			surface.canvas.clear(Color.WHITE)
+			surface.canvas.drawImage(image, 0f, 0f)
+			surface.makeImageSnapshot().use { flat ->
+				flat.encodeToData(EncodedImageFormat.JPEG, JPEG_QUALITY)?.use { it.bytes }
+			}
+		}
+	}
 
 /** A type's essence: what it is, without its parameters (`text/html;charset=utf-8` is `text/html`), in lower case. */
 fun essenceOf(type: String): String = type.substringBefore(';').trim().lowercase()

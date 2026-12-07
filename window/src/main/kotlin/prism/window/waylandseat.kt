@@ -18,6 +18,8 @@ import prism.shared.Published
  * dispatched by a thread of its own, so that nothing of SDL's is read or answered here. It is for what prism needs of
  * Wayland that SDL does not do, or keeps to itself:
  *
+ * - What is on the clipboard, read whole (waylandselection.kt): SDL reads it through a pipe that cuts short what
+ *   some programs write to it.
  * - Drags out of prism's windows (waylanddrags.kt). A drag must be started with the serial of the press of the
  *   pointer's button that began it, which SDL keeps to itself.
  * - Tokens for bringing forward the window of a program prism starts (xdg-activation). A token is made from the
@@ -76,6 +78,13 @@ internal class WaylandSeat private constructor(
 	layerShell: Bound?,
 	toplevelManager: Bound?,
 ) : AutoCloseable {
+	/**
+	 * The seat's selection (what is on the clipboard), heard on a data device of prism's own, where the compositor has
+	 * data devices: what is copied is read through it (waylandselection.kt), and drags are begun from its device.
+	 */
+	val selection: WaylandSelection? =
+		dataDevices?.let { WaylandSelection(display, it, seat, arena) }
+
 	/** The compositor's layers, where it has layer-shell: what an overlay's window is a surface of. */
 	val layers: Layers? = layerShell?.let { Layers(display, it, arena) }
 

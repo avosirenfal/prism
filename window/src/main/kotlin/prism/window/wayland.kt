@@ -121,6 +121,20 @@ internal fun interface MarshalStartDrag {
 	): MemorySegment
 }
 
+/** A request of text and a file descriptor (`wl_data_offer.receive`: the type asked for, the pipe to write it to). */
+internal fun interface MarshalReceive {
+	@Variadic(from = 5)
+	operator fun invoke(
+		proxy: MemorySegment,
+		opcode: Int,
+		made: MemorySegment,
+		version: Int,
+		flags: Int,
+		text: MemorySegment,
+		fd: Int,
+	): MemorySegment
+}
+
 /** A request of a number and an object (`xdg_activation_token_v1.set_serial`: the serial, the seat). */
 internal fun interface MarshalSerial {
 	@Variadic(from = 5)
@@ -307,6 +321,7 @@ internal object Wl {
 	val marshalObject: MarshalObject = library.bind(MARSHAL)
 	val marshalStartDrag: MarshalStartDrag = library.bind(MARSHAL)
 	val marshalSerial: MarshalSerial = library.bind(MARSHAL)
+	val marshalReceive: MarshalReceive = library.bind(MARSHAL)
 	val marshalInts: MarshalInts = library.bind(MARSHAL)
 	val marshalBind: MarshalBind = library.bind(MARSHAL)
 	val marshalPool: MarshalPool = library.bind(MARSHAL)

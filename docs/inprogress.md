@@ -98,9 +98,10 @@ does both; the first run is the cold one.
   written to `mimeapps.list`), a folder pinned (written to the preferences and shown in the sidebar at once), and a
   key and a mouse button rebound and saved, the explorer following them at once. Not tried: a real desktop's
   applications under Wayland, and several processes sharing the preferences file while a person uses them.
-- **"Paste as file" has been tried only with clipboards made in its tests.** What real programs offer (Firefox,
-  Chromium, Google Docs, VS Code, LibreOffice, a screenshot tool), on Wayland, on X11 and on a Mac, where SDL may list
-  no types and prism asks for each by name, has not been pasted by hand (docs/explorer.md, "Paste as file").
+- **"Paste as file" has been tried with clipboards made in its tests, and under sway with two sources.** What real
+  programs offer (Firefox, Chromium, Google Docs, VS Code, LibreOffice, a screenshot tool), on X11 and on a Mac, where
+  SDL may list no types and prism asks for each by name, has not been pasted by hand (docs/explorer.md, "Paste as
+  file").
 
 ## Next
 

@@ -34,6 +34,7 @@ import org.lwjgl.sdl.SDLVideo.SDL_GetCurrentVideoDriver
 import org.lwjgl.sdl.SDL_ClipboardCleanupCallback
 import org.lwjgl.sdl.SDL_ClipboardDataCallback
 import org.lwjgl.system.MemoryUtil
+import prism.shared.Published
 
 /*
  * The desktop's clipboard, by MIME type, as every platform's is underneath: what is copied is offered in each of the
@@ -227,37 +228,91 @@ object SystemClipboard {
 			}
 		}
 
-	/** What is on the clipboard as [type]; null where it is not offered so. */
-	fun read(type: String): ByteArray? =
-		Ui.call {
-			own()?.let { return@call it.types[type] }
+	/**
+	 * Wayland's selection as prism itself hears it, where there is a seat to hear it on: what the desktop holds is
+	 * read through it, whole (waylandselection.kt). Set by the application as its seat is bound.
+	 */
+	internal var selection: WaylandSelection? by Published(null)
 
-			val buffer =
-				SDL_GetClipboardData(type)
-					?: return@call null.also {
-						Log.say { "clipboard: the desktop gave nothing as $type" }
+	/** How what is on the clipboard as a type is come by: had already, or on its way from whoever copied it. */
+	private sealed interface Reading {
+		data class Had(
+			val bytes: ByteArray?,
+		) : Reading
+
+		data class Coming(
+			val type: String,
+			val incoming: Incoming,
+		) : Reading
+	}
+
+	/**
+	 * What is on the clipboard, read: [ours], of what this process put there, where that is still what is there;
+	 * otherwise what Wayland's selection holds as the first of [types] it is offered as, read whole; and otherwise
+	 * what [desktops] gives, which is SDL's reading.
+	 *
+	 * Whose it is is settled on the windows' thread, and another program's is asked for there. It is then waited
+	 * for here, on the thread that asked: a large picture takes a while to be written, and the windows go on.
+	 */
+	private fun reading(
+		types: List<String>,
+		ours: (ClipOffer) -> ByteArray?,
+		desktops: () -> ByteArray?,
+	): ByteArray? =
+		when (
+			val reading =
+				Ui.call {
+					own()?.let { Reading.Had(ours(it)) }
+						?: types
+							.firstNotNullOfOrNull { type -> selection?.receive(type)?.let { type to it } }
+							?.let { (type, incoming) -> Reading.Coming(type, incoming) }
+						?: Reading.Had(desktops())
+				}
+		) {
+			is Reading.Had -> reading.bytes
+			is Reading.Coming ->
+				reading.incoming.drained().also {
+					Log.say {
+						"clipboard: read ${it?.size ?: "nothing whole"} as ${reading.type}, by Wayland's own"
 					}
-			// Where SDL's memory starts, taken before reading moves the buffer's position along it.
-			val start = MemoryUtil.memAddress(buffer)
-
-			try {
-				ByteArray(buffer.remaining()).also { buffer.get(it) }
-			} finally {
-				nSDL_free(start)
-			}
+				}
 		}
+
+	/** What is on the clipboard as [type]; null where it is not offered so, or did not come whole. */
+	fun read(type: String): ByteArray? =
+		reading(
+			listOf(type),
+			ours = { it.types[type] },
+			desktops = { desktops(type) },
+		)
+
+	/** What the desktop holds as [type], as SDL reads it: on the windows' thread. */
+	private fun desktops(type: String): ByteArray? {
+		val buffer =
+			SDL_GetClipboardData(type)
+				?: return null.also {
+					Log.say { "clipboard: the desktop gave nothing as $type" }
+				}
+		// Where SDL's memory starts, taken before reading moves the buffer's position along it.
+		val start = MemoryUtil.memAddress(buffer)
+
+		return try {
+			ByteArray(buffer.remaining()).also { buffer.get(it) }
+		} finally {
+			nSDL_free(start)
+		}
+	}
 
 	/** What is on the clipboard as text, if it is text. */
 	fun text(): String? =
-		Ui.call {
-			own()?.let {
-				return@call it.types[TEXT_UTF8]?.decodeToString()?.takeIf(String::isNotEmpty)
+		reading(TEXTS, { it.types[TEXT_UTF8] }) {
+			SDL_GetClipboardText()?.encodeToByteArray().also {
+				Log.say { "clipboard: the desktop's text is ${it?.size ?: "not there"}" }
 			}
+		}?.decodeToString()?.takeIf(String::isNotEmpty)
 
-			SDL_GetClipboardText()?.takeIf { it.isNotEmpty() }.also {
-				Log.say { "clipboard: the desktop's text is ${it?.length ?: "not there"}" }
-			}
-		}
+	/** The types text is offered as, the likeliest to be UTF-8 first: what SDL reads as text too. */
+	private val TEXTS = listOf(TEXT_UTF8, "UTF8_STRING", TEXT, "TEXT", "STRING")
 }
 
 /**

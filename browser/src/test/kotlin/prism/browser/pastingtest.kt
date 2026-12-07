@@ -55,12 +55,43 @@ class PastingTest {
 		"<meta charset='utf-8'><h1>Trip notes</h1><p>We went <b>north</b>, then " +
 			"<a href=\"https://example.com/map\">this way</a>.</p>"
 
+	/** A picture with a see-through corner. */
+	private val cutOut: ByteArray by lazy {
+		ByteArrayOutputStream()
+			.also { out ->
+				val image = BufferedImage(4, 3, BufferedImage.TYPE_INT_ARGB)
+				val blue = IntArray(4 * 3) { 0xFF2040C0.toInt() }
+
+				image.setRGB(0, 0, 4, 3, blue, 0, 4)
+				image.setRGB(0, 0, 0x00000000)
+				ImageIO.write(image, "png", out)
+			}.toByteArray()
+	}
+
 	@Test
-	fun aScreenshotIsAPicture() {
+	fun aScreenshotIsAPictureSavedAsAJpegMadeFromItUnlessPngIsChosen() {
 		val contents = ClipContents.of(MemoryClipReader(mapOf("image/png" to png)))
 		val formats = PasteFormats.of(contents)!!
 
-		assertEquals(listOf(PasteFormat.AsOffered(PasteKind.Png, "image/png")), formats.all)
+		assertEquals(
+			listOf(
+				PasteFormat.AsJpeg("image/png"),
+				PasteFormat.AsOffered(PasteKind.Png, "image/png"),
+			),
+			formats.all,
+		)
+		assertEquals(PasteFormat.AsJpeg("image/png"), formats.chosen)
+		assertEquals(
+			PasteFormat.AsOffered(PasteKind.Png, "image/png"),
+			formats.choosing(formats.all.last()).chosen,
+		)
+
+		// What is written is a JPEG of the same picture.
+		val jpeg = formats.chosen.made(MemoryClipReader(mapOf("image/png" to png)))!!
+		val read = ImageIO.read(jpeg.inputStream())
+
+		assertEquals(listOf(0xFF, 0xD8), jpeg.take(2).map { it.toInt() and 0xFF })
+		assertEquals(4 to 3, read.width to read.height)
 		assertEquals("Pasted image", suggestedStem(contents, formats.chosen))
 		assertEquals(
 			PastePreview.Picture(Bytes(png)),
@@ -69,7 +100,36 @@ class PastingTest {
 	}
 
 	@Test
-	fun aPictureCopiedFromAPageIsNamedAsTheFileItWasAndOfferedInEveryTypeLosslessFirst() {
+	fun aPictureWithAnythingSeeThroughIsAPngFirstAndAJpegOnWhiteIfChosen() {
+		val reader = MemoryClipReader(mapOf("image/png" to cutOut))
+		val formats = PasteFormats.of(ClipContents.of(reader))!!
+
+		assertFalse(isOpaque(cutOut))
+		assertTrue(isOpaque(png))
+		assertEquals(
+			listOf(
+				PasteFormat.AsOffered(PasteKind.Png, "image/png"),
+				PasteFormat.AsJpeg("image/png"),
+			),
+			formats.all,
+		)
+
+		// Chosen all the same, what was see-through is white, or near it as a JPEG keeps it.
+		val jpeg = formats.all.last().made(reader)!!
+		val corner = ImageIO.read(jpeg.inputStream()).getRGB(0, 0)
+		val light = listOf(16, 8, 0).all { corner shr it and 0xFF > 150 }
+
+		assertTrue(light, Integer.toHexString(corner))
+	}
+
+	@Test
+	fun whatIsNoPictureIsNoJpegAndNotOpaque() {
+		assertNull(jpegOf("not a picture".encodeToByteArray()))
+		assertFalse(isOpaque("not a picture".encodeToByteArray()))
+	}
+
+	@Test
+	fun aPictureCopiedFromAPageIsNamedAsTheFileItWasAndOfferedInEveryTypeJpegFirst() {
 		val contents =
 			ClipContents.of(
 				MemoryClipReader(
@@ -90,8 +150,8 @@ class PastingTest {
 
 		assertEquals(
 			listOf(
-				PasteKind.Png,
 				PasteKind.Jpeg,
+				PasteKind.Png,
 				PasteKind.Bmp,
 				PasteKind.Ico,
 				PasteKind.Markdown,
@@ -100,7 +160,8 @@ class PastingTest {
 			),
 			formats.all.map { it.kind },
 		)
-		// The picture's own name, without the extension of the type the page had it in: the bytes are PNG's.
+		// The clipboard's own JPEG, as it is, and the picture's own name without its extension.
+		assertEquals(PasteFormat.AsOffered(PasteKind.Jpeg, "image/jpeg"), formats.chosen)
 		assertEquals("Sunset beach", suggestedStem(contents, formats.chosen))
 	}
 
@@ -217,6 +278,7 @@ class PastingTest {
 				PasteKind.Text,
 				PasteKind.Html,
 				PasteKind.Rtf,
+				PasteKind.Jpeg,
 				PasteKind.Png,
 			),
 			kindsOf(contents)?.map { it.kind },
@@ -378,7 +440,8 @@ class PastingTest {
 
 	@Test
 	fun whatWasReadIsSavedAsItIsNowAndAPictureByteForByte() {
-		val clipboard = MemoryFileClipboard(MemoryClipReader(mapOf("image/png" to png)))
+		// A picture with something see-through in it, which is saved as the PNG it is.
+		val clipboard = MemoryFileClipboard(MemoryClipReader(mapOf("image/png" to cutOut)))
 		val services = Services(JvmDisk(trash = FreedesktopTrash(bin)), clipboard = clipboard)
 
 		val shown =
@@ -392,7 +455,7 @@ class PastingTest {
 		val asked = step(shown, BrowserEvent.PastedAsFile()).settled(services)
 
 		step(asked, BrowserEvent.Confirmed).settled(services)
-		assertArrayEquals(png, home.resolve("Pasted image.png").readBytes())
+		assertArrayEquals(cutOut, home.resolve("Pasted image.png").readBytes())
 
 		// What is no longer on the clipboard as it is saved is not saved, and that is said.
 		val emptied =
@@ -405,7 +468,7 @@ class PastingTest {
 			).settled(emptied)
 
 		assertEquals("Couldn't save “Pasted image.png”", (failed.notice as Notice.Failed).doing)
-		assertArrayEquals(png, home.resolve("Pasted image.png").readBytes())
+		assertArrayEquals(cutOut, home.resolve("Pasted image.png").readBytes())
 
 		// Nothing to paste is said too.
 		assertEquals(

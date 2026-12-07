@@ -404,7 +404,6 @@ internal class WaylandDrags private constructor(
 
 	companion object {
 		private const val MANAGER_CREATE_DATA_SOURCE = 0
-		private const val MANAGER_GET_DATA_DEVICE = 1
 		private const val DEVICE_START_DRAG = 0
 		private const val SOURCE_OFFER = 0
 		private const val SOURCE_DESTROY = 1
@@ -417,19 +416,7 @@ internal class WaylandDrags private constructor(
 		/** Drags through [seat]'s data device, where its compositor has drag and drop; null where it has not. */
 		fun of(seat: WaylandSeat): WaylandDrags? {
 			val manager = seat.dataDevices ?: return null
-
-			val device =
-				Wl.marshalObject(
-					manager.proxy,
-					MANAGER_GET_DATA_DEVICE,
-					Wl.iface("wl_data_device_interface"),
-					manager.version,
-					0,
-					MemorySegment.NULL,
-					seat.seat,
-				)
-
-			Wl.flush(seat.display)
+			val device = seat.selection?.device ?: return null
 
 			return WaylandDrags(seat, manager, device)
 		}

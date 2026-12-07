@@ -3216,7 +3216,7 @@ class InteractionTest {
 	}
 
 	@Test
-	fun aPictureOnTheClipboardIsShownAndSavedAsItIs() {
+	fun aPictureOnTheClipboardIsShownAndSavedAsAJpegOfIt() {
 		val png =
 			java.io
 				.ByteArrayOutputStream()
@@ -3241,20 +3241,14 @@ class InteractionTest {
 			waitUntil(timeoutMillis = TIMEOUT) {
 				onAllNodes(hasTestTag("paste-picture")).fetchSemanticsNodes().isNotEmpty()
 			}
-			field("paste-name").assertTextEquals("Pasted image.png")
-			// Only one format: said, not offered.
-			onNodeWithTag(
-				"paste-format",
-				useUnmergedTree = true,
-			).assertTextEquals("PNG image (.png)")
+			// Nothing of it see-through: a JPEG, made from the PNG that is offered, unless PNG is chosen.
+			field("paste-name").assertTextEquals("Pasted image.jpg")
 			press(Key.Enter)
-			waitUntil(timeoutMillis = TIMEOUT) { work.resolve("Pasted image.png").exists() }
-			assertTrue(
-				png.contentEquals(
-					java.nio.file.Files
-						.readAllBytes(work.resolve("Pasted image.png")),
-				),
-			)
+			waitUntil(timeoutMillis = TIMEOUT) { work.resolve("Pasted image.jpg").exists() }
+
+			val saved = javax.imageio.ImageIO.read(work.resolve("Pasted image.jpg").toFile())
+
+			assertEquals(40 to 30, saved.width to saved.height)
 		}
 	}
 }

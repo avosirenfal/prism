@@ -138,6 +138,7 @@ internal class Application(
 			)
 
 		beside = made
+		SystemClipboard.selection = seat?.selection
 		Log.say { "drags: ${made.drags?.javaClass?.simpleName ?: "this process's own alone"}" }
 
 		return made

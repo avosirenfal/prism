@@ -653,25 +653,31 @@ drag through, and says what each platform does with it.
 
 ## Paste as file
 
-A screenshot is taken, and Ctrl+Shift+V is pressed in a folder. A notice asks for a name: "Pasted image.png", with
-"Pasted image" chosen, so that what is typed replaces it and keeps the extension; under it the format, "PNG image
-(.png)"; and under that the picture. Enter saves it, the new file is chosen in the listing, and Ctrl+Z puts it in the
+A screenshot is taken, and Ctrl+Shift+V is pressed in a folder. A notice asks for a name: "Pasted image.jpg", with
+"Pasted image" chosen, so that what is typed replaces it and keeps the extension; under it the format, "JPEG image
+(.jpg)", with "PNG image (.png)" next in its list; and under that the picture. A picture with anything see-through in
+it is a PNG first instead, which keeps that. Enter saves it, the new file is chosen in the listing, and Ctrl+Z puts it in the
 trash. A picture copied from a page ("Copy image") is named as its file was there (`<img src=".../Sunset%20beach.jpg">`
-suggests "Sunset beach.png": the extension is the bytes', not the page's). A page's text copied is saved as Markdown,
+suggests "Sunset beach.jpg": the extension is the format's, not the page's). A page's text copied is saved as Markdown,
 named by the heading it starts with, and the format's list offers its plain text, and the HTML as it was; choosing
 another format changes the extension of the name (and, while nothing has been typed into the name, suggests a name for
 that format). A name already in the folder, or none, is said under the field, and nothing is saved until it is another.
 
 What is on the clipboard is offered in several types at once, and which of them is "what was copied" is not said, so
-the types are read as the files they could be (`PasteFormat`: the bytes of a type as they are, HTML written as Markdown
-or as plain text, or the clipboard's text, as text or as JSON) and put in the order a person most likely wants
+the types are read as the files they could be (`PasteFormat`: the bytes of a type as they are, a picture written again
+as a JPEG, HTML written as Markdown or as plain text, or the clipboard's text, as text or as JSON) and put in the order a person most likely wants
 (`PasteFormats.of`, browser/pasting.kt):
 
 - A picture first, unless an office suite put it there (as its own types say, or RTF does): an office suite offers a
   picture of what was copied beside its text, while a picture copied, or a screenshot, is the picture. Of pictures: SVG,
-  then GIF (which may move, and which nothing makes from another picture's pixels), then PNG, which loses nothing, then
-  WebP, AVIF, JPEG, TIFF, BMP and icons, as offered. GTK offers a picture copied in every type it can write, each made
-  from the same pixels, so the order is prism's, not the program's.
+  then GIF (which may move, and which nothing makes from another picture's pixels), then JPEG, then PNG, which loses
+  nothing, then WebP, AVIF, TIFF, BMP and icons, as offered. GTK offers a picture copied in every type it can write,
+  each made from the same pixels, so the order is prism's, not the program's.
+- JPEG is first because a picture copied is most often wanted as a file a fraction of a PNG's size. It is the
+  clipboard's own JPEG where one is offered; where none is (a browser's "Copy image" and a screenshot offer PNG alone),
+  it is made from the picture that is (`PasteFormat.AsJpeg`, at a quality of 90 of 100). A JPEG has nothing
+  see-through, so a picture that has (looked for in its pixels as the notice opens: `ClipContents.opaque`) is PNG
+  first, and JPEG is the last of its pictures; chosen all the same, what is see-through is put on white.
 - Of text: Markdown, where what was copied says more than its text (a heading, a list, a link, emphasis, a table:
   `Document.rich`), or where Markdown itself is offered; JSON, where the text is a JSON object or array; plain text;
   Markdown where it would say nothing more (an editor's code, copied as one coloured block, is plain text first); then
@@ -685,6 +691,15 @@ what the clipboard holds then: where it no longer holds that type, the notice sa
 is made new, never over what is there. Text offered as UTF-16 (as Firefox has offered HTML) is read as such, by its
 byte-order mark or by every other byte being zero.
 
+**Read whole, or not at all.** A program that copies writes what it holds into a pipe the reader gives it. On Wayland
+SDL gives it a pipe that does not block, so a write to it fails once the pipe is full (64 KiB) where it would otherwise
+wait; a program that writes until a write fails (Chromium's, and what is built on it) stops there, and SDL returns
+what it had: a picture of which only the top is there. So on Wayland prism reads the clipboard itself
+(window/waylandselection.kt): a data device of its own on the seat, a pipe that blocks its writer as GTK's and Qt's
+do, read on the thread that asked until the writer closes it. What stops before that (nothing written for fifteen
+seconds) is nothing, never the part that came, and the notice says the clipboard no longer holds it. Text is read the
+same way. SDL still says which types there are, and reads where prism was told of no selection, and on X11.
+
 Rich text is written as Markdown by the `markup` module: HTML read leniently into a tree, as a browser would mostly read
 it; what that means made into Markdown's blocks and inlines (`Document`); and that written as Markdown (CommonMark, with
 GitHub's tables, strikethrough and task lists) or as plain text. How text is set is worked out from elements and styles
@@ -694,7 +709,9 @@ language its class names (`language-kotlin`). Only what Markdown would read as m
 inside a word is not, a `#` at the start of a line is.
 
 On a Mac, SDL may not list the clipboard's types; there, prism asks for each type it knows by name (`SystemClipReader`).
-That, and the clipboards of real programs on Wayland and X11, have not yet been tried by hand.
+That, and the clipboards of real programs on X11, have not yet been tried by hand. On Wayland it has been tried under
+sway, against `wl-copy` and against a source that writes as Chromium does, with five megabytes: SDL read 65536 bytes of
+the second, and prism all of both.
 
 ## The listing's columns, order, filters and text
 
