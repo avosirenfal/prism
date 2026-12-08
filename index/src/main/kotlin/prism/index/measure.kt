@@ -173,7 +173,6 @@ class Measured(
 					compressed(laid),
 					reading(index),
 					packedOtherwise(index),
-					filtered(index),
 					searching(index),
 				),
 			)
@@ -686,12 +685,9 @@ private fun compressed(laid: List<Weighed>): Section {
 /**
  * How long searches take of the index as it is held now, and how much each finds: what holding it otherwise is
  * against. Each is also run on one thread alone, which is all the work it is, so that the two say how well the cores
- * share it; and with each core given fewer chunks at a time than a search gives it, to see whether they share it
- * better so.
+ * share it.
  */
 private fun searching(index: Index): Section {
-	val context = SearchContext()
-
 	fun took(times: Int, search: () -> Searched): Figure =
 		Figure.Took(
 			(1..times).minOf {
@@ -715,112 +711,11 @@ private fun searching(index: Index): Section {
 						"$text, on one thread",
 						took(ALONE_TIMES) { alone.submit(Callable { index.search(query) }).join() },
 					),
-				) +
-					SLICES.map { chunks ->
-						Measure(
-							"$text, a core given $chunks of the chunks at a time, not $CHUNKS_A_SLICE",
-							took(SEARCH_TIMES) { index.searched(query, context, chunks) },
-						)
-					}
+				)
 			},
 		)
 	}
 }
-
-/**
- * What knowing which three bytes together each chunk's names have would save a search: of some texts searches are
- * after, how many chunks hold each, and how many a filter of so many bytes a chunk would say may hold it (a bit for
- * each three bytes together, by a hash of them, and a text may be there where each three of its bytes are).
- */
-private fun filtered(index: Index): Section {
-	val chunk = Chunk(Chunks.EACH)
-	val texts = FILTERED.map { it.encodeToByteArray() }
-	val sizes = listOf(1024, 2048, 4096, 8192)
-	val seen = LongArray(1 shl 18)
-	val distinct = ArrayList<Int>()
-	val holding = IntArray(texts.size)
-	val let = Array(sizes.size) { IntArray(texts.size) }
-	val fill = DoubleArray(sizes.size)
-	var chunks = 0
-
-	fun hash(three: Int): Int = (three * -0x61c88647) ushr 8
-
-	for (placed in index.placed)
-		for (which in 0 until placed.block.chunks.count) {
-			val read = placed.block.chunks.read(which, chunk)
-			val names = read.folded
-			val filters = sizes.map { LongArray(it / 8) }
-			var count = 0
-
-			seen.fill(0)
-			for (at in 0 until read.count)
-				for (i in read.nameAt[at] until read.nameAt[at + 1] - 2) {
-					val three =
-						(names[i].toInt() and 0xFF shl 16) or (names[i + 1].toInt() and 0xFF shl 8) or
-							(names[i + 2].toInt() and 0xFF)
-
-					if (seen[three ushr 6] ushr three and 1L == 0L) {
-						seen[three ushr 6] = seen[three ushr 6] or (1L shl three)
-						count++
-						for (filter in filters) {
-							val bit = hash(three) % (filter.size * 64)
-
-							filter[bit ushr 6] = filter[bit ushr 6] or (1L shl bit)
-						}
-					}
-				}
-			distinct += count
-			chunks++
-			filters.forEachIndexed { size, filter ->
-				fill[size] += filter.sumOf { it.countOneBits() }.toDouble() / (filter.size * 64)
-			}
-			texts.forEachIndexed { text, bytes ->
-				if (Sought.holds(names, read.nameAt[read.count], bytes))
-					holding[text]++
-				filters.forEachIndexed { size, filter ->
-					val may =
-						(0..bytes.size - 3).all { i ->
-							val three =
-								(bytes[i].toInt() and 0xFF shl 16) or (bytes[i + 1].toInt() and 0xFF shl 8) or
-									(bytes[i + 2].toInt() and 0xFF)
-							val bit = hash(three) % (filter.size * 64)
-
-							filter[bit ushr 6] ushr bit and 1L != 0L
-						}
-
-					if (may)
-						let[size][text]++
-				}
-			}
-		}
-
-	return Section(
-		"three bytes together in each chunk's names, and a filter of them",
-		listOf(
-			Measure("chunks", count(chunks)),
-			Measure("threes told apart, a chunk", Figure.Spread.of(distinct.toIntArray())),
-		) +
-			sizes.mapIndexed { size, bytes ->
-				Measure(
-					"bits set in a filter of $bytes B, of 100",
-					count((fill[size] * 100 / chunks).toInt()),
-				)
-			} +
-			FILTERED.flatMapIndexed { text, said ->
-				listOf(Measure("$said, chunks holding it", share(holding[text], chunks))) +
-					sizes.mapIndexed { size, bytes ->
-						Measure(
-							"$said, chunks a filter of $bytes B lets by",
-							share(let[size][text], chunks),
-						)
-					}
-			},
-	)
-}
-
-/** Texts searches are after, for [filtered]. */
-private val FILTERED =
-	listOf("config", "report", "2024", ".txt", ".pdf", "src", "doc", "readme", "invoice")
 
 // ---- read back -----------------------------------------------------------------------------------------------
 
@@ -915,9 +810,6 @@ private const val SEARCH_TIMES = 40
 
 /** How many times each search is run on one thread, where a broad one takes many times as long. */
 private const val ALONE_TIMES = 10
-
-/** How many chunks a core is given at a time instead, to see what that does. */
-private val SLICES = listOf(16, 1)
 
 /** How many times all the names are unpacked, at each level they are tried at. */
 private const val UNPACK_TIMES = 10

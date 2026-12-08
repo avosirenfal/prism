@@ -643,10 +643,10 @@ class ChunksTest {
 
 			// Shared out among the cores in slices of one size and then of others, which they take in whatever
 			// order: the first of what is found are the same ones, in the same order, each time.
-			val most = ordered(MOST_CHUNKS_A_SLICE)
+			val most = ordered(CHUNKS_A_SLICE)
 
 			repeat(3) {
-				for (chunks in listOf(1, CHUNKS_A_SLICE))
+				for (chunks in listOf(1, 2))
 					assertEquals(most, ordered(chunks)) { "$word, $chunks chunks a slice" }
 			}
 		}

@@ -147,9 +147,6 @@ fun Index.search(query: Query, context: SearchContext = SearchContext()): Search
  */
 internal const val CHUNKS_A_SLICE = 4
 
-/** The most chunks a slice may be asked to be ([searched]). */
-internal const val MOST_CHUNKS_A_SLICE = 16
-
 /**
  * [search], with each block walked [chunks] chunks at a time: what measuring a search asks, to see what the size of a
  * slice does to how the walk is shared out.
@@ -284,8 +281,8 @@ private class Plan(
 	 * entries at a time, each slice on one core.
 	 */
 	fun run(index: Index, placed: Int, slice: Int = SLICE): Results.Part {
-		require(slice in Chunks.EACH..LONGEST && slice % Chunks.EACH == 0) {
-			"a slice is whole chunks, $MOST_CHUNKS_A_SLICE at most"
+		require(slice in Chunks.EACH..SLICE && slice % Chunks.EACH == 0) {
+			"a slice is whole chunks, $CHUNKS_A_SLICE at most"
 		}
 
 		val block = index.placed[placed].block
@@ -340,9 +337,6 @@ private class Plan(
 	companion object {
 		/** How many entries a walk takes at a time, a slice of a block walked on one core: some chunks, whole. */
 		const val SLICE = CHUNKS_A_SLICE * Chunks.EACH
-
-		/** The most entries a slice may be. */
-		const val LONGEST = MOST_CHUNKS_A_SLICE * Chunks.EACH
 
 		fun of(asked: Query, context: SearchContext, index: Index): Planning {
 			// What is searched for is what the query is aimed at: the folders, for one of folder terms alone.
@@ -1335,7 +1329,7 @@ private class Walk(
 		 * as the longest slice, and kept from one search to the next, so that walking makes nothing but what it
 		 * found.
 		 */
-		val FOUND: ThreadLocal<LongArray> = ThreadLocal.withInitial { LongArray(Plan.LONGEST) }
+		val FOUND: ThreadLocal<LongArray> = ThreadLocal.withInitial { LongArray(Plan.SLICE) }
 
 		/** The chunk each thread that walks reads every chunk into, kept from one search to the next as well. */
 		val CHUNK: ThreadLocal<Chunk> = ThreadLocal.withInitial { Chunk(Chunks.EACH) }

@@ -347,6 +347,13 @@ the names of. This made-up tree shows little of that, since what its searches ar
 it: `report` went from 65 to 69 ms to 49 to 60 ms by it. Over the files of a real machine, where a word is in few chunks, it is
 most of the difference (`prism measure` says, for the index there is).
 
+A filter for each chunk of which three bytes together its names have, to pass over a chunk without unpacking its
+names, was measured and not made. It saves what the chunks without a text cost, and how many those are is a matter
+of whose files they are and which word: over one machine's 2.4 million entries in 593 chunks, of nine texts tried,
+six were in 39% to 74% of the chunks and the rarest in 10%, and a filter of 4 KB a chunk (2.3 MB, a ninth again of
+the index) let by from 17% to 84% of the chunks, more than hold the text in each case. What every search of names
+pays, whatever is rare there, is unpacking them all and one pass over them.
+
 A glob that is one text with `*` about it (`*.jpg`, `report*`) is not matched as a glob: it is that text found, or
 held to an end where no `*` is, which is what a word is, and far less work a name. That is why `*.jpg` is faster
 here than it was with arrays, where it was matched as a glob in full.
