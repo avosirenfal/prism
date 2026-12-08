@@ -205,15 +205,7 @@ internal class Ranker private constructor(
 		if (needle.size > to - from)
 			return 0
 
-		val starts =
-			java.util.Arrays.equals(
-				bytes,
-				from,
-				from + needle.size,
-				needle,
-				0,
-				needle.size,
-			)
+		val starts = at(bytes, from, needle)
 
 		return when {
 			starts && (
@@ -225,6 +217,15 @@ internal class Ranker private constructor(
 			starts -> Tier.Prefix.steps
 			else -> inside(chunk, bytes, from, to, needle)
 		}
+	}
+
+	/** Whether [needle] is at [from] in [bytes], which has room for it there. */
+	private fun at(bytes: ByteArray, from: Int, needle: ByteArray): Boolean {
+		for (index in needle.indices)
+			if (bytes[from + index] != needle[index])
+				return false
+
+		return true
 	}
 
 	/**
@@ -240,17 +241,12 @@ internal class Ranker private constructor(
 		needle: ByteArray,
 	): Int {
 		var found = 0
+		val first = needle[0]
 
+		// Asked wherever the needle's first byte is, and byte by byte, as a name check looks for one: this is run
+		// for every result, and a broad search has a million.
 		for (start in from + 1..to - needle.size) {
-			if (!java.util.Arrays.equals(
-					bytes,
-					start,
-					start + needle.size,
-					needle,
-					0,
-					needle.size,
-				)
-			)
+			if (bytes[start] != first || !at(bytes, start, needle))
 				continue
 			if (startsWord(chunk.original, from, start))
 				return Tier.WordStart.steps

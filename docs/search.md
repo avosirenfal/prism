@@ -300,8 +300,13 @@ A search then walks each block in order, keeping the folders it is under on a st
 it keeps it ("Which results come first", below). A check that asks about
 ancestors (`dir:`, a path) keeps a state at each level of that stack, worked out once as the walk enters a folder, so
 it costs one step per folder and one look per entry, never a climb up the tree per entry. Checks are run cheapest
-first; every one must pass, so the order changes nothing but the time. A block of more than 65,536 entries is cut into
-slices walked on every core, each slice starting its stack from the ancestors of its first entry.
+first; every one must pass, so the order changes nothing but the time. A block of more than 16,384 entries is cut into
+slices of that many (four chunks: docs/plan.md, "In memory, and on disk"), which the cores walk between them, each
+slice starting its stack from the ancestors of its first entry. The first thousand results by score and name are
+kept as the walk goes, by each core and not by each slice: a core offers every slice it walks to the same thousand,
+so what it kept of one slice says what is not worth keeping of the next, and what is put together at the end is a
+thousand from each core. Which thousand come first does not depend on which core walked what: where score and name
+are the same, the entry that comes first in its block does.
 
 Measured in this project's development container (4 processors), over a made-up tree of 3,000,000 entries
 (`./gradlew :index:test --tests prism.index.SearchBenchmark -Pindex.benchmark=3000000`), the best of seven runs of
@@ -309,19 +314,19 @@ each, results ranked and ordered. The benchmark was run twice, and both are give
 
 | query | found | time |
 |---|---|---|
-| `report` | 33,414 | 49 to 60 ms |
-| `^img_2024` | 138,368 | 66 to 69 ms |
-| `*.jpg` | 1,106,888 | 125 to 132 ms |
-| `img_[0-9]*` | 1,106,888 | 122 to 133 ms |
-| `ext:pdf` | 264,251 | 84 to 94 ms |
-| `type:image` | 1,106,888 | 145 to 161 ms |
-| `is:dir` | 131,842 | 50 to 52 ms |
-| `dir:photos *.jpg` | 1,106,888 | 110 ms |
-| `dir:project*:1 =readme` | 13,878 | 30 to 32 ms |
-| `/home/*/Documents/ *` | 352,114 | 78 to 103 ms |
-| `work/2024/ *` | 34,467 | 39 to 56 ms |
-| `r/^img_\d{4}/` | 1,106,888 | 182 to 192 ms |
-| `r/2024/p` | 180,409 | 391 to 422 ms |
+| `report` | 33,414 | 36 to 40 ms |
+| `^img_2024` | 138,368 | 39 to 46 ms |
+| `*.jpg` | 1,106,888 | 69 to 79 ms |
+| `img_[0-9]*` | 1,106,888 | 72 to 95 ms |
+| `ext:pdf` | 264,251 | 39 to 45 ms |
+| `type:image` | 1,106,888 | 84 to 93 ms |
+| `is:dir` | 131,842 | 35 to 41 ms |
+| `dir:photos *.jpg` | 1,106,888 | 81 to 84 ms |
+| `dir:project*:1 =readme` | 13,878 | 32 to 35 ms |
+| `/home/*/Documents/ *` | 352,114 | 40 to 42 ms |
+| `work/2024/ *` | 34,467 | 32 to 35 ms |
+| `r/^img_\d{4}/` | 1,106,888 | 123 to 125 ms |
+| `r/2024/p` | 180,409 | 250 to 375 ms |
 
 Most of each is unpacking. The index holds its entries packed in chunks (docs/plan.md, "In memory, and on disk"),
 733 of them here, and a search unpacks each chunk it reads: its shape, and its names for anything that looks at a
@@ -330,14 +335,16 @@ for the shape and about 50 µs more for the names (`prism measure` says what it 
 rate it is some 60 ms of work for this tree, which the cores a search runs on share between them. Held as arrays as
 long as the index (8.1 MB for this container's `/`, against 1.04 MB packed), the same searches took 11 to 168 ms
 here on the same day (`report` 39 to 42 ms, `is:dir` 22 to 25 ms, `work/2024/ *` 15 ms, `*.jpg` 145 to 168 ms; and
-`r/2024/p` 331 to 391 ms). So unpacking adds 20 to 70 ms to a search of three million entries in this container,
-whose four processors share the work poorly; what it adds on a machine of many cores is for `prism measure` to say
-there, which also runs each search on one thread, so that the two times say how well the cores share it.
+`r/2024/p` 331 to 391 ms). So a search that finds little pays the unpacking over what it paid then, 10 to 20 ms
+of three million entries in this container, whose four processors share the work poorly; one that finds much is
+quicker than it was then, since the first results were kept by each slice at that time and are kept by each core
+now. What unpacking adds on a machine of many cores is for `prism measure` to say there, which also runs each search
+on one thread, so that the two times say how well the cores share it.
 
 A search after a text looks for it in all of a chunk's names at once before it looks at any entry (docs/plan.md,
 "In memory, and on disk"), passes over the chunks it is nowhere in, and in the others tests only the entries it is in
 the names of. This made-up tree shows little of that, since what its searches are after is in nearly every chunk of
-it: `report` went from 65 to 69 ms to these. Over the files of a real machine, where a word is in few chunks, it is
+it: `report` went from 65 to 69 ms to 49 to 60 ms by it. Over the files of a real machine, where a word is in few chunks, it is
 most of the difference (`prism measure` says, for the index there is).
 
 A glob that is one text with `*` about it (`*.jpg`, `report*`) is not matched as a glob: it is that text found, or

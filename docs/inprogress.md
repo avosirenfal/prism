@@ -56,8 +56,8 @@ or out of minutes, for the repository.
 **The index of `/`** in this container: 192,965 entries (its caches, build trees and pseudo file systems left out),
 indexed in 1.0 s on 4 processors, held in 1.04 MB, written to a file of 909 KB, read back in 45 ms; a search for a
 word takes 5 ms, a glob 12 ms (`prism measure`). **A made-up index of 3,000,000 entries** (`SearchBenchmark`):
-searches, their results ranked and ordered, from 30 ms (`dir:project*:1 =readme`) to 161 ms (`type:image`, which
-finds over a million), a regex over paths 391 to 422 ms; its file is 11.3 MB, written in 0.07 s and read in 0.25 s
+searches, their results ranked and ordered, from 32 ms (`dir:project*:1 =readme`) to 95 ms (`img_[0-9]*`, which
+finds over a million), a regex over paths 250 to 375 ms; its file is 11.3 MB, written in 0.07 s and read in 0.25 s
 (docs/search.md has every query's time, and what holding the index packed costs a search). Reading a query's text: 30,000 random texts read and searched for in
 0.4 s.
 

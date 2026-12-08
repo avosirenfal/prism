@@ -6,6 +6,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import java.util.BitSet
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ForkJoinPool
 import java.util.concurrent.ForkJoinTask
 import java.util.regex.Pattern
@@ -140,8 +141,14 @@ fun Query.named(context: SearchContext = SearchContext()): List<Where> =
 fun Index.search(query: Query, context: SearchContext = SearchContext()): Searched =
 	searched(query, context, CHUNKS_A_SLICE)
 
-/** How many chunks of a block a search gives a core at a time: a slice of it, walked on that core. */
-internal const val CHUNKS_A_SLICE = 16
+/**
+ * How many chunks of a block a search gives a core at a time: a slice of it, walked on that core. Few, so that the
+ * cores are each left with as much to do as the others whatever part of the block the work is in.
+ */
+internal const val CHUNKS_A_SLICE = 4
+
+/** The most chunks a slice may be asked to be ([searched]). */
+internal const val MOST_CHUNKS_A_SLICE = 16
 
 /**
  * [search], with each block walked [chunks] chunks at a time: what measuring a search asks, to see what the size of a
@@ -277,8 +284,8 @@ private class Plan(
 	 * entries at a time, each slice on one core.
 	 */
 	fun run(index: Index, placed: Int, slice: Int = SLICE): Results.Part {
-		require(slice in Chunks.EACH..SLICE && slice % Chunks.EACH == 0) {
-			"a slice is whole chunks, 16 at most"
+		require(slice in Chunks.EACH..LONGEST && slice % Chunks.EACH == 0) {
+			"a slice is whole chunks, $MOST_CHUNKS_A_SLICE at most"
 		}
 
 		val block = index.placed[placed].block
@@ -299,38 +306,43 @@ private class Plan(
 				context.now,
 			)
 
-		val slices =
-			if (block.size <= slice)
-				listOf(Walk(block, hidden, checks, ranker).run(0, block.size))
-			else
-				IntStream
-					.range(0, (block.size + slice - 1) / slice)
-					.parallel()
-					.mapToObj {
-						Walk(block, hidden, checks, ranker).run(
-							it * slice,
-							minOf(
-								block.size,
-								(it + 1) * slice,
-							),
-						)
-					}.toList()
+		// One for each core that walks, taken up for a slice and put back after it: what a core keeps of one slice
+		// says what is not worth keeping of its next.
+		val firsts = ConcurrentLinkedQueue<Firsts>()
 
-		return Results.Part(
-			index,
-			placed,
+		fun walked(from: Int, to: Int): Hits {
+			val first = firsts.poll() ?: Firsts(Results.EXACT)
+
+			return Walk(
+				block,
+				hidden,
+				checks,
+				ranker,
+				first,
+			).run(from, to).also { firsts += first }
+		}
+
+		val hits =
 			Hits.joined(
-				slices.map {
-					it.hits
-				},
-			),
-			First.joined(slices),
-		)
+				if (block.size <= slice)
+					listOf(walked(0, block.size))
+				else
+					IntStream
+						.range(0, (block.size + slice - 1) / slice)
+						.parallel()
+						.mapToObj { walked(it * slice, minOf(block.size, (it + 1) * slice)) }
+						.toList(),
+			)
+
+		return Results.Part(index, placed, hits, First.joined(firsts.map { it.kept() }, hits))
 	}
 
 	companion object {
 		/** How many entries a walk takes at a time, a slice of a block walked on one core: some chunks, whole. */
 		const val SLICE = CHUNKS_A_SLICE * Chunks.EACH
+
+		/** The most entries a slice may be. */
+		const val LONGEST = MOST_CHUNKS_A_SLICE * Chunks.EACH
 
 		fun of(asked: Query, context: SearchContext, index: Index): Planning {
 			// What is searched for is what the query is aimed at: the folders, for one of folder terms alone.
@@ -1050,12 +1062,6 @@ private class Apart(
 	override val folded: ByteArray = Fold.folded(original)
 }
 
-/** What a walk found: the entries, each with its score, and the first of them by score and name ([Firsts]). */
-internal class Walked(
-	val hits: Hits,
-	val first: List<First>,
-)
-
 /**
  * One walk of a slice of a block, a chunk at a time: the folders it is in, as a stack of levels from the top (level
  * 0 is `/`, before any ancestor), and each [AncestralCheck]'s state at each. The one place a search keeps anything
@@ -1071,6 +1077,8 @@ private class Walk(
 	private val hidden: Ranges,
 	private val checks: Array<Check>,
 	private val ranker: Ranker,
+	/** Where the first of what is found by score and name are kept: this walk's for as long as it runs. */
+	private val first: Firsts,
 ) {
 	/** An array, as [checks] is: gone through for every folder the walk enters. */
 	private val ancestral: Array<AncestralCheck> =
@@ -1095,6 +1103,9 @@ private class Walk(
 
 	/** The longest of them: every place it is at in a chunk's names is found, and only the entries there are tested. */
 	private val longest: ByteArray? = needs.maxByOrNull { it.size }
+
+	/** The rest of them: looked for only where [longest] is, and only up to the first place each is at. */
+	private val others: Array<ByteArray> = needs.filter { it !== longest }.toTypedArray()
 
 	/** Where [longest] is in the chunk being walked, as [Chunk.places] writes it. */
 	private val places = IntArray(if (longest == null) 0 else Chunks.EACH)
@@ -1134,11 +1145,10 @@ private class Walk(
 	 * The entries from [from], which is a chunk's first, up to [to] that pass every check, each with its score, in
 	 * the block's order.
 	 */
-	fun run(from: Int, to: Int): Walked {
+	fun run(from: Int, to: Int): Hits {
 		// What is found is written where this thread keeps what it finds, and copied out once at the length it came
 		// to: a list that grows would be copied each time it doubled, for every slice of every search.
 		val found = FOUND.get()
-		val first = Firsts(Results.EXACT)
 		val read = CHUNK.get()
 		var count = 0
 
@@ -1160,10 +1170,13 @@ private class Walk(
 
 			// A chunk whose names hold nothing of what is sought is passed over whole, with only its names read.
 			val sought =
-				if (longest == null || !block.chunks.holds(which, needs, read))
+				if (longest == null)
 					0
 				else
-					read.places(longest, places)
+					block.chunks
+						.places(which, longest, places, read)
+						.takeIf { it == 0 || block.chunks.holds(which, others, read) }
+						?: 0
 
 			if (longest != null && sought == 0) {
 				entry = (which + 1) * Chunks.EACH
@@ -1203,7 +1216,7 @@ private class Walk(
 					if ((!marked || likely[at ushr 6] ushr at and 1L != 0L) && passes(at)) {
 						val score = ranker.score(chunk, at, depth + 1, hiddenAt[depth])
 
-						first.offer(score, count, folded, chunk.nameAt[at], chunk.nameAt[at + 1])
+						first.offer(score, entry, folded, chunk.nameAt[at], chunk.nameAt[at + 1])
 						found[count++] = Hit.of(entry, score).packed
 					}
 					if (chunk.end[at] > entry + 1)
@@ -1214,7 +1227,7 @@ private class Walk(
 		}
 		chunk = NO_CHUNK
 
-		return Walked(Hits.of(found, count), first.kept())
+		return Hits.of(found, count)
 	}
 
 	/**
@@ -1322,7 +1335,7 @@ private class Walk(
 		 * as the longest slice, and kept from one search to the next, so that walking makes nothing but what it
 		 * found.
 		 */
-		val FOUND: ThreadLocal<LongArray> = ThreadLocal.withInitial { LongArray(Plan.SLICE) }
+		val FOUND: ThreadLocal<LongArray> = ThreadLocal.withInitial { LongArray(Plan.LONGEST) }
 
 		/** The chunk each thread that walks reads every chunk into, kept from one search to the next as well. */
 		val CHUNK: ThreadLocal<Chunk> = ThreadLocal.withInitial { Chunk(Chunks.EACH) }
@@ -1492,6 +1505,9 @@ private class PathEntryCheck(
 	negated: Boolean,
 ) : AncestralCheck(slot, negated) {
 	override val cost: Int = 4
+
+	// The entry's own name is to match, as a name check's is.
+	override val needs: ByteArray? = matching.held.takeUnless { negated }
 
 	override val initial: Long = nfa.initial
 

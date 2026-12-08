@@ -114,6 +114,13 @@ internal class Chunks private constructor(
 	fun holds(chunk: Int, needles: Array<ByteArray>, into: Chunk): Boolean =
 		into.holds(packed[chunk], needles)
 
+	/**
+	 * Every place [needle] is at in the names of the [chunk]th chunk, folded, as [Chunk.places] writes them to
+	 * [places]. The names are unpacked into [into] and kept there, as [holds] keeps them.
+	 */
+	fun places(chunk: Int, needle: ByteArray, places: IntArray, into: Chunk): Int =
+		into.also { it.named(packed[chunk]) }.places(needle, places)
+
 	/** The last chunks asked for by [holding], each where its number puts it. */
 	private val lately = AtomicReferenceArray<Chunk?>(minOf(SLOTS, count))
 
@@ -776,29 +783,34 @@ internal class Chunk(
 	 * read for it, and are still there for a [fill] of the same chunk; nothing else of that chunk is here until then.
 	 */
 	fun holds(packed: Chunks.Packed, needles: Array<ByteArray>): Boolean {
-		if (this.packed !== packed || !named) {
-			// How long the names are is in their shape, which is not read; what packed them says it too.
-			val length = Zstd.getFrameContentSize(packed.names).toInt()
-
-			this.packed = packed
-			told = false
-			stamped = false
-			numbered = false
-			named = false
-			if (names.size < length)
-				names = ByteArray(roomFor(length))
-			require(unpack(packed.names, names, length) == length) {
-				"a chunk's names are not as long as said"
-			}
-			nameBytes = length
-			named = true
-		}
-
+		named(packed)
 		for (needle in needles)
 			if (!Sought.holds(names, nameBytes, needle))
 				return false
 
 		return true
+	}
+
+	/** The names [packed] holds, folded, read: nothing else of that chunk is here until a [fill] of it. */
+	fun named(packed: Chunks.Packed) {
+		if (this.packed === packed && named)
+			return
+
+		// How long the names are is in their shape, which is not read; what packed them says it too.
+		val length = Zstd.getFrameContentSize(packed.names).toInt()
+
+		this.packed = packed
+		told = false
+		stamped = false
+		numbered = false
+		named = false
+		if (names.size < length)
+			names = ByteArray(roomFor(length))
+		require(unpack(packed.names, names, length) == length) {
+			"a chunk's names are not as long as said"
+		}
+		nameBytes = length
+		named = true
 	}
 
 	/**

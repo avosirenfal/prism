@@ -630,6 +630,29 @@ class ChunksTest {
 	}
 
 	@Test
+	fun whatASearchFindsAndItsOrderAreTheSameHoweverManyChunksACoreIsGiven() {
+		val index = Index.of(block)
+
+		for (word in listOf("e", "file", "n3", "bottom")) {
+			val query = query { +word(word) }
+
+			fun ordered(chunks: Int): List<Where> =
+				(index.searched(query, SearchContext(), chunks) as Searched.Found).results.map {
+					it.where
+				}
+
+			// Shared out among the cores in slices of one size and then of others, which they take in whatever
+			// order: the first of what is found are the same ones, in the same order, each time.
+			val most = ordered(MOST_CHUNKS_A_SLICE)
+
+			repeat(3) {
+				for (chunks in listOf(1, CHUNKS_A_SLICE))
+					assertEquals(most, ordered(chunks)) { "$word, $chunks chunks a slice" }
+			}
+		}
+	}
+
+	@Test
 	fun aGlobOfOneTextFindsWhatTheSameGlobMatchedAsAGlobDoes() {
 		val index = Index.of(block)
 

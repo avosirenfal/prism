@@ -38,6 +38,24 @@ internal class Hits(
 
 	operator fun get(at: Int): Hit = Hit(packed[at])
 
+	/** Where among these [entry] is, which is one of them: they are in the block's order, so found by halving. */
+	fun placeOf(entry: Int): Int {
+		tailrec fun within(from: Int, to: Int): Int {
+			check(from < to) { "an entry kept among the first is one that was found" }
+
+			val middle = (from + to) ushr 1
+			val there = Hit(packed[middle]).entry
+
+			return when {
+				there == entry -> middle
+				there < entry -> within(middle + 1, to)
+				else -> within(from, middle)
+			}
+		}
+
+		return within(0, packed.size)
+	}
+
 	companion object {
 		/** The first [count] of [found], as they are now: [found] is whoever found them's to write over. */
 		fun of(found: LongArray, count: Int): Hits = Hits(found.copyOf(count))
@@ -56,16 +74,17 @@ internal class Hits(
 }
 
 /**
- * One of the first of what was found, by score and then by name: which of what was found it is ([at]: how far into
- * the walk's, then the part's, then all the results', as they are joined), with its score and its name, folded. The
- * name is the walk's copy: what puts the first results in order is read from these, and never from the block again.
+ * One of the first of what was found, by score and then by name: which of what was found it is ([at]: the entry of
+ * its block, as a walk keeps it; then how far into its part's hits, and then into all the results', as they are
+ * joined), with its score and its name, folded. The name is the walk's copy: what puts the first results in order
+ * is read from these, and never from the block again.
  */
 internal class First(
 	val at: Int,
 	val score: Int,
 	val name: ByteArray,
 ) {
-	/** This, counted from [by] further back: one of a slice as one of its part, or of a part as one of them all. */
+	/** This, counted from [by] further back: one of a part as one of them all. */
 	fun moved(by: Int): First =
 		if (by == 0)
 			this
@@ -86,22 +105,23 @@ internal class First(
 				}
 			}
 
-		/** The first of what [slices] found, which are of one block and in its order, as the first of them all. */
-		fun joined(slices: List<Walked>): List<First> =
-			slices.singleOrNull()?.first
-				?: slices
-					.runningFold(0) { before, slice -> before + slice.hits.size }
-					.zip(slices) { before, slice -> slice.first.map { it.moved(before) } }
-					.flatten()
-					.sortedWith(ORDER)
-					.take(Results.EXACT)
+		/**
+		 * The first of a block's [hits], from what each of those who walked it [kept] of the entries it found: each
+		 * by where it is among the hits.
+		 */
+		fun joined(kept: List<List<First>>, hits: Hits): List<First> =
+			(kept.singleOrNull() ?: kept.flatten().sortedWith(ORDER).take(Results.EXACT))
+				.map { First(hits.placeOf(it.at), it.score, it.name) }
 	}
 }
 
 /**
- * The first [most] of what a walk finds, by score and then name ([First.ORDER]), kept as it goes: each entry found
- * is offered once, while its name is there to be read, and one that comes after the last of those kept is passed
- * over with one look. It is changed, and is one walk's.
+ * The first [most] of the entries of a block that walks find, by score and then name and then entry
+ * ([First.ORDER]), kept as they go: each entry found is offered once, while its name is there to be read, and one
+ * that comes after the last of those kept is passed over with one look. The slices of a block that one core walks
+ * are offered to the same one, one slice after another and in any order, so there are as many of these as cores and
+ * not as slices, and each has seen enough to pass over nearly all it is offered. It is changed, and is one thread's
+ * at a time.
  */
 internal class Firsts(
 	private val most: Int,
@@ -111,31 +131,37 @@ internal class Firsts(
 	/** The last of the first [most] offered so far, once there have been more than that. */
 	private var last: First? = null
 
-	/** What was found [at]th, of [score], named as [names] has it folded from [from] to [to]. */
+	/** The [entry] found, of [score], named as [names] has it folded from [from] to [to]. */
 	fun offer(
 		score: Int,
-		at: Int,
+		entry: Int,
 		names: ByteArray,
 		from: Int,
 		to: Int,
 	) {
 		val last = last
 
-		// What is offered comes after everything offered before it, so one named as the last is comes after it.
 		if (last != null &&
-			(
-				score < last.score ||
-					(
-						score == last.score &&
-							Results.byNameOrder(names, from, to, last.name, 0, last.name.size) >= 0
-					)
-			)
+			(score < last.score || (score == last.score && after(entry, names, from, to, last)))
 		)
 			return
 
-		kept += First(at, score, names.copyOfRange(from, to))
+		kept += First(entry, score, names.copyOfRange(from, to))
 		if (kept.size == most * 2)
 			cut()
+	}
+
+	/** Whether [entry], named so, comes after [last], which scored the same: by name, and by entry where named alike. */
+	private fun after(
+		entry: Int,
+		names: ByteArray,
+		from: Int,
+		to: Int,
+		last: First,
+	): Boolean {
+		val order = Results.byNameOrder(names, from, to, last.name, 0, last.name.size)
+
+		return order > 0 || (order == 0 && entry > last.at)
 	}
 
 	private fun cut() {
