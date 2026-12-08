@@ -16,15 +16,16 @@ import prism.shared.Snapshot
 
 /*
  * The index's file (docs/format.md says it byte by byte): a header, then frames. The first frame is a snapshot of the
- * index, compacted, its blocks written column by column; every frame after it is a batch of changes, appended as the
- * index is flushed. A frame's payload is compressed (zstd) and checked (CRC-32C), so a frame cut short by a
- * crash, or damaged, is found, and it and what follows it are dropped: the index is what the frames before it say.
- * Now and then the file is compacted: written anew, as one snapshot, beside the old, and renamed over it.
+ * index, compacted, each block written as the chunks it is held in; every frame after it is a batch of changes,
+ * appended as the index is flushed. A frame's payload is compressed (zstd) and checked (CRC-32C), so a frame cut
+ * short by a crash, or damaged, is found, and it and what follows it are dropped: the index is what the frames
+ * before it say. Now and then the file is compacted: written anew, as one snapshot, beside the old, and renamed over
+ * it.
  *
- * Reading a file is reading each frame's payload into memory, decompressing it, and making the columns from it: a
- * block's entries are laid out in preorder and written so (their depths, their names' lengths, their names, their
- * kinds, their inodes, their devices, when each was first seen), so reading them back makes the block's arrays
- * directly, with nothing to sort or link.
+ * A block is held packed, a chunk of entries at a time ([Chunks]), and its chunks are written as they are held. So
+ * reading a file is reading each frame's payload into memory and copying each chunk's bytes out of it: no array as
+ * long as the index is made, at any point. Every chunk is then read through once, to check that what was read is a
+ * tree, which is all that reading a block costs.
  */
 
 /** What reading an index's file gave. */
@@ -53,17 +54,17 @@ object IndexFile {
 	private val MAGIC = "PRISMIDX".encodeToByteArray()
 
 	/**
-	 * 4: when each entry was first seen, and nothing of what was picked, which is kept on its own ([UsageFile]).
-	 * (3 had no first sightings, and kept picks; 2 had a stat's device numbers alone; 1 was compressed with DEFLATE,
-	 * and had no inodes.)
+	 * 5: a block as the chunks it is held in, each packed already. (4 had a block column by column, and the columns
+	 * compressed together; 3 had no first sightings, and kept picks; 2 had a stat's device numbers alone; 1 was
+	 * compressed with DEFLATE, and had no inodes.)
 	 */
-	private const val VERSION: Short = 4
+	private const val VERSION: Short = 5
 
-	/** How hard a snapshot is compressed: written now and then, read at every start, so worth more time than a change. */
-	private const val SNAPSHOT_LEVEL = 9
-
-	/** How hard a frame of changes is compressed: written at every flush. */
-	private const val CHANGES_LEVEL = 3
+	/**
+	 * How hard a frame is compressed. A block's chunks are packed before they are written, so there is little for
+	 * this to do but pass them through; it is what packs the rest (places, devices, where each chunk starts).
+	 */
+	private const val LEVEL = 3
 	private const val HEADER = 16
 	private const val FRAME_HEADER = 16
 
@@ -212,16 +213,7 @@ object IndexFile {
 
 	/** A frame: kind, three zeros, the payload's length, the stored length, the stored bytes' CRC-32C, the stored bytes. */
 	private fun frame(kind: Byte, payload: ByteArray): ByteArray {
-		val stored =
-			Zstd.compress(
-				payload,
-				if (kind ==
-					SNAPSHOT
-				)
-					SNAPSHOT_LEVEL
-				else
-					CHANGES_LEVEL,
-			)
+		val stored = Zstd.compress(payload, LEVEL)
 
 		val crc = CRC32C().also { it.update(stored) }
 
@@ -324,11 +316,10 @@ object IndexFile {
 		}
 
 	/**
-	 * A block, column by column: its root, its devices, then for each entry in turn its depth (as the step from the
-	 * entry before), its name's length, then all the names, all the kinds, every inode (as the step from the entry
-	 * before's), all the devices, and when each was first seen (as the step from the entry before's). Columns of like
-	 * values side by side are what compresses well: depths step by -1, 0 or 1, kinds are a handful of values, entries
-	 * made together have inodes close together, and most entries were seen when their root was first indexed.
+	 * A block: its root, its devices, how many entries it has, and then its chunks as it holds them ([Chunks]), each
+	 * where it starts (its first entry and the folders that is in: which entries, where each ends, and their names)
+	 * and then its streams, already packed, byte for byte. So what is written is what is held, and reading it back
+	 * is copying it.
 	 */
 	private fun written(out: Out, block: Block) {
 		out.bytes(block.root.bytes)
@@ -342,40 +333,21 @@ object IndexFile {
 		}
 		out.count(block.size)
 
-		val columns = block.columns()
-		val depth = IntArray(block.size)
+		for (chunk in block.chunks.packed) {
+			val head = chunk.head
 
-		for (entry in 1 until block.size) {
-			depth[entry] = depth[columns.parent[entry]] + 1
-			out.signed(depth[entry] - depth[entry - 1])
+			out.count(head.entries.size)
+			head.entries.forEach(out::count)
+			head.ends.forEach(out::count)
+			head.names.forEach(out::bytes)
+			for (stream in streamsOf(chunk))
+				out.bytes(stream)
 		}
-		for (entry in 0 until block.size)
-			out.count(columns.nameAt[entry + 1] - columns.nameAt[entry])
-		out.raw(columns.names)
-		out.raw(columns.kinds)
-		for (entry in 0 until block.size)
-			out.signed(
-				columns.inodes[entry] - (
-					if (entry == 0)
-						0
-					else
-						columns.inodes[entry - 1]
-				),
-			)
-		for (entry in 0 until block.size)
-			out.count(columns.device[entry].toInt() and 0xFFFF)
-		for (entry in 0 until block.size)
-			out.signed(
-				seenOf(columns.seen[entry]) -
-					if (entry == 0)
-						0
-					else
-						seenOf(columns.seen[entry - 1]),
-			)
 	}
 
-	/** A first sighting's seconds, which [Seen] keeps unsigned in an Int, as the number they are. */
-	private fun seenOf(seen: Int): Long = seen.toLong() and 0xFFFFFFFFL
+	/** A chunk's streams, in the order they are written in. */
+	private fun streamsOf(chunk: Chunks.Packed): List<ByteArray> =
+		listOf(chunk.shape, chunk.names, chunk.case, chunk.seen, chunk.device, chunk.inodes)
 
 	private fun blockOf(read: In): Block {
 		val root = whereOf(read.bytes())
@@ -390,50 +362,41 @@ object IndexFile {
 			}
 
 		val size = read.count()
-		val parent = IntArray(size)
-		val open = IntBuilder()
+		val count = (size.toLong() + Chunks.EACH - 1) / Chunks.EACH
 
-		// Each entry's parent is the nearest entry before it one level up, which is on the stack of open folders.
-		parent[0] = -1
-		open.add(0)
-		for (entry in 1 until size) {
-			val depth = open.size - 1 + read.signed()
+		// More chunks than there are bytes for is of no file this wrote: found before room is made for them.
+		if (count > read.left)
+			throw IOException("a block of $size entries in ${read.left} bytes")
 
-			if (depth < 1 || depth > open.size)
-				throw IOException("entry $entry is $depth deep, under ${open.size} open folders")
-			open.truncate(depth)
-			parent[entry] = open[depth - 1]
-			open.add(entry)
-		}
+		val chunks =
+			List(count.toInt()) {
+				val deep = read.count()
 
-		val nameAt = IntArray(size + 1)
+				// A head longer than the payload is of no file this wrote: found before room is made for it.
+				if (deep > read.left)
+					throw IOException("a chunk that starts $deep folders deep")
 
-		for (entry in 0 until size)
-			nameAt[entry + 1] = nameAt[entry] + read.count()
+				val head =
+					Chunks.Head(
+						IntArray(deep) { read.count() },
+						IntArray(deep) { read.count() },
+						List(deep) { read.present() },
+					)
 
-		val names = read.raw(nameAt[size])
-		val kinds = read.raw(size)
-		val inodes = LongArray(size)
+				Chunks.Packed(
+					head,
+					shape = read.present(),
+					names = read.present(),
+					case = read.present(),
+					seen = read.present(),
+					device = read.present(),
+					inodes = read.present(),
+				)
+			}
 
-		for (entry in 0 until size)
-			inodes[entry] = read.signedLong() + (
-				if (entry == 0)
-					0
-				else
-					inodes[entry - 1]
-			)
-
-		val device = ShortArray(size) { read.count().toShort() }
-		val seen = IntArray(size)
-		var last = 0L
-
-		for (entry in 0 until size) {
-			last += read.signedLong()
-			seen[entry] = last.toInt()
-		}
-
+		// A block is checked as it is made, whatever it is made from: chunks that are no tree are no block.
 		return try {
-			Block(root, parent, nameAt, names, kinds, inodes, device, devices, seen)
+			Block.read(root, devices, Chunks.read(size, chunks))
 		} catch (wrong: IllegalArgumentException) {
 			throw IOException("a block that is not one: ${wrong.message}", wrong)
 		}
@@ -519,6 +482,12 @@ object IndexFile {
 				else
 					raw(it - 1)
 			}
+
+		/** Bytes that are there, however few. */
+		fun present(): ByteArray = bytes() ?: throw IOException("bytes that are not there")
+
+		/** How many bytes are left to read. */
+		val left: Int get() = bytes.size - at
 
 		private fun unsigned(): Long {
 			var value = 0L

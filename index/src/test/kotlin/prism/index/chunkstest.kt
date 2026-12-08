@@ -1,5 +1,6 @@
 package prism.index
 
+import com.github.luben.zstd.Zstd
 import kotlin.random.Random
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -345,6 +346,205 @@ class ChunksTest {
 		twice.add(top, "a".encodeToByteArray(), Kind.File, devices[0], 2)
 		twice.add(top, "a".encodeToByteArray(), Kind.File, devices[0], 3)
 		assertThrows(IllegalArgumentException::class.java) { twice.built() }
+	}
+
+	private fun Chunks.Packed.with(
+		head: Chunks.Head = this.head,
+		shape: ByteArray = this.shape,
+		names: ByteArray = this.names,
+		inodes: ByteArray = this.inodes,
+	) = Chunks.Packed(head, shape, names, case, seen, device, inodes)
+
+	private fun Chunks.Head.with(
+		entries: IntArray = this.entries,
+		ends: IntArray = this.ends,
+		names: List<ByteArray> = this.names,
+	) = Chunks.Head(entries, ends, names)
+
+	/** A stream unpacked, [change]d, and packed again. */
+	private fun repacked(stream: ByteArray, change: (ByteArray) -> ByteArray): ByteArray =
+		Zstd.compress(
+			change(Zstd.decompress(stream, Zstd.getFrameContentSize(stream).toInt())),
+			3,
+		)
+
+	/** The block that [packed] are, read as a file's chunks are: checked to be one. */
+	private fun read(
+		packed: List<Chunks.Packed>,
+		size: Int = block.size,
+		on: List<Device> = block.devices,
+	): Block = Block.read(block.root, on, Chunks.read(size, packed))
+
+	/** [block]'s chunks, the one at [which] made [other]. */
+	private fun but(
+		which: Int,
+		other: (Chunks.Packed) -> Chunks.Packed,
+	): List<Chunks.Packed> =
+		block.chunks.packed.mapIndexed { at, it ->
+			if (at == which)
+				other(it)
+			else
+				it
+		}
+
+	@Test
+	fun chunksReadAreTheBlockTheyWereWrittenFrom() {
+		assertEquals(block, read(block.chunks.packed))
+	}
+
+	@Test
+	fun chunksThatAreNoTreeAreNoBlock() {
+		val packed = block.chunks.packed
+		val last = { head: Chunks.Head -> head.depth }
+
+		val wrong: Map<String, () -> Block> =
+			mapOf(
+				"a chunk that starts in a folder ending elsewhere" to {
+					read(
+						but(5) {
+							it.with(
+								head =
+									it.head.with(
+										ends =
+											it.head.ends.copyOf().also { ends ->
+												ends[1]++
+											},
+									),
+							)
+						},
+					)
+				},
+				"a chunk whose first entry ends elsewhere" to {
+					read(
+						but(5) {
+							it.with(
+								head =
+									it.head.with(
+										ends =
+											it.head.ends.copyOf().also { ends ->
+												ends[last(it.head)]++
+											},
+									),
+							)
+						},
+					)
+				},
+				"a chunk that starts in another folder" to {
+					read(
+						but(5) {
+							it.with(
+								head =
+									it.head.with(
+										entries =
+											it.head.entries.copyOf().also { entries ->
+												entries[1]++
+											},
+									),
+							)
+						},
+					)
+				},
+				"a chunk that starts in a folder named otherwise" to {
+					read(
+						but(5) {
+							it.with(
+								head =
+									it.head.with(
+										names =
+											listOf("other".encodeToByteArray()) + it.head.names.drop(1),
+									),
+							)
+						},
+					)
+				},
+				"a chunk that starts less deep than it does" to {
+					read(
+						but(5) {
+							it.with(
+								head =
+									Chunks.Head(
+										it.head.entries.copyOf(it.head.depth),
+										it.head.ends.copyOf(it.head.depth),
+										it.head.names.dropLast(1),
+									),
+							)
+						},
+					)
+				},
+				"a shape cut short" to {
+					read(
+						but(7) { it.with(shape = repacked(it.shape) { raw -> raw.copyOf(raw.size - 1) }) },
+					)
+				},
+				"a shape with more after it" to {
+					read(but(7) { it.with(shape = repacked(it.shape) { raw -> raw + 0 }) })
+				},
+				"a folder said to hold more than it does" to {
+					// The last of the first chunk's shape is how many entries its last folder holds.
+					read(
+						but(0) {
+							it.with(
+								shape =
+									repacked(it.shape) { raw ->
+										raw.copyOf().also { bytes ->
+											bytes[
+												bytes.size -
+													1,
+											]++
+										}
+									},
+							)
+						},
+					)
+				},
+				"a shape that is no stream" to
+					{ read(but(7) { it.with(shape = byteArrayOf(1, 2, 3)) }) },
+				"inodes cut short" to {
+					read(
+						but(
+							7,
+						) { it.with(inodes = repacked(it.inodes) { raw -> raw.copyOf(raw.size - 1) }) },
+					)
+				},
+				"inodes with more after them" to {
+					read(but(7) { it.with(inodes = repacked(it.inodes) { raw -> raw + 0 }) })
+				},
+				"names cut short" to {
+					read(
+						but(7) { it.with(names = repacked(it.names) { raw -> raw.copyOf(raw.size - 1) }) },
+					)
+				},
+				"names folded that hold a capital" to {
+					read(
+						but(7) {
+							it.with(
+								names =
+									repacked(it.names) { raw ->
+										raw.copyOf().also { bytes ->
+											val at =
+												bytes.indexOfFirst { byte ->
+													byte in
+														'a'.code.toByte()..'z'.code.toByte()
+												}
+
+											bytes[at] = (bytes[at] - 32).toByte()
+										}
+									},
+							)
+						},
+					)
+				},
+				"two chunks, each where the other was" to {
+					read(packed.take(3) + packed[4] + packed[3] + packed.drop(5))
+				},
+				"a chunk too few" to { read(packed.dropLast(1)) },
+				"an entry more than the chunks hold" to { read(packed, size = block.size + 1) },
+				"entries on a device the block is not on" to
+					{ read(packed, on = block.devices.take(1)) },
+			)
+
+		for ((what, made) in wrong)
+			assertThrows(IllegalArgumentException::class.java, { made() }, what)
 	}
 
 	/** The entries of [made] whose names' stems, folded, hold [word]: what a bare word of a query asks for. */

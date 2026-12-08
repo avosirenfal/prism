@@ -141,10 +141,12 @@ entries out hides them (each block keeps the ranges it no longer holds), and put
 own beside the others. Compacting makes one block of each root again. A search reads the blocks as they are, so it
 finds the same before and after.
 
-The file is one compressed snapshot, written whole once an hour and as the daemon closes (docs/format.md says it byte
-by byte; it once had frames of changes appended after the snapshot, which are still read). An earlier plan was
-a file mapped into memory as it is; the file is compressed instead (zstd), which makes it a fraction of the size, and
-reading it back is fast enough not to need mapping (under a third of a second for three million entries). Every change says what is
+The file is one snapshot, written whole once an hour and as the daemon closes (docs/format.md says it byte by byte;
+it once had frames of changes appended after the snapshot, which are still read). It holds each block as the chunks
+above, the bytes that are held in memory: writing it copies them out, and reading it copies them in and reads each
+chunk through once, to check that they are a tree (a quarter of a second for three million entries). An earlier plan
+was a file mapped into memory as it is; since what is held is packed, and small, there is nothing mapping it would
+save. Every change says what is
 so now (this entry and everything under it is as this tree says, or it is absent), so making one twice is making it
 once, and a frame read twice does no harm.
 

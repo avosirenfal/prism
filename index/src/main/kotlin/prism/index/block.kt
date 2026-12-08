@@ -227,23 +227,32 @@ class Block private constructor(
 		/** The bit that is set in a lower case letter of ASCII and not in its capital. */
 		private const val CASE = 0x20
 
+		/** The block at [root], on [devices], that [chunks] hold, as its file had them: once they are found to be one. */
+		fun read(root: Where, devices: List<Device>, chunks: Chunks): Block {
+			require(devices.size <= 0xFFFF) { "a block is on at most ${0xFFFF} devices" }
+
+			return Block(root, devices, chunks.checked(root, devices.size))
+		}
+
 		/**
-		 * [columns] packed, once they are checked to be a tree at [root] on [devices]: what is worked out of them on
-		 * the way (where each entry's tree ends, each name folded) is what packing them needs, and is let go of with
-		 * them.
+		 * [columns] packed, which are to be a tree at [root] on [devices]. What only arrays can get wrong is checked
+		 * here, before they are packed: that they are as long as each other, and that each entry's parent is a
+		 * folder it is still under, the arrays being in preorder. Everything else that makes a block one is checked
+		 * of the chunks they pack into ([Chunks.checked]), as it is of chunks a file held. What is worked out on the
+		 * way (where each entry's tree ends, each name folded) is what packing needs, and is let go of with them.
 		 */
 		private fun packed(root: Where, columns: Columns, devices: List<Device>): Chunks {
 			val size = columns.size
 			val parent = columns.parent
 			val nameAt = columns.nameAt
 			val names = columns.names
-			val kinds = columns.kinds
 			val end = IntArray(size) { it + 1 }
 			val folded = ByteArray(names.size)
 
 			require(size > 0) { "a block holds at least its root" }
 			require(
-				kinds.size == size && columns.inodes.size == size && columns.device.size == size &&
+				columns.kinds.size == size && columns.inodes.size == size &&
+					columns.device.size == size &&
 					columns.seen.size == size && nameAt.size == size + 1,
 			) {
 				"a block's columns are as long as each other"
@@ -252,25 +261,13 @@ class Block private constructor(
 				"a block's names are back to back"
 			}
 			require(parent[0] == -1) { "a block's first entry is its root" }
-			require(
-				java.util.Arrays.equals(names, 0, nameAt[1], root.name, 0, root.name.size),
-			) { "a block's root is named as its place is" }
 			require(devices.size <= 0xFFFF) { "a block is on at most ${0xFFFF} devices" }
 
 			val open = IntBuilder()
 
 			for (entry in 0 until size) {
-				val name = nameAt[entry + 1] - nameAt[entry]
-				val least =
-					if (entry == 0)
-						0
-					else
-						1
-
-				require(name in least..Short.MAX_VALUE) { "entry $entry's name is ${name}B long" }
-				require(kinds[entry] in 0 until KINDS.size) { "entry $entry is of no kind" }
-				require((columns.device[entry].toInt() and 0xFFFF) < devices.size) {
-					"entry $entry is on no device"
+				require(nameAt[entry + 1] >= nameAt[entry]) {
+					"entry $entry's name ends before it starts"
 				}
 
 				if (entry > 0) {
@@ -280,26 +277,6 @@ class Block private constructor(
 					while (top >= 0 && open[top] != parent[entry])
 						top--
 					require(top >= 0) { "entry $entry is not under its parent ${parent[entry]}" }
-					require(kinds[parent[entry]] == Chunks.DIRECTORY) {
-						"entry $entry is in something not a folder"
-					}
-
-					// The one open below the parent is the child before this one: named before it, as a child is
-					// found by its name among them.
-					if (top + 1 < open.size) {
-						val before = open[top + 1]
-
-						require(
-							java.util.Arrays.compareUnsigned(
-								names,
-								nameAt[before],
-								nameAt[before + 1],
-								names,
-								nameAt[entry],
-								nameAt[entry + 1],
-							) < 0,
-						) { "entry $entry is not named after the one before it in its folder" }
-					}
 					open.truncate(top + 1)
 				}
 				open.add(entry)
@@ -310,7 +287,7 @@ class Block private constructor(
 			for (entry in size - 1 downTo 1)
 				end[parent[entry]] = maxOf(end[parent[entry]], end[entry])
 
-			return Chunks.of(columns, end, folded)
+			return Chunks.of(columns, end, folded).checked(root, devices.size)
 		}
 
 		/**

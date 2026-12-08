@@ -53,11 +53,12 @@ or out of minutes, for the repository.
 
 ## Measured
 
-**The index of `/`** in this container: 185,359 entries (its caches, build trees and pseudo file systems left out),
-indexed in 1.6 s on 4 cores, written to a file of 540 KB, read back in 57 ms; a search for a word takes 2 ms, a glob
-7 ms. **A made-up index of 3,000,000 entries** (`SearchBenchmark`): searches, their results ranked and ordered, from
-9 ms (`is:dir`) to 76 ms (`*.jpg`, which finds over a million), a regex over paths 280 ms; its file is 8.4 MB, written
-in 1.2 s and read in 0.28 s (docs/search.md has every query's time). Reading a query's text: 30,000 random texts read and searched for in
+**The index of `/`** in this container: 192,965 entries (its caches, build trees and pseudo file systems left out),
+indexed in 1.0 s on 4 processors, held in 1.04 MB, written to a file of 909 KB, read back in 45 ms; a search for a
+word takes 5 ms, a glob 12 ms (`prism measure`). **A made-up index of 3,000,000 entries** (`SearchBenchmark`):
+searches, their results ranked and ordered, from 45 ms (`dir:project*:1 =readme`) to 217 ms (`*.jpg`, which finds
+over a million), a regex over paths 364 to 462 ms; its file is 11.3 MB, written in 0.07 s and read in 0.25 s
+(docs/search.md has every query's time, and what holding the index packed costs a search). Reading a query's text: 30,000 random texts read and searched for in
 0.4 s.
 
 **getdents64 against the JVM** (docs/scanning.md), `/usr`, 92,611 entries, warm caches, 4 cores: getdents64 takes

@@ -303,30 +303,40 @@ it costs one step per folder and one look per entry, never a climb up the tree p
 first; every one must pass, so the order changes nothing but the time. A block of more than 65,536 entries is cut into
 slices walked on every core, each slice starting its stack from the ancestors of its first entry.
 
-Measured on this project's development machine (4 cores), over a made-up tree of 3,000,000 entries
+Measured in this project's development container (4 processors), over a made-up tree of 3,000,000 entries
 (`./gradlew :index:test --tests prism.index.SearchBenchmark -Pindex.benchmark=3000000`), the best of seven runs of
-each, results ranked and ordered:
+each, results ranked and ordered. The benchmark was run twice, and both are given where they differ:
 
 | query | found | time |
 |---|---|---|
-| `report` | 33,414 | 19 ms |
-| `^img_2024` | 138,368 | 11 ms |
-| `*.jpg` | 1,106,888 | 76 ms |
-| `img_[0-9]*` | 1,106,888 | 37 ms |
-| `ext:pdf` | 264,251 | 29 ms |
-| `type:image` | 1,106,888 | 36 ms |
-| `is:dir` | 131,842 | 9 ms |
-| `dir:photos *.jpg` | 1,106,888 | 51 ms |
-| `dir:project*:1 =readme` | 13,878 | 17 ms |
-| `/home/*/Documents/ *` | 352,114 | 23 ms |
-| `work/2024/ *` | 34,467 | 12 ms |
-| `r/^img_\d{4}/` | 1,106,888 | 63 ms |
-| `r/2024/p` | 180,409 | 279 ms |
+| `report` | 33,414 | 71 to 75 ms |
+| `^img_2024` | 138,368 | 81 to 88 ms |
+| `*.jpg` | 1,106,888 | 214 to 217 ms |
+| `img_[0-9]*` | 1,106,888 | 209 to 220 ms |
+| `ext:pdf` | 264,251 | 90 to 98 ms |
+| `type:image` | 1,106,888 | 142 to 159 ms |
+| `is:dir` | 131,842 | 53 to 54 ms |
+| `dir:photos *.jpg` | 1,106,888 | 149 to 167 ms |
+| `dir:project*:1 =readme` | 13,878 | 45 to 52 ms |
+| `/home/*/Documents/ *` | 352,114 | 81 to 99 ms |
+| `work/2024/ *` | 34,467 | 44 to 58 ms |
+| `r/^img_\d{4}/` | 1,106,888 | 165 to 175 ms |
+| `r/2024/p` | 180,409 | 364 to 462 ms |
 
-Before results were ranked, the same searches took 5 to 55 ms (and `r/2024/p` 204 ms): scoring and ordering a million
-results costs some 20 to 30 ms more. The first run of each takes 60 to 320 ms more while the JVM compiles it, which a
-daemon pays once. A regex over paths is the slow one, since Java's regexes run over strings and every path is made
-into one; every other term reads bytes where they lie.
+Most of each is unpacking. The index holds its entries packed in chunks (docs/plan.md, "In memory, and on disk"),
+733 of them here, and a search unpacks each chunk it reads: its shape, and its names for anything that looks at a
+name or ranks what it found. On one thread, over the index of this container's own `/`, that is 30 to 50 µs a chunk
+for the shape and about 50 µs more for the names (`prism measure` says what it is for the index there is); at that
+rate it is some 60 ms of work for this tree, which the cores a search runs on share between them. Held as arrays as
+long as the index (8.1 MB for this container's `/`, against 1.04 MB packed), the same searches took 11 to 168 ms
+here on the same day (`report` 39 to 42 ms, `is:dir` 22 to 25 ms, `work/2024/ *` 15 ms, `*.jpg` 145 to 168 ms; and
+`r/2024/p` 331 to 391 ms). So unpacking adds 20 to 70 ms to a search of three million entries in this container,
+whose four processors share the work poorly; what it adds on a machine of many cores is for `prism measure` to say
+there.
+
+The first run of each takes up to 250 ms more while the JVM compiles it, which a daemon pays once. A regex over paths
+is the slow one, since Java's regexes run over strings and every path is made into one; every other term reads bytes
+where they lie.
 
 ## Which results come first
 

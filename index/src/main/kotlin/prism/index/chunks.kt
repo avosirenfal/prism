@@ -60,7 +60,8 @@ internal class Columns(
 /** A block's entries, packed in chunks of [EACH]: [size] of them. */
 internal class Chunks private constructor(
 	val size: Int,
-	private val packed: List<Packed>,
+	/** Each chunk, in turn: what the index's file holds of a block, byte for byte. */
+	val packed: List<Packed>,
 ) {
 	/** How many chunks there are. */
 	val count: Int get() = packed.size
@@ -177,6 +178,231 @@ internal class Chunks private constructor(
 		return null
 	}
 
+	/**
+	 * These, once they are found to be a tree at [root], on some of [devices] devices: what every block is made of,
+	 * whether its chunks were packed here or read from a file, so that nothing reads a block that is not one. Every
+	 * chunk is read, all of it, and gone through once: that each starts where the one before it left off, in the
+	 * folders it says it starts in; that an entry is in a folder, one level under it, and named after the one before
+	 * it there; and that what is under each ends where it is said to.
+	 */
+	fun checked(root: Where, devices: Int): Chunks =
+		also {
+			try {
+				Checking(root, devices).run()
+			} catch (wrong: IllegalArgumentException) {
+				throw wrong
+			} catch (wrong: RuntimeException) {
+				// Streams that are not what the chunks' own writing makes: read past their end, or into no array.
+				throw IllegalArgumentException("a block's chunks do not read: $wrong", wrong)
+			}
+		}
+
+	/**
+	 * One going through of every chunk, to check them ([checked]): the folders it is in, as a stack by depth, with
+	 * what is known of the last entry at each. It is changed as it goes, and is one call's.
+	 */
+	private inner class Checking(
+		private val root: Where,
+		private val devices: Int,
+	) {
+		private var open = IntArray(Chunk.OPEN)
+		private var ends = IntArray(Chunk.OPEN)
+		private var folder = BooleanArray(Chunk.OPEN)
+
+		/** Where in the chunk being read the last entry at each depth is; -1 where it was in a chunk before it. */
+		private var within = IntArray(Chunk.OPEN) { -1 }
+
+		/** The name of the last entry at each depth that was in a chunk before this one; null where there is none yet. */
+		private var named = arrayOfNulls<ByteArray>(Chunk.OPEN)
+
+		/** How deep the entry before is. */
+		private var deep = -1
+
+		/** Room to fold a chunk's names in again. */
+		private var again = ByteArray(0)
+
+		fun run() {
+			require(size > 0) { "a block holds at least its root" }
+			require(packed.size == (size + EACH - 1) / EACH) {
+				"a block of $size entries in ${packed.size} chunks"
+			}
+
+			val chunk = Chunk(EACH)
+
+			for (which in packed.indices) {
+				read(which, chunk)
+				lengths(chunk, packed[which])
+				folding(chunk)
+				for (at in 0 until chunk.count) {
+					entry(chunk, at)
+					if (at == 0)
+						started(chunk, packed[which].head)
+				}
+
+				// What is still open is known by its name from here on, the chunk it was read from being let go.
+				for (level in 0..deep)
+					if (within[level] >= 0) {
+						named[level] = chunk.nameOf(within[level])
+						within[level] = -1
+					}
+			}
+
+			for (level in 0..deep)
+				require(ends[level] == size) { "a folder ends past its block" }
+		}
+
+		/** That the chunk's streams are as long as its shape says, before any is read into arrays as long. */
+		private fun lengths(chunk: Chunk, packed: Packed) {
+			val names = chunk.nameAt[chunk.count]
+
+			for (at in 0 until chunk.count) {
+				val entry = chunk.first + at
+				val least =
+					if (entry == 0)
+						0
+					else
+						1
+
+				require(chunk.nameLength(at) in least..Short.MAX_VALUE) {
+					"entry $entry's name is ${chunk.nameLength(at)}B long"
+				}
+				require(chunk.kinds[at] in 0 until Block.KINDS.size) { "entry $entry is of no kind" }
+			}
+			require(Zstd.getFrameContentSize(packed.names) == names.toLong()) {
+				"a chunk's names are not as long as said"
+			}
+			require(
+				packed.case.isEmpty() || Zstd.getFrameContentSize(packed.case) == names.toLong(),
+			) {
+				"what folding changed of a chunk's names is not as long as they are"
+			}
+		}
+
+		/** That the names a search looks in are the names as they are, folded: what is found is what is then shown. */
+		private fun folding(chunk: Chunk) {
+			val length = chunk.nameAt[chunk.count]
+			val original = chunk.original
+
+			if (again.size < length)
+				again = ByteArray(length)
+			for (at in 0 until chunk.count)
+				Fold.fold(original, chunk.nameAt[at], chunk.nameAt[at + 1], again, chunk.nameAt[at])
+			require(java.util.Arrays.equals(again, 0, length, chunk.folded, 0, length)) {
+				"a chunk's names, folded, are not its names folded"
+			}
+		}
+
+		private fun entry(chunk: Chunk, at: Int) {
+			val entry = chunk.first + at
+			val depth = chunk.depth[at]
+			val end = chunk.end[at]
+
+			if (entry == 0) {
+				require(depth == 0) { "a block's first entry is its root" }
+				require(chunk.nameOf(0).contentEquals(root.name)) {
+					"a block's root is named as its place is"
+				}
+				require(end == size) { "a block is its root and what is under it" }
+			} else {
+				require(depth in 1..deep + 1) { "entry $entry is $depth deep, after one $deep deep" }
+				require(folder[depth - 1]) { "entry $entry is in something not a folder" }
+
+				// What was open as deep or deeper ends here, and what it is in goes on.
+				for (level in depth..deep)
+					require(ends[level] == entry) {
+						"what is under an entry does not end where it is said to"
+					}
+				require(
+					end > entry && end <= ends[depth - 1],
+				) { "entry $entry ends outside its folder" }
+
+				// The one before it in its folder is named before it, as a child is found by its name among them.
+				val before = within[depth]
+				val names = chunk.original
+
+				val order =
+					when {
+						before >= 0 ->
+							java.util.Arrays.compareUnsigned(
+								names,
+								chunk.nameAt[before],
+								chunk.nameAt[before + 1],
+								names,
+								chunk.nameAt[at],
+								chunk.nameAt[at + 1],
+							)
+						else ->
+							named[depth]?.let {
+								java.util.Arrays.compareUnsigned(
+									it,
+									0,
+									it.size,
+									names,
+									chunk.nameAt[at],
+									chunk.nameAt[at + 1],
+								)
+							} ?: -1
+					}
+
+				require(
+					order < 0,
+				) { "entry $entry is not named after the one before it in its folder" }
+			}
+			require(chunk.kinds[at] == DIRECTORY || end == entry + 1) {
+				"entry $entry holds entries, and is no folder"
+			}
+			require(chunk.device(at) < devices) { "entry $entry is on no device" }
+			chunk.inode(at)
+
+			if (depth + 2 > open.size)
+				grow()
+			open[depth] = entry
+			ends[depth] = end
+			folder[depth] = chunk.kinds[at] == DIRECTORY
+			within[depth] = at
+			// Nothing is in it yet: what was last a level down was in another folder.
+			within[depth + 1] = -1
+			named[depth + 1] = null
+			deep = depth
+		}
+
+		/**
+		 * That the chunk starts where it says it does: its head, which it was unpacked by, against the folders its
+		 * first entry has just been found to be in, the entry itself the last of them.
+		 */
+		private fun started(chunk: Chunk, head: Head) {
+			require(
+				head.entries.size == deep + 1 && head.ends.size == deep + 1 &&
+					head.names.size == deep + 1,
+			) {
+				"a chunk's start is not as deep as its first entry"
+			}
+
+			for (level in 0..deep) {
+				val name =
+					if (level == deep)
+						chunk.nameOf(0)
+					else
+						named[level]
+
+				require(
+					head.entries[level] == open[level] && head.ends[level] == ends[level] &&
+						name != null && head.names[level].contentEquals(name),
+				) { "a chunk does not start in the folders it says" }
+			}
+		}
+
+		private fun grow() {
+			val room = open.size * 2
+
+			open = open.copyOf(room)
+			ends = ends.copyOf(room)
+			folder = folder.copyOf(room)
+			within = within.copyOf(room).also { it.fill(-1, room / 2, room) }
+			named = named.copyOf(room)
+		}
+	}
+
 	/** These, with each entry first seen when [seen] says: everything else is shared with these. */
 	fun seenAs(seen: IntArray): Chunks {
 		require(seen.size == size) { "a block's columns are as long as each other" }
@@ -246,7 +472,10 @@ internal class Chunks private constructor(
 		/** How many entries a chunk holds, but the last, which holds what is left. */
 		const val EACH = 4096
 
-		private const val LEVEL = 3
+		/** [size] entries as the chunks [packed] say they are: not yet [checked], which what holds them must be. */
+		fun read(size: Int, packed: List<Packed>): Chunks = Chunks(size, packed)
+
+		const val LEVEL = 3
 
 		/** How many chunks are kept read for [holding]. */
 		private const val SLOTS = 8
@@ -468,6 +697,9 @@ internal class Chunk(
 	/** Where reading has got to, in what is being unpacked. */
 	private var cursor = 0
 
+	/** How many bytes the stream last unpacked is. */
+	private var length = 0
+
 	/** The names, folded to lower case, back to back. */
 	override val folded: ByteArray
 		get() {
@@ -598,7 +830,17 @@ internal class Chunk(
 					else
 						0
 				)
+		ended()
 	}
+
+	/**
+	 * That the stream just read was as long as what was read of it. One that is shorter was read on into whatever
+	 * these bytes held before, which is different each time: so it is no stream of a chunk, whatever it read as.
+	 */
+	private fun ended() =
+		require(cursor == length) {
+			"a chunk's stream is ${length}B, and $cursor were read of it"
+		}
 
 	private fun source(): Chunks.Packed =
 		checkNotNull(packed) {
@@ -610,7 +852,9 @@ internal class Chunk(
 
 		if (names.size < length)
 			names = ByteArray(roomFor(length))
-		unpack(source().names, names, length)
+		require(unpack(source().names, names, length) == length) {
+			"a chunk's names are not as long as said"
+		}
 		named = true
 	}
 
@@ -625,7 +869,9 @@ internal class Chunk(
 			// Never the folded names' own array, which it may have been for the chunk before.
 			if (cased.size < length || cased === folded)
 				cased = ByteArray(roomFor(length))
-			unpack(case, cased, length)
+			require(unpack(case, cased, length) == length) {
+				"what folding changed of a chunk's names is not as long as they are"
+			}
 			for (at in 0 until length)
 				cased[at] = (cased[at].toInt() xor folded[at].toInt()).toByte()
 		}
@@ -649,6 +895,7 @@ internal class Chunk(
 				last += signed(seen).toInt()
 				seens[at] = last
 			}
+			ended()
 		}
 
 		if (source().device.isEmpty()) {
@@ -659,6 +906,7 @@ internal class Chunk(
 			cursor = 0
 			for (at in 0 until count)
 				devices[at] = number(device).toShort()
+			ended()
 		}
 		stamped = true
 	}
@@ -675,8 +923,13 @@ internal class Chunk(
 			last += signed(raw)
 			inodes[at] = last
 		}
+		ended()
 		numbered = true
 	}
+
+	/** [packed], unpacked into this thread's own bytes, which are given: [length] of them are it. */
+	private fun unpacked(packed: ByteArray): ByteArray =
+		RAW.get().also { length = unpack(packed, it, it.size) }
 
 	/** The number at the cursor of [raw], which moves past it ([Chunks]' own writing of one). */
 	private fun number(raw: ByteArray): Long {
@@ -696,19 +949,20 @@ internal class Chunk(
 	private fun signed(raw: ByteArray): Long =
 		number(raw).let { (it ushr 1) xor -(it and 1) }
 
-	private companion object {
+	companion object {
+		/** How many folders deep there is room for before more is made. */
 		const val OPEN = 64
 
-		val NOTHING = ByteArray(0)
-		val NO_INTS = IntArray(0)
-		val NO_SHORTS = ShortArray(0)
-		val NO_LONGS = LongArray(0)
+		private val NOTHING = ByteArray(0)
+		private val NO_INTS = IntArray(0)
+		private val NO_SHORTS = ShortArray(0)
+		private val NO_LONGS = LongArray(0)
 
 		/**
 		 * Where each thread unpacks a stream of numbers to read them out of: as long as the longest any chunk has,
 		 * which is its inodes', ten bytes each at most, or its shape, which is less.
 		 */
-		val RAW: ThreadLocal<ByteArray> =
+		private val RAW: ThreadLocal<ByteArray> =
 			ThreadLocal.withInitial {
 				ByteArray(
 					Chunks.EACH * 16,
@@ -716,24 +970,20 @@ internal class Chunk(
 			}
 
 		/** Room for [length] bytes of names and some more, so that the next chunk's likely fit too. */
-		fun roomFor(length: Int): Int = length + length / 4 + 64
-
-		/** [packed], unpacked into this thread's own bytes, which are given. */
-		fun unpacked(packed: ByteArray): ByteArray =
-			RAW.get().also { unpack(packed, it, it.size) }
+		private fun roomFor(length: Int): Int = length + length / 4 + 64
 
 		/**
 		 * What zstd unpacks with, each lent to one unpacking at a time and then given back: making one for each of the
 		 * several streams of each chunk costs as much as unpacking a short one does. As many are made as ever unpack
 		 * at once, which is as many as there are threads that read.
 		 */
-		val IDLE = ConcurrentLinkedQueue<ZstdDecompressCtx>()
+		private val IDLE = ConcurrentLinkedQueue<ZstdDecompressCtx>()
 
-		/** [packed], unpacked into [into], which has room for [most] bytes of it. */
-		fun unpack(packed: ByteArray, into: ByteArray, most: Int) {
+		/** [packed], unpacked into [into], which has room for [most] bytes of it: how many bytes it was. */
+		private fun unpack(packed: ByteArray, into: ByteArray, most: Int): Int {
 			val with = IDLE.poll() ?: ZstdDecompressCtx()
 
-			try {
+			return try {
 				with.decompressByteArray(into, 0, most, packed, 0, packed.size)
 			} finally {
 				IDLE.offer(with)

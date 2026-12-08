@@ -1,6 +1,7 @@
 package prism.index
 
 import com.github.luben.zstd.Zstd
+import com.github.luben.zstd.ZstdDecompressCtx
 import java.util.Arrays
 import kotlin.math.ln
 import kotlin.time.Duration
@@ -169,6 +170,7 @@ class Measured(
 					folders(laid),
 					compressed(laid),
 					reading(index),
+					packedOtherwise(index),
 					searching(index),
 				),
 			)
@@ -728,6 +730,55 @@ private fun reading(index: Index): Section {
 	)
 }
 
+/**
+ * What the names a search looks in would take packed harder or less hard than they are, a chunk at a time as they
+ * are, and how long unpacking them all would then take on one thread. Unpacking the names is most of what a search
+ * pays to read a chunk, so this is what packing them otherwise would be chosen by. Below 0, zstd leaves out the part
+ * of its packing that is slowest to undo.
+ */
+private fun packedOtherwise(index: Index): Section {
+	val chunk = Chunk(Chunks.EACH)
+
+	val names =
+		index.placed.flatMap { placed ->
+			(0 until placed.block.chunks.count).map { which ->
+				placed.block.chunks
+					.read(which, chunk)
+					.let { it.folded.copyOf(it.nameAt[it.count]) }
+			}
+		}
+
+	val into = ByteArray(names.maxOfOrNull { it.size } ?: 0)
+
+	return Section(
+		"names, folded, packed otherwise, a chunk at a time (unpacked on one thread, the best of $UNPACK_TIMES)",
+		ZstdDecompressCtx().use { with ->
+			NAME_LEVELS.flatMap { level ->
+				val packed = names.map { Zstd.compress(it, level) }
+
+				val took =
+					(1..UNPACK_TIMES).minOf {
+						measureTime {
+							for (at in packed.indices)
+								with.decompressByteArray(into, 0, names[at].size, packed[at], 0, packed[at].size)
+						}
+					}
+
+				val what =
+					if (level == Chunks.LEVEL)
+						"zstd $level, as they are held"
+					else
+						"zstd $level"
+
+				listOf(
+					Measure(what, bytes(packed.sumOf { it.size.toLong() })),
+					Measure("$what, unpacked in", Figure.Took(took)),
+				)
+			}
+		},
+	)
+}
+
 // ---- what it is measured with -------------------------------------------------------------------------------------
 
 private const val WHOLE_LEVEL = 9
@@ -737,6 +788,12 @@ private const val TIMES = 5
 
 /** How many times each search is run, and each reading of the chunks: enough that the last are of code made fast. */
 private const val SEARCH_TIMES = 40
+
+/** How many times all the names are unpacked, at each level they are tried at. */
+private const val UNPACK_TIMES = 10
+
+/** The levels the names are tried at: three that pack less and unpack faster, the one they are held at, and one harder. */
+private val NAME_LEVELS = listOf(-5, -3, -1, 1, Chunks.LEVEL, 9)
 
 /** Searches of no one's files in particular: a letter most names hold, words, an extension, a kind, and a path. */
 private val SEARCHES =

@@ -1,11 +1,13 @@
 package prism.index
 
+import com.github.luben.zstd.Zstd
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.time.Instant
+import java.util.zip.CRC32C
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.exists
@@ -95,14 +97,19 @@ class FileTest {
 
 	@Test
 	fun theSnapshotIsCompressed() {
-		made(*(1..500).map { "photos/2026/img_%04d.jpg".format(it) }.toTypedArray())
+		val names = (1..500).map { "img_%04d.jpg".format(it) }
+
+		made(*names.map { "photos/2026/$it" }.toTypedArray())
 		IndexFile.write(file, Index.EMPTY.with(indexer.index(root)))
 
+		// A block's chunks are packed as they are held, so the payload is small already: against the names alone.
 		val frame = ByteBuffer.wrap(file.readBytes(), 16, 16).order(ByteOrder.LITTLE_ENDIAN)
 		val payload = frame.getInt(20)
 		val stored = frame.getInt(24)
+		val named = names.sumOf { it.length }
 
-		assertTrue(stored * 3 < payload, "$stored bytes stored of $payload")
+		assertTrue(payload * 3 < named, "a payload of $payload bytes for $named bytes of names")
+		assertTrue(stored <= payload + 64, "$stored bytes stored of $payload")
 	}
 
 	@Test
@@ -188,6 +195,75 @@ class FileTest {
 
 		assertTrue(read().torn)
 		assertEquals(index.shape(), read().index.shape())
+	}
+
+	@Test
+	fun anIndexOfManyChunksWrittenIsTheIndexRead() {
+		made(*(0 until 9_000).map { "d%02d/Name %04d.TXT".format(it / 300, it) }.toTypedArray())
+
+		val index = Index.EMPTY.with(indexer.index(root))
+
+		IndexFile.write(file, index)
+
+		val read = read()
+
+		assertFalse(read.torn)
+		assertEquals(index.shape(), read.index.shape())
+		assertEquals(
+			(index.search(query { +word("name 45") }) as Searched.Found).results.names(),
+			(read.index.search(query { +word("name 45") }) as Searched.Found).results.names(),
+		)
+		assertEquals(
+			100,
+			(
+				read.index.search(
+					query {
+						+word("name 45")
+					},
+				) as Searched.Found
+			).results.size,
+		)
+	}
+
+	@Test
+	fun aSnapshotWhoseChunksAreNoTreeIsDropped() {
+		made("a/one.txt")
+		IndexFile.write(file, Index.EMPTY.with(indexer.index(root)))
+
+		// The frame, whole and sound, but for one byte of its payload: where its one chunk says it starts, which is
+		// the last place the payload has the root's name.
+		val bytes = file.readBytes()
+		val frame = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+		val payload = Zstd.decompress(bytes.copyOfRange(32, bytes.size), frame.getInt(20))
+		val name = root.fileName.toString().encodeToByteArray()
+
+		val at =
+			(payload.size - name.size downTo 0).first {
+				java.util.Arrays.equals(payload, it, it + name.size, name, 0, name.size)
+			}
+
+		payload[at] = (payload[at].toInt() xor 1).toByte()
+
+		val stored = Zstd.compress(payload, 3)
+		val crc = CRC32C().also { it.update(stored) }
+
+		file.writeBytes(
+			bytes.copyOf(20) +
+				ByteBuffer
+					.allocate(12)
+					.order(ByteOrder.LITTLE_ENDIAN)
+					.putInt(payload.size)
+					.putInt(stored.size)
+					.putInt(crc.value.toInt())
+					.array() +
+				stored,
+		)
+
+		val read = read()
+
+		assertTrue(read.torn)
+		assertEquals(16, read.length)
+		assertTrue(read.index.roots.isEmpty())
 	}
 
 	@Test

@@ -7,8 +7,11 @@ what is in it, byte by byte, and why it is laid out so. The code is `prism.index
 ## The idea
 
 A daemon keeps the index current as files change, in memory. Its file is the index **written whole**: one
-**snapshot** of it, compacted, written column by column. Compressed, an index is small (a few megabytes for millions
-of entries), so writing all of it costs little, and a file of one snapshot is read at once.
+**snapshot** of it, compacted, each block written as the chunks the index holds it in, which are packed already
+(docs/plan.md, "In memory, and on disk"). Packed, an index is small (a few megabytes for millions of entries), so
+writing all of it costs little, and a file of one snapshot is read at once. What is in the file is what is in memory,
+byte for byte: writing a block is copying its chunks out, and reading one is copying them in, so at no point is an
+array as long as the index made.
 
 It is not written often. A daemon writes it once an hour, and as it closes; and once more at the start, as soon as
 the first index there is has been read, since reading the disk is the one thing that takes long. What is lost with
@@ -35,10 +38,11 @@ opens: made one at a time to an index made anew for each, every change went over
 had placed, and a day's changes took the best part of a minute to read. Now 24,000 are read in under a second, and
 four times as many take four times as long (`FileTest`).
 
-Every frame is compressed with zstd (through zstd-jni, which carries the native library for each platform in its jar;
-a snapshot at level 9, since it is written now and then and read at every start) and carries a CRC-32C of its
-compressed bytes. A frame that fails its check, and anything after it, is dropped: the index is what the frames
-before it say.
+Every frame is compressed with zstd (through zstd-jni, which carries the native library for each platform in its jar),
+at level 3, and carries a CRC-32C of its compressed bytes. A block's chunks are packed before they are written, so
+compressing a snapshot's frame finds little left to do in them and takes little time; it is what packs the rest
+(places, devices, where each chunk starts). A frame that fails its check, and anything after it, is dropped: the
+index is what the frames before it say.
 
 ## Byte by byte
 
@@ -51,7 +55,7 @@ byte, the low bits first, the top bit set on every byte but the last), and signe
 | offset | size | what |
 |---|---|---|
 | 0 | 8 | `PRISMIDX` in ASCII |
-| 8 | 2 | the version: 4 (version 3 had no first sightings, and kept what the picker gave, which is now kept on its own; version 2 had each device's number as a stat gives it alone; version 1 was compressed with DEFLATE and had no inodes; a file of another version is not read, and the index is made again) |
+| 8 | 2 | the version: 5 (version 4 had a block a column at a time, every entry's depth and then every entry's name and so on, the frame compressing them all together; version 3 had no first sightings, and kept what the picker gave, which is now kept on its own; version 2 had each device's number as a stat gives it alone; version 1 was compressed with DEFLATE and had no inodes; a file of another version is not read, and the index is made again) |
 | 10 | 6 | zeros |
 
 ### A frame: 16 bytes, then the stored payload
@@ -77,32 +81,60 @@ Bytes are written as their length plus one, then the bytes, so that a length of 
 ### A block
 
 A block is one tree of entries in preorder (each entry before everything under it, which follows it at once), the
-children of a folder in the order of their names' bytes. It is written a column at a time, since a column of like
-values compresses far better than entries one after another:
+children of a folder in the order of their names' bytes. The index holds a block packed: its entries are cut into
+chunks of 4,096, in their order (the last chunk holds what is left), and each chunk is compressed alone. A block is
+written as those chunks:
 
 | what | how |
 |---|---|
 | the root's path | bytes |
 | the devices | a count, then each: its major and minor numbers as a stat gives them, its major and minor numbers as the kernel has them (as mountinfo lists them, and as the watcher names them; on btrfs, not a subvolume's own), and its file system type as bytes (none where unknown) |
 | the number of entries | a count |
-| the depths | for each entry after the first, its depth less the depth of the entry before it, signed |
-| the names' lengths | for each entry, a count |
-| the names | every name's bytes, back to back |
-| the kinds | for each entry, one byte: 0 folder, 1 file, 2 link to a folder, 3 link to a file, 4 link to something else, 5 broken link |
-| the inodes | for each entry, its inode less the inode of the entry before it (the first, less 0), signed, as 64 bits wrap |
-| the devices of the entries | for each entry, a count: which of the block's devices it is on |
-| when each was first seen | for each entry, the seconds since 1970 when the index first held it (0 for one held since its root was first indexed, whose age that says nothing of), less those of the entry before it, signed |
+| the chunks | one for every 4,096 entries, in order, each as below |
 
-The root is the first entry, at depth 0, and is named as the last level of its path (the root `/` has an empty name,
-the only one). Depths step by -1, 0 or 1 most of the time, so they take a byte each before compression and almost
-nothing after it. So do first sightings: most entries were there when the index began, and the rest turned up in
-bunches, so the steps are almost all 0.
+The root is the first entry, and is named as the last level of its path (the root `/` has an empty name, the only
+one).
 
-Reading a block makes its columns directly: each entry's parent is the nearest entry before it one level up, which is
-on a stack of the folders still open; names are copied as they are. They are checked to be a tree, with each folder's
-entries in the order of their names, and then packed as the index holds a block (chunks of entries, each compressed
-alone; docs/plan.md, "In memory, and on disk"), which is when where each entry's tree ends and each name folded to
-lower case are worked out. Neither is written.
+### A chunk
+
+A chunk says first where it starts, which is what lets it be read without the chunks before it: the folders its
+first entry is in, from the block's root down, and the entry itself last.
+
+| what | how |
+|---|---|
+| how deep it starts | a count: the levels from the block's root to the chunk's first entry, both counted (1 for the first chunk, which starts at the root) |
+| the entry at each level | for each level, a count: which of the block's entries it is; the last is the chunk's first entry |
+| where each ends | for each level, a count: the entry after the last one under it |
+| the name at each level | for each level, bytes: the entry's name as it is |
+| the shape | bytes: a zstd frame |
+| the names, folded | bytes: a zstd frame |
+| what folding changed | bytes: a zstd frame, or no bytes at all |
+| when each was first seen | bytes: a zstd frame, or no bytes at all |
+| the devices of the entries | bytes: a zstd frame, or no bytes at all |
+| the inodes | bytes: a zstd frame |
+
+The streams are apart so that what reads a chunk unpacks only what it looks at: a search for a name never unpacks an
+inode. Each stream is compressed at level 3, and holds, once unpacked:
+
+| stream | what |
+|---|---|
+| the shape | for each entry, its name's length, a count; then for each entry after the chunk's first, its depth less the depth of the entry before it, signed; then for each entry, its kind, one byte: 0 folder, 1 file, 2 link to a folder, 3 link to a file, 4 link to something else, 5 broken link; then for each folder, a count: how many entries are under it |
+| the names, folded | every name's bytes, folded to lower case, back to back |
+| what folding changed | every byte of the names as they are, xored with the same byte of the names folded, which is exact whatever the bytes are; no bytes at all where folding changes nothing in the chunk |
+| when each was first seen | for each entry, the seconds since 1970 when the index first held it (0 for one held since its root was first indexed, whose age that says nothing of), less those of the entry before it (the chunk's first, less 0), signed, as 32 bits wrap; no bytes at all where every one is 0 |
+| the devices of the entries | for each entry, a count: which of the block's devices it is on; no bytes at all where every entry is on the first |
+| the inodes | for each entry, its inode less the inode of the entry before it (the chunk's first, less 0), signed, as 64 bits wrap |
+
+Depths step by -1, 0 or 1 most of the time, and entries made together have inodes close together, so both take a
+byte an entry before compression and far less after it. An inode that needs all of 64 bits costs its own entry more
+bytes, and no other.
+
+Reading a block copies its chunks in, and then reads every one of them through once to check that they are a block
+(`Chunks.checked`), since everything else relies on it: that each stream unpacks, and is exactly as long as what is
+read of it; that each entry is in a folder, which ends where it is said to; that a folder's entries are in the order
+of their names, no two alike, as a child is found by its name among them; that the names folded are the names, folded;
+that each chunk starts in the folders it says it does; that every kind is one, and every device one of the block's.
+Chunks that are not a block are a frame that does not read, which is dropped as a damaged one is.
 
 A folder's inode is its own, as reading it gives it: for a mount point, the inode of the root of what is mounted there,
 not of the folder it covers, since that is the folder a change in it happens in. The watcher names the folder a change
@@ -124,9 +156,12 @@ which keeps for what the index held already when it was first seen, as making it
 
 ## Sizes
 
-The index of this development container's `/` (185,359 entries, its caches and build trees left out) is 540 KB and
-reads back in 57 ms. A made-up tree of 3,000,000 entries writes a file of 8.4 MB in 1.1 s and reads back in 0.29 s,
-on 4 cores. (Compressed with DEFLATE, and without inodes, those were 683 KB, and 9.4 MB in 1.3 s, read in 0.33 s.)
+The index of this development container's `/` (192,965 entries, its caches and build trees left out) is 909 KB and
+reads back in 45 ms. A made-up tree of 3,000,000 entries (`SearchBenchmark`) writes a file of 11.3 MB in 0.07 to
+0.09 s and reads back in 0.20 to 0.25 s, on 4 processors. Version 4, which compressed a block's columns whole and
+harder, wrote that tree as 8.4 MB in 1.3 to 1.4 s and read it back in 0.49 s, measured in the same container on the
+same day; of the container's `/`, then 190,589 entries, it made 563 KB. So a file is a third to a half again as
+large as it was, for a block that is never unpacked whole and a write that is a copy.
 
 ## The usage, kept on its own
 
