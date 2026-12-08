@@ -107,7 +107,8 @@ slice of every column that follows it:
   the same offsets, and every name's stem length.
 
 The numbers are held as narrowly as they allow (`index/columns.kt`), since an index of millions of entries is mostly
-these: a column is as many bytes an entry as its largest number needs (every inode of most disks fits four), or runs
+these: a column is as many bytes an entry as the largest number given to it needs (so inodes are four bytes each
+only in a block where every one fits, and eight where any does not), or runs
 of one number where they are long (the device, which a whole mounted tree shares; when an entry was first seen, which
 entries that turned up together share); where what is under an entry ends is held only for the entries with anything
 under them, the rest's being the entry after; and the folders by device and inode are arrays in the order of their

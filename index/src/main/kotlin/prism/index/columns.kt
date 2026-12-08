@@ -4,10 +4,14 @@ import prism.platform.FileId
 import prism.platform.KernelDev
 
 /*
- * How a block holds what it knows of each entry beyond its name: as little as the numbers themselves allow. An index
- * of millions of entries is mostly these, and most of what an array of them a full number wide holds says nothing:
- * every inode of a disk fits half a Long, every entry of a tree is on one of a few devices, and entries that turned
- * up together were first seen together.
+ * How a block holds what it knows of each entry beyond its name: as little as the numbers it was given allow. An
+ * index of millions of entries is mostly these, and an array of them a full number wide often holds little: the
+ * entries of a tree are on a few devices, and entries that turned up together were first seen together.
+ *
+ * Nothing here supposes what a number can be: a column is as wide as the largest number given to it, whatever that
+ * is. So it is the size that depends on the numbers, never what is read back, and all of a column pays for its
+ * largest: inodes are any 64 bits (those of ext4 fit 32; those of XFS on a large disk, of NFS and of overlayfs need
+ * not), and one that needs more than 32 makes its whole block's column 8 bytes an entry.
  */
 
 /**
