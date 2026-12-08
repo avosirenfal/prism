@@ -37,7 +37,7 @@ val PRISM =
 				"running",
 				listOf(DaemonCommand, StatusCommand, MatchesCommand, AgentGroup, CliGroup),
 			),
-			Category("indexing", listOf(IndexCommand, ScanCommand)),
+			Category("indexing", listOf(IndexCommand, MeasureCommand, ScanCommand)),
 			Category("watching", listOf(ProbeGroup)),
 		),
 		default = ExploreCommand,

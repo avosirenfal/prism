@@ -160,6 +160,28 @@ object IndexFile {
 	}
 
 	/**
+	 * The frames of [file] that are whole and sound, in turn, each as how long it is: none where there is no file, or
+	 * none that is an index's. What measuring an index says of its file ([Measured]).
+	 */
+	fun frames(file: Path): List<FrameSize> {
+		val bytes =
+			try {
+				Files.readAllBytes(file)
+			} catch (failed: IOException) {
+				return emptyList()
+			}
+
+		if (bytes.size < HEADER || !bytes.copyOf(MAGIC.size).contentEquals(MAGIC))
+			return emptyList()
+
+		return generateSequence(HEADER to frameAt(bytes, HEADER)) { (at, frame) ->
+			frame?.let { (at + it.length) to frameAt(bytes, at + it.length) }
+		}.mapNotNull { it.second }
+			.map { FrameSize(it.kind == SNAPSHOT, it.payload.size, it.length - FRAME_HEADER) }
+			.toList()
+	}
+
+	/**
 	 * [changes] appended to [file] as one frame, after the first [length] bytes (what a read found good; anything
 	 * after it, a frame cut short, is cut off first), and flushed to the disk. The file's length after it.
 	 *
