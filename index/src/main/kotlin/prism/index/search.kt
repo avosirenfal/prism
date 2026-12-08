@@ -648,6 +648,9 @@ private sealed interface TextMatch {
 	 * not held to the end. Then what does not match a whole name matches no start of it either.
 	 */
 	val found: Boolean get() = false
+
+	/** Some bytes that are in whatever it matches, the longest it knows of; null where it knows of none. */
+	val text: ByteArray? get() = null
 }
 
 /** A [match], and whether it is made of names folded ([Names.folded], case not told apart) or as they are. */
@@ -655,6 +658,13 @@ private class Matching(
 	val match: TextMatch,
 	val folded: Boolean,
 ) {
+	/**
+	 * Some bytes that the name of whatever it matches holds once folded, or null where none are known: what a walk
+	 * looks for in a chunk's names before it looks at any entry of it ([Check.needs]). Folding goes character by
+	 * character and keeps each where it was, so a text in a name is, folded, in the name folded.
+	 */
+	val held: ByteArray? = match.text?.let { if (folded) it else Fold.folded(it) }
+
 	fun matches(bytes: ByteArray): Boolean =
 		match.matches(if (folded) Fold.folded(bytes) else bytes, 0, bytes.size)
 
@@ -732,6 +742,8 @@ private class LiteralMatch(
 ) : TextMatch {
 	override val found: Boolean get() = !anchors.end
 
+	override val text: ByteArray get() = needle
+
 	override fun matches(bytes: ByteArray, from: Int, to: Int): Boolean {
 		val length = needle.size
 
@@ -805,6 +817,10 @@ private sealed interface Token {
 private class GlobMatch(
 	private val tokens: Array<Token>,
 ) : TextMatch {
+	/** The longest text it has: every one of them is in what it matches. */
+	override val text: ByteArray? =
+		tokens.filterIsInstance<Token.Bytes>().maxByOrNull { it.bytes.size }?.bytes
+
 	override fun matches(bytes: ByteArray, from: Int, to: Int): Boolean {
 		var token = 0
 		var at = from
@@ -1066,6 +1082,35 @@ private class Walk(
 	/** Whether some check reads paths: only then is each folder's name kept as the walk goes into it. */
 	private val pathsRead = checks.any { it.readsPaths }
 
+	/**
+	 * What a chunk's names are to hold for any entry of it to pass: looked for in all of them at once, before the
+	 * chunk is walked. A text of one byte is not looked for, since nearly every chunk has it.
+	 */
+	private val needs: Array<ByteArray> =
+		checks
+			.mapNotNull {
+				it.needs
+			}.filter { it.size > 1 }
+			.toTypedArray()
+
+	/** The longest of them: every place it is at in a chunk's names is found, and only the entries there are tested. */
+	private val longest: ByteArray? = needs.maxByOrNull { it.size }
+
+	/** Where [longest] is in the chunk being walked, as [Chunk.places] writes it. */
+	private val places = IntArray(if (longest == null) 0 else Chunks.EACH)
+
+	/** The entries of the chunk being walked that [longest] is in the name of: a bit each. */
+	private val likely =
+		LongArray(
+			if (longest == null)
+				0
+			else
+				Chunks.EACH / Long.SIZE_BITS,
+		)
+
+	/** The folders above the block's root, each as its name. */
+	private val above: List<Apart> = block.above.map(::Apart)
+
 	/** The chunk being walked. */
 	var chunk: Chunk = NO_CHUNK
 		private set
@@ -1097,23 +1142,11 @@ private class Walk(
 		val read = CHUNK.get()
 		var count = 0
 
-		depth = 0
-		ends[0] = Int.MAX_VALUE
-		hiddenAt[0] = false
-		for (check in ancestral)
-			states[check.slot][0] = check.initial
-		for (name in block.above)
-			push(Int.MAX_VALUE, Apart(name), 0, name.size)
-
-		// The folders the first entry is in, which its chunk says: the last its head names is the entry itself.
-		val head = block.chunks.head(from / Chunks.EACH)
-
-		for (level in 0 until head.depth)
-			if (head.names[level].isNotEmpty())
-				push(head.ends[level], Apart(head.names[level]), 0, head.names[level].size)
-
 		var entry = from
 		var range = hidden.after(entry)
+
+		// Whether the stack is of the folders the walk is in: not at the start, nor after a chunk is passed over.
+		var within = false
 
 		while (entry < to) {
 			// What is hidden is passed over before its chunk is read: a chunk with nothing left to look at never is.
@@ -1123,7 +1156,32 @@ private class Walk(
 				continue
 			}
 
-			chunk = block.chunks.read(entry / Chunks.EACH, read)
+			val which = entry / Chunks.EACH
+
+			// A chunk whose names hold nothing of what is sought is passed over whole, with only its names read.
+			val sought =
+				if (longest == null || !block.chunks.holds(which, needs, read))
+					0
+				else
+					read.places(longest, places)
+
+			if (longest != null && sought == 0) {
+				entry = (which + 1) * Chunks.EACH
+				within = false
+				continue
+			}
+			if (!within) {
+				enter(which)
+				within = true
+			}
+			chunk = block.chunks.read(which, read)
+
+			// Where what is sought was found says which entries can pass: the rest are walked past, not tested.
+			// More places than are kept count of, and every entry is tested.
+			val marked = sought > 0
+
+			if (marked)
+				mark(longest!!.size, sought)
 
 			val start = chunk.first
 			val limit = minOf(to, start + chunk.count)
@@ -1142,7 +1200,7 @@ private class Walk(
 				val at = entry - start
 
 				if (chunk.nameLength(at) > 0) {
-					if (passes(at)) {
+					if ((!marked || likely[at ushr 6] ushr at and 1L != 0L) && passes(at)) {
 						val score = ranker.score(chunk, at, depth + 1, hiddenAt[depth])
 
 						first.offer(score, count, folded, chunk.nameAt[at], chunk.nameAt[at + 1])
@@ -1157,6 +1215,46 @@ private class Walk(
 		chunk = NO_CHUNK
 
 		return Walked(Hits.of(found, count), first.kept())
+	}
+
+	/**
+	 * The stack as it is at the first entry of the chunk [which], made from nothing: the folders above the block,
+	 * and then those the chunk says it starts in, the last of which is its first entry itself. What comes after
+	 * that entry in the walk is under some of them, and they are left as each ends.
+	 */
+	private fun enter(which: Int) {
+		depth = 0
+		ends[0] = Int.MAX_VALUE
+		hiddenAt[0] = false
+		for (check in ancestral)
+			states[check.slot][0] = check.initial
+		for (name in above)
+			push(Int.MAX_VALUE, name, 0, name.original.size)
+
+		val head = block.chunks.head(which)
+
+		for (level in 0 until head.depth)
+			if (head.names[level].isNotEmpty())
+				push(head.ends[level], Apart(head.names[level]), 0, head.names[level].size)
+	}
+
+	/**
+	 * [likely] made of the first [count] of [places], each where something [size] bytes long was found in the
+	 * chunk's names: the entry whose name it is in, where it is in one name and not across two.
+	 */
+	private fun mark(size: Int, count: Int) {
+		val nameAt = chunk.nameAt
+		var at = 0
+
+		likely.fill(0)
+		for (index in 0 until count) {
+			val place = places[index]
+
+			while (nameAt[at + 1] <= place)
+				at++
+			if (place + size <= nameAt[at + 1])
+				likely[at ushr 6] = likely[at ushr 6] or (1L shl at)
+		}
 	}
 
 	/** Whether the entry [at] of the chunk passes every check: run for every entry of the block, so it makes nothing. */
@@ -1246,6 +1344,13 @@ private abstract class Check(
 	/** Whether it asks a walk for paths ([Walk.pathOf]), which a walk keeps the makings of only where one does. */
 	open val readsPaths: Boolean get() = false
 
+	/**
+	 * Some bytes that the name of every entry that passes holds, once folded; null where there are none it knows
+	 * of. A walk looks for them in all of a chunk's names at once, and where they are not, no entry of the chunk
+	 * passes, and the chunk is not walked.
+	 */
+	open val needs: ByteArray? get() = null
+
 	/** Whether the entry [at] of the chunk [walk] is in passes. */
 	abstract fun test(walk: Walk, at: Int): Boolean
 }
@@ -1270,6 +1375,9 @@ private class NameCheck(
 	negated: Boolean,
 ) : Check(negated) {
 	override val cost: Int = if (matching.match is LiteralMatch) 3 else 4
+
+	// What passes one that is negated is what does not match: its name holds anything.
+	override val needs: ByteArray? = matching.held.takeUnless { negated }
 
 	override fun test(walk: Walk, at: Int): Boolean = matches(matching, part, walk.chunk, at)
 
@@ -1495,6 +1603,8 @@ private class ExtCheck(
 	negated: Boolean,
 ) : Check(negated) {
 	override val cost: Int = if (matching.match is RegexMatch) 8 else 2
+
+	override val needs: ByteArray? = matching.held.takeUnless { negated }
 
 	override fun test(walk: Walk, at: Int): Boolean {
 		val chunk = walk.chunk

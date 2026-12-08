@@ -125,6 +125,14 @@ folders it is in; an entry's path is read from its own chunk; and the child of a
 found by its name among those chunks by halving, since children are in the order of their names, without unpacking
 any chunk but the one the child is in.
 
+A search looks through a chunk's names before it looks at any entry of it. Most searches are after a text that
+the name of every result holds (a word, the text of a glob, an extension), and that text is looked for in all of the
+chunk's names at once, back to back as they are, eight bytes at a time (`index/sought.kt`). Where it is nowhere, the
+chunk is passed over with nothing but its names unpacked, and the walk takes up at the next chunk from the folders
+that chunk says it starts in. Where it is, the places it is at say which entries can pass, and only those are tested;
+the rest are walked past. So what a search costs is unpacking the names, one pass over them, and then work in
+proportion to what it finds, not to what the index holds.
+
 A search reads each chunk once, into arrays its thread keeps from one chunk to the next, and takes everything it wants
 of an entry while the chunk is there: whether it passes, its score, and its name if it is among the first thousand by
 name. So putting results in order reads no chunk again. What asks about one entry (a row to show, a change to make)

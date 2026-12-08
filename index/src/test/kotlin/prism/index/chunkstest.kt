@@ -580,6 +580,56 @@ class ChunksTest {
 	}
 
 	@Test
+	fun aChunksNamesAreLookedThroughBeforeOrAfterItIsRead_AndReadOnce() {
+		val chunks = block.chunks
+		val chunk = Chunk(Chunks.EACH)
+		val there = arrayOf("file00010.txt".encodeToByteArray())
+		val nowhere = arrayOf("nothing-is-named-this".encodeToByteArray())
+
+		// Read and its names looked at, as a search with nothing to look for leaves it: then looked through.
+		chunks.read(0, chunk).folded
+		assertTrue(chunks.holds(0, there, chunk))
+		assertTrue(!chunks.holds(0, nowhere, chunk))
+		// Every one is to be there; and another chunk's names are not this one's.
+		assertTrue(!chunks.holds(0, there + nowhere, chunk))
+		assertTrue(!chunks.holds(chunks.count - 1, there, chunk))
+
+		// Looked through and then read: what is read is the chunk, as it is read with no looking first.
+		for (which in listOf(0, 7, chunks.count - 1)) {
+			val plain = chunks.read(which, Chunk(Chunks.EACH))
+
+			chunks.holds(which, nowhere, chunk)
+			chunks.read(which, chunk)
+			assertEquals(plain.count, chunk.count)
+			for (at in 0 until plain.count) {
+				assertArrayEquals(plain.nameOf(at), chunk.nameOf(at))
+				assertEquals(plain.stem(at), chunk.stem(at))
+			}
+		}
+	}
+
+	@Test
+	fun aSearchFindsTheSameWhateverItsThreadsReadBefore() {
+		val index = Index.of(block)
+
+		// A search with a text to look for after one with none, and after one for another text, over and over: the
+		// threads' chunks are left by each as the next finds them.
+		repeat(3) {
+			for (word in listOf("e", "bottom", "n3", "file00010", "CAMEL")) {
+				val expected = holding(word)
+
+				assertEquals(
+					expected.map(made::where).toSet(),
+					found(index, word)
+						.map {
+							it.where
+						}.toSet(),
+				) { word }
+			}
+		}
+	}
+
+	@Test
 	fun aGlobOfOneTextFindsWhatTheSameGlobMatchedAsAGlobDoes() {
 		val index = Index.of(block)
 

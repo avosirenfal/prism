@@ -105,6 +105,15 @@ internal class Chunks private constructor(
 	fun read(chunk: Int, into: Chunk): Chunk =
 		into.also { it.fill(chunk * EACH, minOf(EACH, size - chunk * EACH), packed[chunk]) }
 
+	/**
+	 * Whether the names of the [chunk]th chunk, folded, hold every one of [needles] somewhere: across two names as
+	 * well as in one, so what this says no to has no entry that any of them is in, and what it says yes to may have
+	 * none. Only the names are unpacked, into [into], which keeps them: [read] of the same chunk into it next does
+	 * not unpack them again. Until then nothing else of [into] is to be read.
+	 */
+	fun holds(chunk: Int, needles: Array<ByteArray>, into: Chunk): Boolean =
+		into.holds(packed[chunk], needles)
+
 	/** The last chunks asked for by [holding], each where its number puts it. */
 	private val lately = AtomicReferenceArray<Chunk?>(minOf(SLOTS, count))
 
@@ -700,6 +709,9 @@ internal class Chunk(
 	/** How many bytes the stream last unpacked is. */
 	private var length = 0
 
+	/** How many bytes of names are read, while they are ([named]): what is looked through for what a search is after. */
+	private var nameBytes = 0
+
 	/** The names, folded to lower case, back to back. */
 	override val folded: ByteArray
 		get() {
@@ -759,12 +771,54 @@ internal class Chunk(
 			inode(0)
 		}
 
+	/**
+	 * Whether the names [packed] holds, folded, hold every one of [needles] somewhere ([Chunks.holds]). The names are
+	 * read for it, and are still there for a [fill] of the same chunk; nothing else of that chunk is here until then.
+	 */
+	fun holds(packed: Chunks.Packed, needles: Array<ByteArray>): Boolean {
+		if (this.packed !== packed || !named) {
+			// How long the names are is in their shape, which is not read; what packed them says it too.
+			val length = Zstd.getFrameContentSize(packed.names).toInt()
+
+			this.packed = packed
+			told = false
+			stamped = false
+			numbered = false
+			named = false
+			if (names.size < length)
+				names = ByteArray(roomFor(length))
+			require(unpack(packed.names, names, length) == length) {
+				"a chunk's names are not as long as said"
+			}
+			nameBytes = length
+			named = true
+		}
+
+		for (needle in needles)
+			if (!Sought.holds(names, nameBytes, needle))
+				return false
+
+		return true
+	}
+
+	/**
+	 * Every place [needle] is at in the names, folded, which are read ([holds], or a [fill] and then [folded]): how
+	 * many, written to [into] in order, or -1 where there are more than it has room for ([Sought.places]). A place is
+	 * where in [folded] it starts, and may be the end of one name and the start of the next.
+	 */
+	fun places(needle: ByteArray, into: IntArray): Int {
+		check(named) { "a chunk's names are looked through once they are read" }
+
+		return Sought.places(names, nameBytes, needle, into)
+	}
+
 	/** This as the chunk of [count] entries from [first] that [packed] holds, its shape read. */
 	fun fill(first: Int, count: Int, packed: Chunks.Packed) {
+		// Its names may be here already, read to see whether they hold what a search is after ([holds]).
+		named = named && this.packed === packed
 		this.first = first
 		this.count = count
 		this.packed = packed
-		named = false
 		told = false
 		stamped = false
 		numbered = false
@@ -855,6 +909,7 @@ internal class Chunk(
 		require(unpack(source().names, names, length) == length) {
 			"a chunk's names are not as long as said"
 		}
+		nameBytes = length
 		named = true
 	}
 

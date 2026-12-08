@@ -309,19 +309,19 @@ each, results ranked and ordered. The benchmark was run twice, and both are give
 
 | query | found | time |
 |---|---|---|
-| `report` | 33,414 | 65 to 69 ms |
-| `^img_2024` | 138,368 | 80 ms |
-| `*.jpg` | 1,106,888 | 106 to 128 ms |
-| `img_[0-9]*` | 1,106,888 | 151 to 163 ms |
-| `ext:pdf` | 264,251 | 74 to 83 ms |
-| `type:image` | 1,106,888 | 127 to 142 ms |
-| `is:dir` | 131,842 | 53 to 58 ms |
-| `dir:photos *.jpg` | 1,106,888 | 110 to 113 ms |
-| `dir:project*:1 =readme` | 13,878 | 31 to 42 ms |
-| `/home/*/Documents/ *` | 352,114 | 85 to 91 ms |
-| `work/2024/ *` | 34,467 | 40 to 52 ms |
-| `r/^img_\d{4}/` | 1,106,888 | 160 to 164 ms |
-| `r/2024/p` | 180,409 | 312 to 408 ms |
+| `report` | 33,414 | 49 to 60 ms |
+| `^img_2024` | 138,368 | 66 to 69 ms |
+| `*.jpg` | 1,106,888 | 125 to 132 ms |
+| `img_[0-9]*` | 1,106,888 | 122 to 133 ms |
+| `ext:pdf` | 264,251 | 84 to 94 ms |
+| `type:image` | 1,106,888 | 145 to 161 ms |
+| `is:dir` | 131,842 | 50 to 52 ms |
+| `dir:photos *.jpg` | 1,106,888 | 110 ms |
+| `dir:project*:1 =readme` | 13,878 | 30 to 32 ms |
+| `/home/*/Documents/ *` | 352,114 | 78 to 103 ms |
+| `work/2024/ *` | 34,467 | 39 to 56 ms |
+| `r/^img_\d{4}/` | 1,106,888 | 182 to 192 ms |
+| `r/2024/p` | 180,409 | 391 to 422 ms |
 
 Most of each is unpacking. The index holds its entries packed in chunks (docs/plan.md, "In memory, and on disk"),
 733 of them here, and a search unpacks each chunk it reads: its shape, and its names for anything that looks at a
@@ -333,6 +333,12 @@ here on the same day (`report` 39 to 42 ms, `is:dir` 22 to 25 ms, `work/2024/ *`
 `r/2024/p` 331 to 391 ms). So unpacking adds 20 to 70 ms to a search of three million entries in this container,
 whose four processors share the work poorly; what it adds on a machine of many cores is for `prism measure` to say
 there, which also runs each search on one thread, so that the two times say how well the cores share it.
+
+A search after a text looks for it in all of a chunk's names at once before it looks at any entry (docs/plan.md,
+"In memory, and on disk"), passes over the chunks it is nowhere in, and in the others tests only the entries it is in
+the names of. This made-up tree shows little of that, since what its searches are after is in nearly every chunk of
+it: `report` went from 65 to 69 ms to these. Over the files of a real machine, where a word is in few chunks, it is
+most of the difference (`prism measure` says, for the index there is).
 
 A glob that is one text with `*` about it (`*.jpg`, `report*`) is not matched as a glob: it is that text found, or
 held to an end where no `*` is, which is what a word is, and far less work a name. That is why `*.jpg` is faster
