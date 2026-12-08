@@ -230,28 +230,13 @@ private fun kinds(laid: List<Weighed>, entries: Long): Section =
 		},
 	)
 
-/** Each column as a block holds it now, the ones worked out as it is made too. */
+/** Each column as the blocks hold it now, the ones worked out as a block is made too. */
 private fun held(laid: List<Weighed>): Section {
-	val entries = laid.sumOf { it.size.toLong() }
-	val names =
-		laid.sumOf {
-			it.block.names.size
-				.toLong()
-		}
-
 	val columns =
-		listOf(
-			"parent (4 B)" to 4 * entries,
-			"end (4 B, worked out)" to 4 * entries,
-			"nameAt (4 B)" to 4 * (entries + laid.size),
-			"names" to names,
-			"folded (worked out)" to names,
-			"kinds (1 B)" to entries,
-			"inodes (8 B)" to 8 * entries,
-			"device (2 B)" to 2 * entries,
-			"seen (4 B)" to 4 * entries,
-			"stem (2 B, worked out)" to 2 * entries,
-		)
+		laid
+			.flatMap { it.block.held() }
+			.groupBy({ it.first }) { it.second }
+			.map { (what, sizes) -> what to sizes.sum() }
 
 	return Section(
 		"columns as they are held now",
@@ -479,7 +464,9 @@ private fun inodes(laid: List<Weighed>, entries: Long): Section {
 		varint(zigzag(stepFrom(entry, other))).toLong()
 
 	val widest =
-		laid.maxOfOrNull { it.block.inodes.maxOfOrNull { inode -> inode.toULong() } ?: 0u }
+		laid.maxOfOrNull { each ->
+			(0 until each.size).maxOf { each.block.inodes[it].toULong() }
+		}
 			?: 0u
 
 	return section(
@@ -551,7 +538,7 @@ private fun devices(laid: List<Weighed>, entries: Long): Section {
 					(each.block.devices[device].type ?: "of no known type") to
 						(0 until each.size)
 							.count {
-								(each.block.device[it].toInt() and 0xFFFF) == device
+								each.block.device[it] == device
 							}.toLong()
 				}
 			}.groupBy({ it.first }) { it.second }
@@ -593,28 +580,21 @@ private fun devices(laid: List<Weighed>, entries: Long): Section {
 private fun folders(laid: List<Weighed>): Section {
 	val keys =
 		laid.sumOf {
-			it.block.folders.size
+			it.block.folders.keys
 				.toLong()
 		}
 
 	val held =
-		laid.sumOf { each ->
-			each.block.folders.values
-				.sumOf { it.size.toLong() }
+		laid.sumOf {
+			it.block.folders.size
+				.toLong()
 		}
 
 	return section(
 		"folders by device and inode",
 		"keys" to count(keys),
 		"folders" to count(held),
-		"keys of more than one folder" to
-			count(
-				laid.sumOf { each ->
-					each.block.folders.values
-						.count { it.size > 1 }
-				},
-			),
-		"as sorted arrays (8 B inode, 4 B entry)" to bytes(12 * held),
+		"folders of a key another is of too" to count(held - keys),
 	)
 }
 
@@ -658,10 +638,14 @@ private fun compressed(laid: List<Weighed>): Section {
 			"kinds" to column { add(it.block.kinds) },
 			"inodes, as steps" to steps { block.inodes[it] },
 			"devices" to
-				column { each -> each.block.device.forEach { unsigned(it.toLong() and 0xFFFF) } },
+				column { each ->
+					(0 until each.size).forEach { unsigned(each.block.device[it].toLong()) }
+				},
 			"seen, as steps" to steps { block.seen[it].toLong() and 0xFFFFFFFFL },
 			"stems' lengths" to
-				column { each -> each.block.stem.forEach { unsigned(it.toLong()) } },
+				column { each ->
+					(0 until each.size).forEach { unsigned(each.block.stem[it].toLong()) }
+				},
 		)
 
 	val reading =
@@ -920,7 +904,7 @@ private class Weighed(
 		block.devices.indices.sumOf { device ->
 			val inodes =
 				(0 until size)
-					.filter { (block.device[it].toInt() and 0xFFFF) == device && hold(it) }
+					.filter { block.device[it] == device && hold(it) }
 					.map { block.inodes[it] }
 					.sorted()
 

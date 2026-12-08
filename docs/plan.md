@@ -106,6 +106,14 @@ slice of every column that follows it:
 - worked out as it is loaded, never stored: where what is under each entry ends, every name folded to lower case at
   the same offsets, and every name's stem length.
 
+The numbers are held as narrowly as they allow (`index/columns.kt`), since an index of millions of entries is mostly
+these: a column is as many bytes an entry as its largest number needs (every inode of most disks fits four), or runs
+of one number where they are long (the device, which a whole mounted tree shares; when an entry was first seen, which
+entries that turned up together share); where what is under an entry ends is held only for the entries with anything
+under them, the rest's being the entry after; and the folders by device and inode are arrays in the order of their
+inodes, a folder found by halving. `prism measure` says what each column takes of the index there is, and what holding
+it otherwise would.
+
 An index is a value: a change makes a new one, sharing what did not change. Blocks are never changed, so taking
 entries out hides them (each block keeps the ranges it no longer holds), and putting a tree in places a block of its
 own beside the others. Compacting makes one block of each root again. A search reads the blocks as they are, so it

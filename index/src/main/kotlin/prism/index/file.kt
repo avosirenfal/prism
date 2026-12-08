@@ -362,7 +362,7 @@ object IndexFile {
 				),
 			)
 		for (entry in 0 until block.size)
-			out.count(block.device[entry].toInt() and 0xFFFF)
+			out.count(block.device[entry])
 		for (entry in 0 until block.size)
 			out.signed(
 				seenOf(block.seen[entry]) -

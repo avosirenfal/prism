@@ -104,8 +104,8 @@ never written: where what is under each entry ends, each name folded to lower ca
 
 A folder's inode is its own, as reading it gives it: for a mount point, the inode of the root of what is mounted there,
 not of the folder it covers, since that is the folder a change in it happens in. The watcher names the folder a change
-happened in by device and inode, and the index finds it by those two (`Index.foldersAt`), with a map made from a
-block's folders the first time it is asked.
+happened in by device and inode, and the index finds it by those two (`Index.foldersAt`), in each device's folders
+put in the order of their inodes the first time it is asked.
 
 ### A frame of changes' payload
 

@@ -1512,11 +1512,7 @@ private class MountCheck(
 ) : Check(negated) {
 	override val cost: Int = 1
 
-	override fun test(walk: Walk, entry: Int): Boolean =
-		devices[
-			walk.block.device[entry].toInt() and
-				0xFFFF,
-		]
+	override fun test(walk: Walk, entry: Int): Boolean = devices[walk.block.device[entry]]
 }
 
 /** A group of terms: every one of [checks] passed, as a query's own must be. */
@@ -1551,7 +1547,7 @@ private class RegexCheck(
 		val text =
 			when (on) {
 				RegexOn.Name -> String(block.names, from, block.nameLength(entry), Charsets.UTF_8)
-				RegexOn.Stem -> String(block.names, from, block.stem[entry].toInt(), Charsets.UTF_8)
+				RegexOn.Stem -> String(block.names, from, block.stem[entry], Charsets.UTF_8)
 				RegexOn.Path -> walk.pathOf(entry)
 			}
 

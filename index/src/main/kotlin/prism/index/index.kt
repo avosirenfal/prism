@@ -144,7 +144,7 @@ class Index private constructor(
 	 */
 	fun foldersAt(id: FileId): List<Where> =
 		placed.flatMap { placed ->
-			(placed.block.folders[id] ?: IntArray(0))
+			placed.block.folders[id]
 				.filter { it !in placed.hidden }
 				.map(placed.block::whereOf)
 		}
@@ -468,7 +468,7 @@ class Index private constructor(
 		 */
 		private fun carried(tree: Block): Block {
 			val start = locate(tree.root) ?: return tree
-			val seen = tree.seen.copyOf()
+			val seen = tree.seen.toIntArray()
 			val grafts = graftsUnder(tree.root)
 
 			/** The block placed [at], which is held: what was located in is. */

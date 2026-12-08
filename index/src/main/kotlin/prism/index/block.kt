@@ -9,8 +9,11 @@ package prism.index
  *
  * Kept, and written to disk: each entry's [parent] (-1 for the root), its name (the names back to back in [names],
  * each from its [nameAt] to the next), its [kinds] (a [Kind]'s ordinal), its inode, the [Device] it is on (an index
- * into [devices]), and when the index first held it ([seen]). Worked out from those as the block is made, and never written: each entry's [end], each name [folded] to
- * lower case, and each name's [stem] length.
+ * into [devices]), and when the index first held it ([seen]). Worked out from those as the block is made, and never
+ * written: each entry's [end], each name [folded] to lower case, and each name's [stem] length.
+ *
+ * The numbers are held as narrowly as they allow ([Column], [Ends]): given as arrays a full number wide, which are
+ * let go of once the block is made.
  *
  * The root's name is the last level of [root]: empty for `/`, which is the one entry without a name, and never a
  * result of a search.
@@ -21,11 +24,12 @@ class Block private constructor(
 	internal val nameAt: IntArray,
 	internal val names: ByteArray,
 	internal val kinds: ByteArray,
-	internal val inodes: LongArray,
-	internal val device: ShortArray,
+	internal val inodes: Column,
+	/** Which of [devices] each entry is on. */
+	internal val device: IntColumn,
 	val devices: List<Device>,
 	/** When the index first held each entry, as [Seen] says it. */
-	internal val seen: IntArray,
+	internal val seen: IntColumn,
 	private val derived: Derived,
 ) {
 	internal constructor(
@@ -44,11 +48,11 @@ class Block private constructor(
 		nameAt,
 		names,
 		kinds,
-		inodes,
-		device,
+		Column.of(inodes.size) { inodes[it] },
+		IntColumn.of(device),
 		devices,
-		seen,
-		Derived(root, parent, nameAt, names, kinds, inodes, device, devices),
+		IntColumn.of(seen),
+		Derived(root, parent, nameAt, names, kinds, inodes.size, device, devices),
 	)
 
 	init {
@@ -58,20 +62,47 @@ class Block private constructor(
 	val size: Int get() = parent.size
 
 	/** Where what is under each entry ends: the first entry after it that is not under it. */
-	internal val end: IntArray get() = derived.end
+	internal val end: Ends get() = derived.end
 
 	/** The names, folded to lower case ([Fold]), at the same offsets as [names]. */
 	internal val folded: ByteArray get() = derived.folded
 
 	/** How many bytes of each name are its stem: the name up to its extension ([stemLength]). */
-	internal val stem: ShortArray get() = derived.stem
+	internal val stem: IntColumn get() = derived.stem
 
 	/** The names of the root's ancestors, from the top: the levels of [root] above the root itself. */
 	internal val above: List<ByteArray> get() = derived.above
 
 	/** This block with each entry first held when [seen] says: what the disk said, with what the index knew of it. */
 	internal fun seenAs(seen: IntArray): Block =
-		Block(root, parent, nameAt, names, kinds, inodes, device, devices, seen, derived)
+		Block(
+			root,
+			parent,
+			nameAt,
+			names,
+			kinds,
+			inodes,
+			device,
+			devices,
+			IntColumn.of(seen),
+			derived,
+		)
+
+	/** What each column takes, held: the ones written, then the ones worked out. */
+	internal fun held(): List<Pair<String, Long>> =
+		listOf(
+			"parent" to 4L * parent.size,
+			"nameAt" to 4L * nameAt.size,
+			"names" to names.size.toLong(),
+			"kinds" to kinds.size.toLong(),
+			"inodes" to inodes.bytes,
+			"device" to device.column.bytes,
+			"seen" to seen.column.bytes,
+			"end (worked out)" to end.bytes,
+			"folded (worked out)" to folded.size.toLong(),
+			"stem (worked out)" to stem.column.bytes,
+			"folders by device and inode (worked out)" to folders.bytes,
+		)
 
 	/**
 	 * What is worked out from a block's columns as it is made, never written, and checked as it is: that the columns
@@ -83,21 +114,23 @@ class Block private constructor(
 		nameAt: IntArray,
 		names: ByteArray,
 		kinds: ByteArray,
-		inodes: LongArray,
+		inodes: Int,
 		device: ShortArray,
 		devices: List<Device>,
 	) {
-		val end: IntArray = IntArray(parent.size) { it + 1 }
+		val end: Ends
 		val folded: ByteArray = ByteArray(names.size)
-		val stem: ShortArray = ShortArray(parent.size)
+		val stem: IntColumn
 		val above: List<ByteArray> = root.levels.dropLast(1)
 
 		init {
 			val size = parent.size
+			val end = IntArray(size) { it + 1 }
+			val stem = ShortArray(size)
 
 			require(size > 0) { "a block holds at least its root" }
 			require(
-				kinds.size == size && inodes.size == size && device.size == size &&
+				kinds.size == size && inodes == size && device.size == size &&
 					nameAt.size == size + 1,
 			) {
 				"a block's columns are as long as each other"
@@ -147,23 +180,25 @@ class Block private constructor(
 
 			for (entry in size - 1 downTo 1)
 				end[parent[entry]] = maxOf(end[parent[entry]], end[entry])
+
+			this.end = Ends.of(end)
+			this.stem = IntColumn.of(stem)
 		}
 	}
 
 	internal fun kindOf(entry: Int): Kind = KINDS[kinds[entry].toInt()]
 
-	internal fun deviceOf(entry: Int): Device = devices[device[entry].toInt() and 0xFFFF]
+	internal fun deviceOf(entry: Int): Device = devices[device[entry]]
 
 	/**
 	 * The block's folders by device (the kernel's, [Device.kernel]) and inode: how a change the watcher saw, which names
 	 * the folder it happened in by those two numbers, finds the folder. Made the first time it is asked for. Usually
 	 * one folder each; a folder bind mounted elsewhere too is two.
 	 */
-	internal val folders: Map<FileId, IntArray> by lazy {
-		(0 until size)
-			.filter { kindOf(it) == Kind.Directory }
-			.groupBy { FileId(deviceOf(it).kernel, inodes[it]) }
-			.mapValues { (_, entries) -> entries.toIntArray() }
+	internal val folders: FoldersById by lazy {
+		FoldersById.of(size, {
+			kindOf(it) == Kind.Directory
+		}, { deviceOf(it).kernel }, { inodes[it] })
 	}
 
 	internal fun entryOf(entry: Int): Entry =
@@ -229,10 +264,10 @@ class Block private constructor(
 			nameAt.contentEquals(other.nameAt) &&
 			names.contentEquals(other.names) &&
 			kinds.contentEquals(other.kinds) &&
-			inodes.contentEquals(other.inodes) &&
-			device.contentEquals(other.device) &&
+			inodes.same(other.inodes) &&
+			device.column.same(other.device.column) &&
 			devices == other.devices &&
-			seen.contentEquals(other.seen)
+			seen.column.same(other.seen.column)
 
 	override fun hashCode(): Int = root.hashCode() * 31 + names.contentHashCode()
 
