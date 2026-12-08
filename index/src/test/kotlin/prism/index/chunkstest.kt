@@ -580,6 +580,41 @@ class ChunksTest {
 	}
 
 	@Test
+	fun aGlobOfOneTextFindsWhatTheSameGlobMatchedAsAGlobDoes() {
+		val index = Index.of(block)
+
+		fun found(text: String, start: Boolean, end: Boolean): Set<Where> =
+			(
+				index.search(
+					query {
+						+word(text, start, end)
+					},
+				) as Searched.Found
+			).results.map { it.where }.toSet()
+
+		// Each glob beside one that says the same with a class in it, which is matched as a glob in full.
+		val alike =
+			listOf(
+				"*.txt" to "*[.]txt",
+				"n3*" to "n[3]*",
+				"*camel*" to "*c[a]mel*",
+				"*_1*.tar*" to "*_[1]*.tar*",
+			)
+
+		for ((plain, classed) in alike)
+			for (start in listOf(false, true))
+				for (end in listOf(false, true))
+					assertEquals(found(classed, start, end), found(plain, start, end)) {
+						"$plain, $start, $end"
+					}
+
+		for ((plain, _) in alike)
+			assertTrue(found(plain, start = false, end = false).isNotEmpty()) { plain }
+		assertTrue(found("n3*", start = true, end = false).isNotEmpty())
+		assertTrue(found("*.txt", start = false, end = true).isNotEmpty())
+	}
+
+	@Test
 	fun whatIsHiddenIsPassedOverWhereverItLies() {
 		// A tree hidden from inside one chunk to inside another some chunks on, and one hidden within a chunk.
 		val wide =

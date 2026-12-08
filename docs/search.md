@@ -309,19 +309,19 @@ each, results ranked and ordered. The benchmark was run twice, and both are give
 
 | query | found | time |
 |---|---|---|
-| `report` | 33,414 | 71 to 75 ms |
-| `^img_2024` | 138,368 | 81 to 88 ms |
-| `*.jpg` | 1,106,888 | 214 to 217 ms |
-| `img_[0-9]*` | 1,106,888 | 209 to 220 ms |
-| `ext:pdf` | 264,251 | 90 to 98 ms |
-| `type:image` | 1,106,888 | 142 to 159 ms |
-| `is:dir` | 131,842 | 53 to 54 ms |
-| `dir:photos *.jpg` | 1,106,888 | 149 to 167 ms |
-| `dir:project*:1 =readme` | 13,878 | 45 to 52 ms |
-| `/home/*/Documents/ *` | 352,114 | 81 to 99 ms |
-| `work/2024/ *` | 34,467 | 44 to 58 ms |
-| `r/^img_\d{4}/` | 1,106,888 | 165 to 175 ms |
-| `r/2024/p` | 180,409 | 364 to 462 ms |
+| `report` | 33,414 | 65 to 69 ms |
+| `^img_2024` | 138,368 | 80 ms |
+| `*.jpg` | 1,106,888 | 106 to 128 ms |
+| `img_[0-9]*` | 1,106,888 | 151 to 163 ms |
+| `ext:pdf` | 264,251 | 74 to 83 ms |
+| `type:image` | 1,106,888 | 127 to 142 ms |
+| `is:dir` | 131,842 | 53 to 58 ms |
+| `dir:photos *.jpg` | 1,106,888 | 110 to 113 ms |
+| `dir:project*:1 =readme` | 13,878 | 31 to 42 ms |
+| `/home/*/Documents/ *` | 352,114 | 85 to 91 ms |
+| `work/2024/ *` | 34,467 | 40 to 52 ms |
+| `r/^img_\d{4}/` | 1,106,888 | 160 to 164 ms |
+| `r/2024/p` | 180,409 | 312 to 408 ms |
 
 Most of each is unpacking. The index holds its entries packed in chunks (docs/plan.md, "In memory, and on disk"),
 733 of them here, and a search unpacks each chunk it reads: its shape, and its names for anything that looks at a
@@ -332,7 +332,11 @@ long as the index (8.1 MB for this container's `/`, against 1.04 MB packed), the
 here on the same day (`report` 39 to 42 ms, `is:dir` 22 to 25 ms, `work/2024/ *` 15 ms, `*.jpg` 145 to 168 ms; and
 `r/2024/p` 331 to 391 ms). So unpacking adds 20 to 70 ms to a search of three million entries in this container,
 whose four processors share the work poorly; what it adds on a machine of many cores is for `prism measure` to say
-there.
+there, which also runs each search on one thread, so that the two times say how well the cores share it.
+
+A glob that is one text with `*` about it (`*.jpg`, `report*`) is not matched as a glob: it is that text found, or
+held to an end where no `*` is, which is what a word is, and far less work a name. That is why `*.jpg` is faster
+here than it was with arrays, where it was matched as a glob in full.
 
 The first run of each takes up to 250 ms more while the JVM compiles it, which a daemon pays once. A regex over paths
 is the slow one, since Java's regexes run over strings and every path is made into one; every other term reads bytes

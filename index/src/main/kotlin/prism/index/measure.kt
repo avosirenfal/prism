@@ -3,6 +3,8 @@ package prism.index
 import com.github.luben.zstd.Zstd
 import com.github.luben.zstd.ZstdDecompressCtx
 import java.util.Arrays
+import java.util.concurrent.Callable
+import java.util.concurrent.ForkJoinPool
 import kotlin.math.ln
 import kotlin.time.Duration
 import kotlin.time.measureTime
@@ -680,23 +682,49 @@ private fun compressed(laid: List<Weighed>): Section {
 	)
 }
 
-/** How long searches take of the index as it is held now, and how much each finds: what holding it otherwise is against. */
-private fun searching(index: Index): Section =
-	Section(
-		"searching as it is held now (the best of $SEARCH_TIMES)",
-		SEARCHES.flatMap { text ->
-			val query = QueryText.read(text).query
-			val runs = (1..SEARCH_TIMES).map { measureTimedValue { index.search(query) } }
+/**
+ * How long searches take of the index as it is held now, and how much each finds: what holding it otherwise is
+ * against. Each is also run on one thread alone, which is all the work it is, so that the two say how well the cores
+ * share it; and with each core given fewer chunks at a time than a search gives it, to see whether they share it
+ * better so.
+ */
+private fun searching(index: Index): Section {
+	val context = SearchContext()
 
-			listOf(
-				Measure(
-					"$text, found",
-					count((runs.first().value as? Searched.Found)?.results?.size ?: -1),
-				),
-				Measure("$text, took", Figure.Took(runs.minOf { it.duration })),
-			)
-		},
-	)
+	fun took(times: Int, search: () -> Searched): Figure =
+		Figure.Took(
+			(1..times).minOf {
+				measureTime { search() }
+			},
+		)
+
+	return ForkJoinPool(1).use { alone ->
+		Section(
+			"searching as it is held now (the best of $SEARCH_TIMES; of $ALONE_TIMES on one thread)",
+			SEARCHES.flatMap { text ->
+				val query = QueryText.read(text).query
+
+				listOf(
+					Measure(
+						"$text, found",
+						count((index.search(query) as? Searched.Found)?.results?.size ?: -1),
+					),
+					Measure("$text, took", took(SEARCH_TIMES) { index.search(query) }),
+					Measure(
+						"$text, on one thread",
+						took(ALONE_TIMES) { alone.submit(Callable { index.search(query) }).join() },
+					),
+				) +
+					SLICES.map { chunks ->
+						Measure(
+							"$text, a core given $chunks of the chunks at a time, not $CHUNKS_A_SLICE",
+							took(SEARCH_TIMES) { index.searched(query, context, chunks) },
+						)
+					}
+			},
+		)
+	}
+}
 
 // ---- read back -----------------------------------------------------------------------------------------------
 
@@ -788,6 +816,12 @@ private const val TIMES = 5
 
 /** How many times each search is run, and each reading of the chunks: enough that the last are of code made fast. */
 private const val SEARCH_TIMES = 40
+
+/** How many times each search is run on one thread, where a broad one takes many times as long. */
+private const val ALONE_TIMES = 10
+
+/** How many chunks a core is given at a time instead, to see what that does. */
+private val SLICES = listOf(4, 1)
 
 /** How many times all the names are unpacked, at each level they are tried at. */
 private const val UNPACK_TIMES = 10

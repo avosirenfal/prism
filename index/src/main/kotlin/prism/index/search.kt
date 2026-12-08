@@ -138,6 +138,16 @@ fun Query.named(context: SearchContext = SearchContext()): List<Where> =
 
 /** The entries [query] finds, in [context]. */
 fun Index.search(query: Query, context: SearchContext = SearchContext()): Searched =
+	searched(query, context, CHUNKS_A_SLICE)
+
+/** How many chunks of a block a search gives a core at a time: a slice of it, walked on that core. */
+internal const val CHUNKS_A_SLICE = 16
+
+/**
+ * [search], with each block walked [chunks] chunks at a time: what measuring a search asks, to see what the size of a
+ * slice does to how the walk is shared out.
+ */
+internal fun Index.searched(query: Query, context: SearchContext, chunks: Int): Searched =
 	when (val plan = Plan.of(query, context, this)) {
 		is Planning.Refused -> Searched.Refused(plan.why)
 		is Planning.Ready ->
@@ -145,7 +155,7 @@ fun Index.search(query: Query, context: SearchContext = SearchContext()): Search
 				Searching.run {
 					Results(
 						placed.indices.map {
-							plan.plan.run(this, it)
+							plan.plan.run(this, it, chunks * Chunks.EACH)
 						},
 					)
 				},
@@ -262,8 +272,15 @@ private class Plan(
 	/** The places the query asks for by path: what is hidden there is looked at. */
 	private val asked: List<Where>,
 ) {
-	/** The entries of the [placed]th block of [index] that pass every check, each with its score. */
-	fun run(index: Index, placed: Int): Results.Part {
+	/**
+	 * The entries of the [placed]th block of [index] that pass every check, each with its score: walked [slice]
+	 * entries at a time, each slice on one core.
+	 */
+	fun run(index: Index, placed: Int, slice: Int = SLICE): Results.Part {
+		require(slice in Chunks.EACH..SLICE && slice % Chunks.EACH == 0) {
+			"a slice is whole chunks, 16 at most"
+		}
+
 		val block = index.placed[placed].block
 		// What is no longer there, and what searches are not shown: neither is walked.
 		val hidden = index.placed[placed].hidden.plus(context.hiding.skipped(block, asked))
@@ -283,18 +300,18 @@ private class Plan(
 			)
 
 		val slices =
-			if (block.size <= SLICE)
+			if (block.size <= slice)
 				listOf(Walk(block, hidden, checks, ranker).run(0, block.size))
 			else
 				IntStream
-					.range(0, (block.size + SLICE - 1) / SLICE)
+					.range(0, (block.size + slice - 1) / slice)
 					.parallel()
 					.mapToObj {
 						Walk(block, hidden, checks, ranker).run(
-							it * SLICE,
+							it * slice,
 							minOf(
 								block.size,
-								(it + 1) * SLICE,
+								(it + 1) * slice,
 							),
 						)
 					}.toList()
@@ -313,7 +330,7 @@ private class Plan(
 
 	companion object {
 		/** How many entries a walk takes at a time, a slice of a block walked on one core: some chunks, whole. */
-		const val SLICE = 16 * Chunks.EACH
+		const val SLICE = CHUNKS_A_SLICE * Chunks.EACH
 
 		fun of(asked: Query, context: SearchContext, index: Index): Planning {
 			// What is searched for is what the query is aimed at: the folders, for one of folder terms alone.
@@ -650,8 +667,8 @@ private class Matching(
 				when (pattern) {
 					is TextPattern.Literal -> LiteralMatch(bytes(pattern.text), anchors)
 					is TextPattern.Wildcard ->
-						GlobMatch(
-							pattern.glob.readings.map { parts ->
+						pattern.glob.readings
+							.map { parts ->
 								val tokens =
 									parts.map { part ->
 										when (part) {
@@ -667,13 +684,44 @@ private class Matching(
 								val before = listOf(Token.Run).takeUnless { anchors.start }.orEmpty()
 								val after = listOf(Token.Run).takeUnless { anchors.end }.orEmpty()
 
-								(before + tokens + after).toTypedArray()
-							},
-						)
+								matchOf(before + tokens + after)
+							}.let { it.singleOrNull() ?: AnyMatch(it.toTypedArray()) }
 				}
 
 			return Matching(match, folded = !sensitive)
 		}
+
+		/**
+		 * What matches as [tokens] do. One text with nothing about it but runs (`*.txt`, `report*`) is that text
+		 * found, or held to an end where no run is: looked for as a word is, which is far less work than a glob's
+		 * matching, and is what most globs are.
+		 */
+		private fun matchOf(tokens: List<Token>): TextMatch {
+			val text = tokens.filterNot { it is Token.Run }.singleOrNull() as? Token.Bytes
+
+			return if (text != null && text.bytes.isNotEmpty())
+				LiteralMatch(
+					text.bytes,
+					Anchors(start = tokens.first() !is Token.Run, end = tokens.last() !is Token.Run),
+				)
+			else
+				GlobMatch(tokens.toTypedArray())
+		}
+	}
+}
+
+/** What any of [of] matches. */
+private class AnyMatch(
+	private val of: Array<TextMatch>,
+) : TextMatch {
+	override val found: Boolean = of.all { it.found }
+
+	override fun matches(bytes: ByteArray, from: Int, to: Int): Boolean {
+		for (match in of)
+			if (match.matches(bytes, from, to))
+				return true
+
+		return false
 	}
 }
 
@@ -698,8 +746,17 @@ private class LiteralMatch(
 		}
 	}
 
-	private fun at(bytes: ByteArray, from: Int): Boolean =
-		java.util.Arrays.equals(bytes, from, from + needle.size, needle, 0, needle.size)
+	/**
+	 * Whether the needle is at [from]. Byte by byte: a needle is a few bytes, and this is asked wherever its first
+	 * one is, which is once or twice in most names, so what it costs to ask at all is most of what it costs.
+	 */
+	private fun at(bytes: ByteArray, from: Int): Boolean {
+		for (index in needle.indices)
+			if (bytes[from + index] != needle[index])
+				return false
+
+		return true
+	}
 
 	private fun anywhere(bytes: ByteArray, from: Int, to: Int): Boolean {
 		val first = needle[0]
@@ -741,20 +798,14 @@ private sealed interface Token {
 	}
 }
 
-/** A glob over the whole of what it is given: any of its readings, each matched as `*` and `?` match. */
+/**
+ * A glob over the whole of what it is given, matched as `*` and `?` match: on a mismatch, the last `*` takes one more
+ * character, and the rest is tried again.
+ */
 private class GlobMatch(
-	private val readings: List<Array<Token>>,
+	private val tokens: Array<Token>,
 ) : TextMatch {
-	override fun matches(bytes: ByteArray, from: Int, to: Int): Boolean =
-		readings.any { matches(it, bytes, from, to) }
-
-	/** The usual matching of a glob: on a mismatch, the last `*` takes one more character, and the rest is tried again. */
-	private fun matches(
-		tokens: Array<Token>,
-		bytes: ByteArray,
-		from: Int,
-		to: Int,
-	): Boolean {
+	override fun matches(bytes: ByteArray, from: Int, to: Int): Boolean {
 		var token = 0
 		var at = from
 		var run = -1
@@ -763,7 +814,8 @@ private class GlobMatch(
 		while (true) {
 			if (token < tokens.size) {
 				when (val next = tokens[token]) {
-					Token.Run -> {
+					// Asked by what it is, not whether it equals: this is gone through for every byte of every name.
+					is Token.Run -> {
 						run = token
 						runFrom = at
 						token++
@@ -809,7 +861,7 @@ private class GlobMatch(
 					at + token.bytes.size
 				else
 					-1
-			Token.One ->
+			is Token.One ->
 				if (at < to)
 					Utf8.next(bytes, at, to)
 				else
