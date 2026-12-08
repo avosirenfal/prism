@@ -201,9 +201,7 @@ object DaemonCommand : Command(
 		val settings =
 			DaemonSettings(
 				file = file,
-				// The places held though a folder above them is left out, where they are under what is indexed: a
-				// Mac's system's applications, under its system's tree.
-				roots = asked + Included.DEFAULTS.filter { it.under(asked) }.map { it.path },
+				roots = daemonRoots(asked),
 				telling =
 					(catalogue?.telling ?: Telling.NOBODY).let {
 						Telling(it.whole, it.heard, listening::heard)
@@ -464,19 +462,6 @@ object DaemonCommand : Command(
 
 		return "rules: ${rules.count(Exclusion.Ignored)} not indexed, " +
 			"${rules.count(Exclusion.Hidden)} hidden from searches"
-	}
-
-	/**
-	 * What the index leaves out: the user's rules, and on a Mac without Full Disk Access, the folders macOS would ask
-	 * the user about one by one ([protectedFolders]), so that reading the index asks nothing.
-	 */
-	private fun daemonRules(): IgnoreRules {
-		val rules = exclusionsNow().ignore
-
-		return if (Os.current == Os.MacOS && fullDiskAccess() != DiskAccess.Granted)
-			rules.alsoIgnoring(protectedFolders().map(Ignored::At))
-		else
-			rules
 	}
 
 	/**
@@ -752,4 +737,24 @@ internal class IndexLock private constructor(
 		/** Whether another process is keeping [index]'s file. */
 		fun isHeld(index: Path): Boolean = take(index)?.also(IndexLock::close) == null
 	}
+}
+
+/**
+ * What a daemon asked for [asked] indexes: those, and the places held though a folder above them is left out, where
+ * they are under what is asked for (a Mac's system's applications, under its system's tree).
+ */
+internal fun daemonRoots(asked: List<Path>): List<Path> =
+	asked + Included.DEFAULTS.filter { it.under(asked) }.map { it.path }
+
+/**
+ * What the index leaves out: the user's rules, and on a Mac without Full Disk Access, the folders macOS would ask
+ * the user about one by one ([protectedFolders]), so that reading the index asks nothing.
+ */
+internal fun daemonRules(): IgnoreRules {
+	val rules = exclusionsNow().ignore
+
+	return if (Os.current == Os.MacOS && fullDiskAccess() != DiskAccess.Granted)
+		rules.alsoIgnoring(protectedFolders().map(Ignored::At))
+	else
+		rules
 }

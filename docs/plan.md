@@ -134,7 +134,9 @@ index's order.
 
 The folders by device and inode are arrays in the order of their inodes (`index/columns.kt`), a folder found by
 halving. `prism measure` says what each stream takes of the index there is, how long reading every chunk takes, and
-how long searches of it take.
+how long searches of it take. With `--scan` it measures an index it makes itself, by reading a folder as a daemon
+would: held in memory alone, so a prism other than the one that is running can be measured beside it, with the
+running daemon and its file left as they are.
 
 An index is a value: a change makes a new one, sharing what did not change. Blocks are never changed, so taking
 entries out hides them (each block keeps the ranges it no longer holds), and putting a tree in places a block of its
