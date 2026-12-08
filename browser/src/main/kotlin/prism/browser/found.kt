@@ -4,7 +4,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import java.nio.file.Path
 import java.time.Instant
-import java.util.stream.IntStream
 import kotlin.io.path.Path
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
@@ -657,20 +656,17 @@ class Matches(
 
 	/** Each result's [Category]'s ordinal, its sign set where its name starts with a dot. */
 	private val facts: ByteArray =
-		ByteArray(results.size).also { facts ->
-			// Read from each name where the index keeps it: a text made of each would be a million of them for a
-			// broad search, thrown away as soon as it had been looked at.
-			IntStream.range(0, results.size).parallel().forEach { at ->
-				val category =
-					when (results.kindOf(at)) {
-						EntryKind.Directory, EntryKind.LinkToDirectory -> Category.Folder
-						EntryKind.File, EntryKind.LinkToFile -> categoryOf(results.extensionOf(at))
-						EntryKind.LinkToOther, EntryKind.BrokenLink -> Category.Link
-					}
-				val hidden = results.startsWithDot(at)
+		// Read from each name where the index keeps it, a chunk of the index at a time: a text made of each would be
+		// a million of them for a broad search, thrown away as soon as it had been looked at.
+		results.noted { kind, extension, dotted ->
+			val category =
+				when (kind) {
+					EntryKind.Directory, EntryKind.LinkToDirectory -> Category.Folder
+					EntryKind.File, EntryKind.LinkToFile -> categoryOf(extension)
+					EntryKind.LinkToOther, EntryKind.BrokenLink -> Category.Link
+				}
 
-				facts[at] = (category.ordinal or (if (hidden) HIDDEN else 0)).toByte()
-			}
+			(category.ordinal or (if (dotted) HIDDEN else 0)).toByte()
 		}
 
 	/** The [index]th result's rank, counting from the best; none where there are not so many. */
@@ -738,7 +734,7 @@ class Matches(
 	 * date are as [stats] read them; a result not read is after every one that was.
 	 */
 	fun orderedBy(column: ColumnId, stats: Stats): Permutation {
-		val names = Array(size) { results.nameOf(it) }
+		val names = results.names()
 		val byName = Comparator<Rank> { a, b -> naturalOrder(names[a.at], names[b.at]) }
 
 		fun read(rank: Rank) = stats[rank] as? Stat.Read

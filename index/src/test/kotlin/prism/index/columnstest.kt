@@ -11,9 +11,8 @@ import prism.platform.FileId
 import prism.platform.KernelDev
 
 /**
- * What a block holds of each entry beyond its name, held narrowly: numbers read back as they were given whatever
- * they are held as, and taking no more than they need; where what is under each entry ends; and a folder found by
- * its device and inode.
+ * Numbers held narrowly: read back as they were given whatever they are held as, and taking no more than they need;
+ * and a folder found by its device and inode.
  */
 class ColumnsTest {
 	private fun column(values: LongArray): Column = Column.of(values.size) { values[it] }
@@ -101,63 +100,6 @@ class ColumnsTest {
 	}
 
 	@Test
-	fun intsAreReadBackWithTheirSign() {
-		val seen = intArrayOf(0, 1, Int.MAX_VALUE, Int.MIN_VALUE, -1)
-
-		assertArrayEquals(seen, IntColumn.of(seen).toIntArray())
-		assertArrayEquals(
-			intArrayOf(0, 65_535, 3),
-			IntColumn.of(shortArrayOf(0, -1, 3)).toIntArray(),
-		)
-	}
-
-	@Test
-	fun whereAnEntrysTreeEndsIsWhatItWasGiven() {
-		val random = Random(3)
-
-		// A tree in preorder: each entry a child of one of the open folders, or of none of them and so the last's sibling.
-		repeat(20) {
-			val size = random.nextInt(1, 3_000)
-			val parent = IntArray(size) { -1 }
-			val open = ArrayList<Int>().also { it.add(0) }
-
-			for (entry in 1 until size) {
-				repeat(random.nextInt(0, open.size)) { open.removeLast() }
-				parent[entry] = open.last()
-				if (random.nextInt(4) == 0)
-					open.add(entry)
-			}
-
-			val ends = IntArray(size) { it + 1 }
-
-			for (entry in size - 1 downTo 1)
-				ends[parent[entry]] = maxOf(ends[parent[entry]], ends[entry])
-
-			val held = Ends.of(ends)
-
-			assertArrayEquals(ends, IntArray(size) { held[it] })
-		}
-	}
-
-	@Test
-	fun anEndIsHeldOnlyForWhatHasSomethingUnderIt() {
-		// A folder of 9,999 files: one end to hold.
-		val held =
-			Ends.of(
-				IntArray(10_000) {
-					if (it == 0)
-						10_000
-					else
-						it + 1
-				},
-			)
-
-		assertEquals(10_000, held[0])
-		assertEquals(5_001, held[5_000])
-		assertTrue(held.bytes < 2_000) { "${held.bytes} B" }
-	}
-
-	@Test
 	fun aFolderIsFoundByItsDeviceAndInode() {
 		val disk = KernelDev(Dev(8, 1))
 		val other = KernelDev(Dev(0, 40))
@@ -167,7 +109,8 @@ class ColumnsTest {
 		val inodes = longArrayOf(900, 5, 77, 12, -3, 5, 12, 5)
 		val devices = listOf(disk, disk, disk, disk, disk, disk, disk, other)
 
-		val folders = FoldersById.of(8, { it != 2 && it != 5 }, { devices[it] }, { inodes[it] })
+		val entries = intArrayOf(0, 1, 3, 4, 6, 7)
+		val folders = FoldersById.of(entries, { devices[entries[it]] }, { inodes[entries[it]] })
 
 		assertEquals(6, folders.size)
 		assertEquals(5, folders.keys)

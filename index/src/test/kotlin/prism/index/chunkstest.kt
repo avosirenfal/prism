@@ -1,0 +1,500 @@
+package prism.index
+
+import kotlin.random.Random
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import prism.index.query.query
+import prism.platform.Dev
+import prism.platform.FileId
+import prism.platform.KernelDev
+
+/**
+ * A block held packed, a chunk of entries at a time: that what is read back of it is what it was made from, whichever
+ * way it is read (whole, an entry at a time, a chunk after another by a search), over a tree of many chunks whose
+ * folders start and end wherever they happen to among them. The tree is made here from numbers picked by a seed, and
+ * kept beside the block as the arrays it was made from, which every answer is checked against.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class ChunksTest {
+	private val devices =
+		listOf(
+			Device(Dev(8, 1), KernelDev(Dev(8, 1)), "ext4"),
+			Device(Dev(0, 40), KernelDev(Dev(0, 41)), "zfs"),
+			Device(Dev(0, 50), KernelDev(Dev(0, 50)), null),
+		)
+
+	/** The tree as it was given to the block: each entry's parent, name, kind, inode, device and first sighting. */
+	private class Made(
+		val parent: IntArray,
+		val names: List<ByteArray>,
+		val kinds: List<Kind>,
+		val inodes: LongArray,
+		val device: IntArray,
+		val seen: IntArray,
+	) {
+		val size: Int get() = parent.size
+
+		val end: IntArray =
+			IntArray(size) { it + 1 }.also { end ->
+				for (entry in size - 1 downTo 1)
+					end[parent[entry]] = maxOf(end[parent[entry]], end[entry])
+			}
+
+		fun where(entry: Int): Where =
+			generateSequence(entry) { parent[it] }
+				.takeWhile { it > 0 }
+				.toList()
+				.asReversed()
+				.fold(Where.ROOT) { where, it -> where.child(names[it]) }
+	}
+
+	private val random = Random(7)
+	private val builder = BlockBuilder(Where.ROOT)
+	private val parents = ArrayList<Int>()
+	private val named = ArrayList<ByteArray>()
+	private val kinds = ArrayList<Kind>()
+	private val inodes = ArrayList<Long>()
+	private val on = ArrayList<Int>()
+	private val seens = ArrayList<Int>()
+
+	private fun add(parent: Int, name: ByteArray, kind: Kind, alike: Boolean = false): Int {
+		// Inodes of every width, the top bit set in some; a few first sightings, some past what a signed Int holds.
+		val inode =
+			when (random.nextInt(4)) {
+				0 -> random.nextLong()
+				1 -> random.nextLong(1L shl 40)
+				else -> random.nextLong(1L shl 20)
+			}
+
+		val device =
+			if (random.nextInt(50) == 0)
+				random.nextInt(devices.size)
+			else
+				0
+
+		val seen =
+			when (if (alike) 2 else random.nextInt(20)) {
+				0 -> random.nextInt()
+				1 -> 1_700_000_000 + random.nextInt(1000)
+				else -> Seen.UNKNOWN
+			}
+
+		parents += parent
+		named += name
+		kinds += kind
+		inodes += inode
+		on += device
+		seens += seen
+
+		return builder.add(parent, name, kind, devices[device], inode, seen = seen)
+	}
+
+	/** Some names for one folder, no two alike, in the order of their bytes: capitals, dots, UTF-8, and bytes that are not. */
+	private fun names(count: Int, stem: String): List<ByteArray> =
+		(0 until count)
+			.map { at ->
+				when (at % 7) {
+					0 -> "$stem$at.txt".encodeToByteArray()
+					1 -> "${stem.uppercase()}_$at.TAR.GZ".encodeToByteArray()
+					2 -> ".$stem$at".encodeToByteArray()
+					3 -> "Ünï $stem 日本 $at".encodeToByteArray()
+					4 -> "$stem$at".encodeToByteArray() + byteArrayOf(-1, -2, 0x41)
+					5 -> "camelCase${stem}Name$at.Kt".encodeToByteArray()
+					else -> "$at".encodeToByteArray()
+				}
+			}.sortedWith { one, other -> java.util.Arrays.compareUnsigned(one, other) }
+
+	private fun fill(folder: Int, depth: Int) {
+		val count =
+			when {
+				// Now and then a tree that reaches over several chunks.
+				depth == 0 -> if (random.nextInt(8) == 0) 500 else 40
+				depth > 5 -> random.nextInt(3)
+				else -> random.nextInt(12)
+			}
+
+		for (name in names(count, "n$depth")) {
+			val isFolder = depth < 6 && random.nextInt(3) == 0
+
+			val id =
+				add(
+					folder,
+					name,
+					if (isFolder)
+						Kind.Directory
+					else
+						KINDS[random.nextInt(KINDS.size)],
+				)
+
+			if (isFolder)
+				fill(id, depth + 1)
+		}
+	}
+
+	private val block: Block
+	private val made: Made
+
+	init {
+		val root = add(-1, ByteArray(0), Kind.Directory)
+
+		// Before everything else by name: a folder of more files than two chunks hold, all named alike but for a number.
+		val many = add(root, "!many".encodeToByteArray(), Kind.Directory)
+
+		// Seen when everything was, each of them, so that a search for them ranks them all alike.
+		repeat(9_000) {
+			add(many, "file%05d.txt".format(it).encodeToByteArray(), Kind.File, alike = true)
+		}
+		repeat(2_000) { add(many, "g%05d".format(it).encodeToByteArray(), Kind.File) }
+
+		// Folders inside folders, deeper than anything is likely to be.
+		var deep = add(root, "#deep".encodeToByteArray(), Kind.Directory)
+
+		repeat(90) { deep = add(deep, "level$it".encodeToByteArray(), Kind.Directory) }
+		add(deep, "bottom.txt".encodeToByteArray(), Kind.File)
+
+		while (parents.size < 150_000) {
+			val top =
+				add(root, "top%04d".format(parents.size / 100).encodeToByteArray(), Kind.Directory)
+
+			fill(top, 0)
+		}
+
+		block = builder.built()
+		made =
+			Made(
+				parents.toIntArray(),
+				named,
+				kinds,
+				inodes.toLongArray(),
+				on.toIntArray(),
+				seens.toIntArray(),
+			)
+	}
+
+	private fun sample(count: Int): List<Int> =
+		List(count) { random.nextInt(made.size) } + listOf(0, made.size - 1)
+
+	@Test
+	fun theTreeIsOfManyChunks() {
+		assertEquals(made.size, block.size)
+		assertTrue(block.chunks.count > 2 * 16) { "${block.chunks.count} chunks" }
+	}
+
+	@Test
+	fun whatIsPackedIsReadBackWholeAsItWas() {
+		val columns = block.columns()
+
+		assertArrayEquals(made.parent, columns.parent)
+		assertArrayEquals(made.inodes, columns.inodes)
+		assertArrayEquals(made.seen, columns.seen)
+		assertEquals(
+			made.device.map { devices[it] },
+			columns.device.map { block.devices[it.toInt()] },
+		)
+		assertArrayEquals(
+			ByteArray(made.size) { made.kinds[it].ordinal.toByte() },
+			columns.kinds,
+		)
+		for (entry in 0 until made.size)
+			assertArrayEquals(
+				made.names[entry],
+				columns.names.copyOfRange(columns.nameAt[entry], columns.nameAt[entry + 1]),
+			)
+	}
+
+	@Test
+	fun anEntryIsReadFromItsOwnChunk() {
+		for (entry in sample(5_000)) {
+			assertEquals(made.kinds[entry], block.kindOf(entry))
+			assertArrayEquals(made.names[entry], block.nameOf(entry))
+			assertEquals(made.names[entry].size, block.nameLength(entry))
+			assertEquals(made.end[entry], block.endOf(entry))
+			assertEquals(made.inodes[entry], block.inodeOf(entry))
+			assertEquals(made.seen[entry], block.seenOf(entry))
+			assertEquals(devices[made.device[entry]], block.deviceOf(entry))
+			assertEquals(made.where(entry), block.whereOf(entry))
+			assertEquals(
+				made.parent[entry],
+				block.holding(entry).let { it.parent[entry - it.first] },
+			)
+		}
+	}
+
+	@Test
+	fun everyChunkSaysWhatItStartsIn() {
+		for (chunk in 0 until block.chunks.count) {
+			val head = block.chunks.head(chunk)
+			val first = chunk * Chunks.EACH
+			val path =
+				generateSequence(first) {
+					made.parent[it].takeIf { parent ->
+						parent >= 0
+					}
+				}.toList().asReversed()
+
+			assertArrayEquals(path.toIntArray(), head.entries)
+			assertArrayEquals(IntArray(path.size) { made.end[path[it]] }, head.ends)
+			path.forEachIndexed {
+				level,
+				entry,
+				->
+				assertArrayEquals(made.names[entry], head.names[level])
+			}
+		}
+	}
+
+	@Test
+	fun aChildIsFoundByItsNameWhereverItsFolderReaches() {
+		// Every entry is its parent's child of its name: those that span chunks, start one, or lie inside one.
+		for (entry in 1 until made.size)
+			assertEquals(
+				entry,
+				block.childNamed(made.parent[entry], made.names[entry], Ranges.NONE),
+			) {
+				"entry $entry of ${made.size}"
+			}
+
+		for (entry in sample(2_000))
+			assertEquals(entry, block.locate(made.where(entry), Ranges.NONE))
+	}
+
+	@Test
+	fun aNameNoChildHasFindsNothing() {
+		val absent =
+			listOf("", "!", "zzzz", "file", "top", "n1", "ÿ").map {
+				it.encodeToByteArray()
+			}
+
+		for (entry in sample(2_000).filter { made.kinds[it] == Kind.Directory })
+			for (name in absent + (made.names[entry] + 1.toByte()))
+				if ((entry + 1 until made.end[entry]).none {
+						made.parent[it] == entry &&
+							made.names[it].contentEquals(name)
+					}
+				)
+					assertNull(block.childNamed(entry, name, Ranges.NONE))
+
+		// What is not a folder has no children, and what is hidden is not found.
+		val file = (1 until made.size).first { made.kinds[it] != Kind.Directory }
+
+		assertNull(block.childNamed(file, "x".encodeToByteArray(), Ranges.NONE))
+		assertNull(
+			block.childNamed(
+				made.parent[file],
+				made.names[file],
+				Ranges.of(
+					intArrayOf(
+						file,
+						file + 1,
+					),
+				),
+			),
+		)
+	}
+
+	@Test
+	fun childrenAreListedInOrder() {
+		for (folder in sample(500).filter { made.kinds[it] == Kind.Directory } + listOf(0, 1))
+			assertEquals(
+				(folder + 1 until made.end[folder]).filter { made.parent[it] == folder },
+				block.childrenOf(folder, Ranges.NONE),
+			)
+	}
+
+	@Test
+	fun seenOtherwiseIsTheSameBlockButForThat() {
+		val seen = IntArray(made.size) { it * 31 }
+		val other = block.seenAs(seen)
+
+		assertArrayEquals(seen, other.seens())
+		assertArrayEquals(made.seen, block.seens())
+		assertArrayEquals(block.columns().names, other.columns().names)
+		assertArrayEquals(block.columns().inodes, other.columns().inodes)
+		assertEquals(block, other.seenAs(made.seen))
+		assertTrue(block != other)
+	}
+
+	@Test
+	fun aFolderIsFoundByItsDeviceAndInode() {
+		val index = Index.of(block)
+
+		for (folder in sample(3_000).filter { made.kinds[it] == Kind.Directory && it > 0 }) {
+			val id = FileId(devices[made.device[folder]].kernel, made.inodes[folder])
+
+			assertTrue(made.where(folder) in index.foldersAt(id)) { "folder $folder" }
+		}
+	}
+
+	@Test
+	fun childrenOutOfOrderAreNoBlock() {
+		val unordered = BlockBuilder(Where.ROOT)
+		val root = unordered.add(-1, ByteArray(0), Kind.Directory, devices[0], 1)
+
+		unordered.add(root, "b".encodeToByteArray(), Kind.File, devices[0], 2)
+		unordered.add(root, "a".encodeToByteArray(), Kind.File, devices[0], 3)
+		assertThrows(IllegalArgumentException::class.java) { unordered.built() }
+
+		val twice = BlockBuilder(Where.ROOT)
+		val top = twice.add(-1, ByteArray(0), Kind.Directory, devices[0], 1)
+
+		twice.add(top, "a".encodeToByteArray(), Kind.File, devices[0], 2)
+		twice.add(top, "a".encodeToByteArray(), Kind.File, devices[0], 3)
+		assertThrows(IllegalArgumentException::class.java) { twice.built() }
+	}
+
+	/** The entries of [made] whose names' stems, folded, hold [word]: what a bare word of a query asks for. */
+	private fun holding(word: String): List<Int> {
+		val needle = Fold.folded(word.encodeToByteArray())
+
+		return (1 until made.size).filter { entry ->
+			val name = Fold.folded(made.names[entry])
+
+			(0..Block.stemLength(name, 0, name.size) - needle.size).any {
+				java.util.Arrays.equals(name, it, it + needle.size, needle, 0, needle.size)
+			}
+		}
+	}
+
+	private fun found(index: Index, word: String): Results =
+		(index.search(query { +word(word) }) as Searched.Found).results
+
+	@Test
+	fun aSearchOverEveryChunkFindsWhatEachNameSays() {
+		val index = Index.of(block)
+
+		for (word in listOf("n3", "CAMEL", "日本", "_1", "bottom", "nothing-is-named-this")) {
+			val results = found(index, word)
+			val expected = holding(word)
+
+			assertEquals(expected.size, results.size) { word }
+			assertEquals(
+				expected.map(made::where).toSet(),
+				results.map { it.where }.toSet(),
+			) { word }
+		}
+	}
+
+	@Test
+	fun whatIsHiddenIsPassedOverWhereverItLies() {
+		// A tree hidden from inside one chunk to inside another some chunks on, and one hidden within a chunk.
+		val wide =
+			(1 until made.size).first {
+				made.end[it] - it > 3 * Chunks.EACH &&
+					made.parent[it] == 0 &&
+					it > 12_000
+			}
+		val narrow = (made.end[wide] until made.size).first { made.end[it] - it in 3..50 }
+
+		val index =
+			Index.of(
+				block,
+				Ranges.of(intArrayOf(wide, made.end[wide], narrow, made.end[narrow])),
+			)
+
+		val expected =
+			holding("n2").filter {
+				it !in wide until made.end[wide] &&
+					it !in narrow until made.end[narrow]
+			}
+
+		assertTrue(expected.size < holding("n2").size)
+		assertEquals(
+			expected.map(made::where).toSet(),
+			found(index, "n2")
+				.map {
+					it.where
+				}.toSet(),
+		)
+
+		// Made again without what is hidden, it is the tree without it.
+		val kept =
+			(1 until made.size).filter {
+				it !in wide until made.end[wide] &&
+					it !in narrow until made.end[narrow]
+			}
+
+		assertEquals(kept.map(made::where), index.compacted().entries().map { it.where })
+	}
+
+	@Test
+	fun theFirstResultsAreByNameAndTheRestByPath() {
+		val index = Index.of(block)
+		val results = found(index, "file")
+		val entryAt = (0 until made.size).associateBy(made::where)
+		val entries = results.map { entryAt.getValue(it.where) }
+		val names = results.names().map { Fold.folded(it.encodeToByteArray()) }
+
+		fun byName(one: Int, other: Int): Int =
+			Results.byNameOrder(names[one], 0, names[one].size, names[other], 0, names[other].size)
+
+		// More of one score than are put in order by name: the folder of files named alike.
+		val top = results.scoreOf(0)
+		val equals = results.indices.count { results.scoreOf(it) == top }
+
+		assertTrue(equals > Results.EXACT) { "$equals of the best score" }
+
+		for (rank in 1 until results.size) {
+			val same = results.scoreOf(rank) == results.scoreOf(rank - 1)
+
+			assertTrue(results.scoreOf(rank) <= results.scoreOf(rank - 1))
+			when {
+				!same -> Unit
+				// By name, and by path among names alike.
+				rank < Results.EXACT ->
+					assertTrue(
+						byName(rank - 1, rank) < 0 ||
+							(byName(rank - 1, rank) == 0 && entries[rank - 1] < entries[rank]),
+					)
+				// Past those, in the block's order, which is that of their paths.
+				rank > Results.EXACT -> assertTrue(entries[rank - 1] < entries[rank]) { "rank $rank" }
+			}
+		}
+
+		// None of the rest of that score comes before the last of the first by name.
+		for (rank in Results.EXACT until equals)
+			assertTrue(byName(Results.EXACT - 1, rank) <= 0) { "rank $rank" }
+	}
+
+	@Test
+	fun whatIsAskedOfEveryResultIsWhatIsAskedOfEach() {
+		val results = found(Index.of(block), "n")
+		val names = results.names()
+
+		val notes =
+			results.noted { kind, extension, dotted ->
+				(
+					kind.ordinal + (if (dotted) 32 else 0) + (
+						if (extension ==
+							Extension.NONE
+						) 64 else 0
+					)
+				).toByte()
+			}
+
+		assertTrue(results.size > 3 * Chunks.EACH)
+		for (rank in results.indices step 7) {
+			val name = results.nameOf(rank)
+
+			assertEquals(name, names[rank])
+			assertEquals(
+				results.kindOf(rank).ordinal + (if (name.startsWith(".")) 32 else 0) +
+					(
+						if (Extension.of(name) == Extension.NONE)
+							64
+						else
+							0
+					),
+				notes[rank].toInt(),
+			)
+		}
+	}
+
+	private companion object {
+		val KINDS = Kind.entries.filter { it != Kind.Directory }
+	}
+}

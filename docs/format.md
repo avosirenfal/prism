@@ -99,8 +99,10 @@ nothing after it. So do first sightings: most entries were there when the index 
 bunches, so the steps are almost all 0.
 
 Reading a block makes its columns directly: each entry's parent is the nearest entry before it one level up, which is
-on a stack of the folders still open; names are copied as they are. Then three more columns are worked out, which are
-never written: where what is under each entry ends, each name folded to lower case, and each name's stem length.
+on a stack of the folders still open; names are copied as they are. They are checked to be a tree, with each folder's
+entries in the order of their names, and then packed as the index holds a block (chunks of entries, each compressed
+alone; docs/plan.md, "In memory, and on disk"), which is when where each entry's tree ends and each name folded to
+lower case are worked out. Neither is written.
 
 A folder's inode is its own, as reading it gives it: for a mount point, the inode of the root of what is mounted there,
 not of the folder it covers, since that is the folder a change in it happens in. The watcher names the folder a change

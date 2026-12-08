@@ -1,36 +1,25 @@
 package prism.index
 
 /**
- * A tree of entries, held as columns: one array per thing known of an entry, entry 0 the tree's root, at [root].
+ * A tree of entries: entry 0 the tree's root, at [root], and everything under it.
  *
  * Entries are in preorder: each comes before everything under it, which follows it at once. So everything under an
- * entry is the range of entries from just after it to its [end], and a folder and all it holds are a slice of every
- * column. Siblings are in the order of their names' bytes, so a tree makes the same block however it was read.
+ * entry is the range of entries from just after it to where it ends ([endOf]). Siblings are in the order of their
+ * names' bytes, no two named alike, so a tree makes the same block however it was read, and entries are in the order
+ * of their paths.
  *
- * Kept, and written to disk: each entry's [parent] (-1 for the root), its name (the names back to back in [names],
- * each from its [nameAt] to the next), its [kinds] (a [Kind]'s ordinal), its inode, the [Device] it is on (an index
- * into [devices]), and when the index first held it ([seen]). Worked out from those as the block is made, and never
- * written: each entry's [end], each name [folded] to lower case, and each name's [stem] length.
- *
- * The numbers are held as narrowly as they allow ([Column], [Ends]): given as arrays a full number wide, which are
- * let go of once the block is made.
+ * Known of each entry, and written to disk: its parent, its name, its [Kind], its inode, the [Device] it is on (one
+ * of [devices]), and when the index first held it ([Seen]). A block is made from those as arrays ([Columns]), checked
+ * to be a tree, and then held packed, a chunk of entries at a time ([Chunks]): what goes through every entry reads a
+ * chunk after another ([each]), and what asks about one entry reads the chunk it is in ([holding]).
  *
  * The root's name is the last level of [root]: empty for `/`, which is the one entry without a name, and never a
  * result of a search.
  */
 class Block private constructor(
 	val root: Where,
-	internal val parent: IntArray,
-	internal val nameAt: IntArray,
-	internal val names: ByteArray,
-	internal val kinds: ByteArray,
-	internal val inodes: Column,
-	/** Which of [devices] each entry is on. */
-	internal val device: IntColumn,
 	val devices: List<Device>,
-	/** When the index first held each entry, as [Seen] says it. */
-	internal val seen: IntColumn,
-	private val derived: Derived,
+	internal val chunks: Chunks,
 ) {
 	internal constructor(
 		root: Where,
@@ -44,94 +33,218 @@ class Block private constructor(
 		seen: IntArray = IntArray(parent.size),
 	) : this(
 		root,
-		parent,
-		nameAt,
-		names,
-		kinds,
-		Column.of(inodes.size) { inodes[it] },
-		IntColumn.of(device),
 		devices,
-		IntColumn.of(seen),
-		Derived(root, parent, nameAt, names, kinds, inodes.size, device, devices),
+		packed(root, Columns(parent, nameAt, names, kinds, inodes, device, seen), devices),
 	)
 
-	init {
-		require(seen.size == size) { "a block's columns are as long as each other" }
-	}
-
-	val size: Int get() = parent.size
-
-	/** Where what is under each entry ends: the first entry after it that is not under it. */
-	internal val end: Ends get() = derived.end
-
-	/** The names, folded to lower case ([Fold]), at the same offsets as [names]. */
-	internal val folded: ByteArray get() = derived.folded
-
-	/** How many bytes of each name are its stem: the name up to its extension ([stemLength]). */
-	internal val stem: IntColumn get() = derived.stem
+	val size: Int get() = chunks.size
 
 	/** The names of the root's ancestors, from the top: the levels of [root] above the root itself. */
-	internal val above: List<ByteArray> get() = derived.above
+	internal val above: List<ByteArray> = root.levels.dropLast(1)
 
 	/** This block with each entry first held when [seen] says: what the disk said, with what the index knew of it. */
-	internal fun seenAs(seen: IntArray): Block =
-		Block(
-			root,
-			parent,
-			nameAt,
-			names,
-			kinds,
-			inodes,
-			device,
-			devices,
-			IntColumn.of(seen),
-			derived,
-		)
+	internal fun seenAs(seen: IntArray): Block = Block(root, devices, chunks.seenAs(seen))
 
-	/** What each column takes, held: the ones written, then the ones worked out. */
+	/** Every entry's columns, as arrays: the block unpacked whole. */
+	internal fun columns(): Columns = chunks.columns()
+
+	/** What the block takes, held: each stream of its chunks, and what is worked out of them. */
 	internal fun held(): List<Pair<String, Long>> =
-		listOf(
-			"parent" to 4L * parent.size,
-			"nameAt" to 4L * nameAt.size,
-			"names" to names.size.toLong(),
-			"kinds" to kinds.size.toLong(),
-			"inodes" to inodes.bytes,
-			"device" to device.column.bytes,
-			"seen" to seen.column.bytes,
-			"end (worked out)" to end.bytes,
-			"folded (worked out)" to folded.size.toLong(),
-			"stem (worked out)" to stem.column.bytes,
-			"folders by device and inode (worked out)" to folders.bytes,
-		)
+		chunks.held() + ("folders by device and inode (worked out)" to folders.bytes)
+
+	/** The chunk [entry] is in, all of it read ([Chunks.holding]): the entry is its [Chunk.first] and some. */
+	internal fun holding(entry: Int): Chunk = chunks.holding(entry)
+
+	/** Every chunk in turn, read into one chunk that is [read]'s for as long as it is given it. */
+	internal inline fun each(read: (Chunk) -> Unit) {
+		val chunk = Chunk(Chunks.EACH)
+
+		for (which in 0 until chunks.count)
+			read(chunks.read(which, chunk))
+	}
+
+	internal fun kindOf(entry: Int): Kind = holding(entry).let { it.kind(entry - it.first) }
+
+	internal fun deviceOf(entry: Int): Device =
+		holding(entry).let {
+			devices[it.device(entry - it.first)]
+		}
+
+	internal fun inodeOf(entry: Int): Long =
+		holding(entry).let { it.inode(entry - it.first) }
+
+	/** When the index first held [entry], as [Seen] says it. */
+	internal fun seenOf(entry: Int): Int = holding(entry).let { it.seen(entry - it.first) }
+
+	/** Where what is under [entry] ends: the first entry after it that is not under it. */
+	internal fun endOf(entry: Int): Int = holding(entry).let { it.end[entry - it.first] }
+
+	internal fun nameOf(entry: Int): ByteArray =
+		holding(entry).let {
+			it.nameOf(entry - it.first)
+		}
+
+	internal fun nameLength(entry: Int): Int =
+		holding(entry).let {
+			it.nameLength(entry - it.first)
+		}
+
+	/** When the index first held each entry. */
+	internal fun seens(): IntArray =
+		IntArray(size).also { seen ->
+			each { chunk ->
+				for (at in 0 until chunk.count)
+					seen[chunk.first + at] = chunk.seen(at)
+			}
+		}
 
 	/**
-	 * What is worked out from a block's columns as it is made, never written, and checked as it is: that the columns
-	 * make a tree. Shared by a block and the same block seen otherwise ([seenAs]), which need not work it out again.
+	 * The block's folders by device (the kernel's, [Device.kernel]) and inode: how a change the watcher saw, which names
+	 * the folder it happened in by those two numbers, finds the folder. Made the first time it is asked for. Usually
+	 * one folder each; a folder bind mounted elsewhere too is two.
 	 */
-	private class Derived(
-		root: Where,
-		parent: IntArray,
-		nameAt: IntArray,
-		names: ByteArray,
-		kinds: ByteArray,
-		inodes: Int,
-		device: ShortArray,
-		devices: List<Device>,
-	) {
-		val end: Ends
-		val folded: ByteArray = ByteArray(names.size)
-		val stem: IntColumn
-		val above: List<ByteArray> = root.levels.dropLast(1)
+	internal val folders: FoldersById by lazy {
+		val entries = IntBuilder()
+		val on = ShortBuilder()
+		val inodes = LongBuilder()
 
-		init {
-			val size = parent.size
+		each { chunk ->
+			for (at in 0 until chunk.count)
+				if (chunk.kinds[at] == Chunks.DIRECTORY) {
+					entries.add(chunk.first + at)
+					on.add(chunk.device(at).toShort())
+					inodes.add(chunk.inode(at))
+				}
+		}
+
+		val device = on.toArray()
+		val inode = inodes.toArray()
+
+		FoldersById.of(entries.toArray(), {
+			devices[device[it].toInt() and 0xFFFF].kernel
+		}, { inode[it] })
+	}
+
+	/** A place that was used, as this block holds it: which entry, whether it is a folder, and how much it was used. */
+	internal class UsedAt(
+		val entry: Int,
+		val folder: Boolean,
+		val used: prism.shared.Used,
+	)
+
+	/**
+	 * Where this block holds each place [usage] says was used: what ranks a search's results, found once for a usage
+	 * and kept until another is asked about, since every search asks until something else is picked.
+	 */
+	internal fun used(usage: Usage): List<UsedAt> =
+		lastUsed.get()?.takeIf { it.first === usage }?.second
+			?: usage.places
+				.filterKeys { it.within(root) }
+				.mapNotNull { (where, used) ->
+					locate(where, Ranges.NONE)?.let { UsedAt(it, kindOf(it) == Kind.Directory, used) }
+				}.also { lastUsed.set(usage to it) }
+
+	private val lastUsed =
+		java.util.concurrent.atomic
+			.AtomicReference<Pair<Usage, List<UsedAt>>?>()
+
+	internal fun entryOf(entry: Int): Entry =
+		holding(entry).let { chunk ->
+			val at = entry - chunk.first
+
+			Entry(whereOf(entry), chunk.kind(at), devices[chunk.device(at)], chunk.inode(at))
+		}
+
+	/** The child of [folder] named [name] that is not [hidden], if there is one. */
+	internal fun childNamed(folder: Int, name: ByteArray, hidden: Gone): Int? =
+		chunks.childNamed(folder, name)?.takeIf { it !in hidden }
+
+	/** The children of [folder] that are not [hidden], in order. */
+	internal fun childrenOf(folder: Int, hidden: Gone): List<Int> {
+		val end = endOf(folder)
+
+		return generateSequence(folder + 1, ::endOf)
+			.takeWhile { it < end }
+			.filter { it !in hidden }
+			.toList()
+	}
+
+	/** The entry at [where], which is [root] or under it, unless it is not held or [hidden]. */
+	internal fun locate(where: Where, hidden: Gone): Int? {
+		if (0 in hidden)
+			return null
+
+		return where.levels.drop(root.levels.size).fold<ByteArray, Int?>(0) { at, name ->
+			at?.let { childNamed(it, name, hidden) }
+		}
+	}
+
+	/**
+	 * Where [entry] is: read from its own chunk, which holds the entry and the folders it is in that come after the
+	 * chunk's start, and says of itself which folders it starts in ([Chunks.Head]).
+	 */
+	internal fun whereOf(entry: Int): Where {
+		val chunk = holding(entry)
+		val head = chunks.head(entry / Chunks.EACH)
+
+		val within =
+			generateSequence(entry) { chunk.parent[it - chunk.first] }
+				.takeWhile { it >= chunk.first && it > 0 }
+				.toList()
+				.asReversed()
+
+		// The folders before the chunk that the entry is in: the head's, down to the level above the first within.
+		val before =
+			chunk.depth[(within.firstOrNull() ?: entry) - chunk.first] -
+				(if (within.isEmpty()) 0 else 1)
+
+		return within.fold(
+			(1..before).fold(root) { where, level -> where.child(head.names[level]) },
+		) {
+			where,
+			it,
+			->
+			where.child(chunk.nameOf(it - chunk.first))
+		}
+	}
+
+	override fun equals(other: Any?): Boolean =
+		other is Block &&
+			root == other.root &&
+			devices == other.devices &&
+			size == other.size &&
+			columns().same(other.columns())
+
+	override fun hashCode(): Int = root.hashCode() * 31 + size
+
+	override fun toString(): String = "Block($root, $size entries)"
+
+	internal companion object {
+		val KINDS: List<Kind> = Kind.entries
+
+		private const val DOT = '.'.code.toByte()
+
+		/** The bit that is set in a lower case letter of ASCII and not in its capital. */
+		private const val CASE = 0x20
+
+		/**
+		 * [columns] packed, once they are checked to be a tree at [root] on [devices]: what is worked out of them on
+		 * the way (where each entry's tree ends, each name folded) is what packing them needs, and is let go of with
+		 * them.
+		 */
+		private fun packed(root: Where, columns: Columns, devices: List<Device>): Chunks {
+			val size = columns.size
+			val parent = columns.parent
+			val nameAt = columns.nameAt
+			val names = columns.names
+			val kinds = columns.kinds
 			val end = IntArray(size) { it + 1 }
-			val stem = ShortArray(size)
+			val folded = ByteArray(names.size)
 
 			require(size > 0) { "a block holds at least its root" }
 			require(
-				kinds.size == size && inodes == size && device.size == size &&
-					nameAt.size == size + 1,
+				kinds.size == size && columns.inodes.size == size && columns.device.size == size &&
+					columns.seen.size == size && nameAt.size == size + 1,
 			) {
 				"a block's columns are as long as each other"
 			}
@@ -156,7 +269,7 @@ class Block private constructor(
 
 				require(name in least..Short.MAX_VALUE) { "entry $entry's name is ${name}B long" }
 				require(kinds[entry] in 0 until KINDS.size) { "entry $entry is of no kind" }
-				require((device[entry].toInt() and 0xFFFF) < devices.size) {
+				require((columns.device[entry].toInt() and 0xFFFF) < devices.size) {
 					"entry $entry is on no device"
 				}
 
@@ -167,119 +280,38 @@ class Block private constructor(
 					while (top >= 0 && open[top] != parent[entry])
 						top--
 					require(top >= 0) { "entry $entry is not under its parent ${parent[entry]}" }
-					require(KINDS[kinds[parent[entry]].toInt()] == Kind.Directory) {
+					require(kinds[parent[entry]] == Chunks.DIRECTORY) {
 						"entry $entry is in something not a folder"
+					}
+
+					// The one open below the parent is the child before this one: named before it, as a child is
+					// found by its name among them.
+					if (top + 1 < open.size) {
+						val before = open[top + 1]
+
+						require(
+							java.util.Arrays.compareUnsigned(
+								names,
+								nameAt[before],
+								nameAt[before + 1],
+								names,
+								nameAt[entry],
+								nameAt[entry + 1],
+							) < 0,
+						) { "entry $entry is not named after the one before it in its folder" }
 					}
 					open.truncate(top + 1)
 				}
 				open.add(entry)
 
 				Fold.fold(names, nameAt[entry], nameAt[entry + 1], folded, nameAt[entry])
-				stem[entry] = stemLength(names, nameAt[entry], nameAt[entry + 1]).toShort()
 			}
 
 			for (entry in size - 1 downTo 1)
 				end[parent[entry]] = maxOf(end[parent[entry]], end[entry])
 
-			this.end = Ends.of(end)
-			this.stem = IntColumn.of(stem)
+			return Chunks.of(columns, end, folded)
 		}
-	}
-
-	internal fun kindOf(entry: Int): Kind = KINDS[kinds[entry].toInt()]
-
-	internal fun deviceOf(entry: Int): Device = devices[device[entry]]
-
-	/**
-	 * The block's folders by device (the kernel's, [Device.kernel]) and inode: how a change the watcher saw, which names
-	 * the folder it happened in by those two numbers, finds the folder. Made the first time it is asked for. Usually
-	 * one folder each; a folder bind mounted elsewhere too is two.
-	 */
-	internal val folders: FoldersById by lazy {
-		FoldersById.of(size, {
-			kindOf(it) == Kind.Directory
-		}, { deviceOf(it).kernel }, { inodes[it] })
-	}
-
-	internal fun entryOf(entry: Int): Entry =
-		Entry(whereOf(entry), kindOf(entry), deviceOf(entry), inodes[entry])
-
-	internal fun nameOf(entry: Int): ByteArray =
-		names.copyOfRange(
-			nameAt[entry],
-			nameAt[
-				entry +
-					1,
-			],
-		)
-
-	internal fun nameLength(entry: Int): Int = nameAt[entry + 1] - nameAt[entry]
-
-	private fun named(entry: Int, name: ByteArray): Boolean =
-		nameLength(entry) == name.size &&
-			java.util.Arrays.equals(names, nameAt[entry], nameAt[entry + 1], name, 0, name.size)
-
-	/** The child of [folder] named [name] that is not [hidden], if there is one. */
-	internal fun childNamed(folder: Int, name: ByteArray, hidden: Gone): Int? {
-		var child = folder + 1
-
-		while (child < end[folder]) {
-			if (child !in hidden && named(child, name))
-				return child
-			child = end[child]
-		}
-
-		return null
-	}
-
-	/** The children of [folder] that are not [hidden], in order. */
-	internal fun childrenOf(folder: Int, hidden: Gone): List<Int> =
-		generateSequence(folder + 1) { end[it] }
-			.takeWhile { it < end[folder] }
-			.filter { it !in hidden }
-			.toList()
-
-	/** The entry at [where], which is [root] or under it, unless it is not held or [hidden]. */
-	internal fun locate(where: Where, hidden: Gone): Int? {
-		if (0 in hidden)
-			return null
-
-		return where.levels.drop(root.levels.size).fold<ByteArray, Int?>(0) { at, name ->
-			at?.let { childNamed(it, name, hidden) }
-		}
-	}
-
-	/** Where [entry] is. */
-	internal fun whereOf(entry: Int): Where =
-		generateSequence(entry) { parent[it].takeIf { it > 0 } }
-			.takeWhile { it > 0 }
-			.toList()
-			.asReversed()
-			.fold(root) { where, it -> where.child(nameOf(it)) }
-
-	override fun equals(other: Any?): Boolean =
-		other is Block &&
-			root == other.root &&
-			parent.contentEquals(other.parent) &&
-			nameAt.contentEquals(other.nameAt) &&
-			names.contentEquals(other.names) &&
-			kinds.contentEquals(other.kinds) &&
-			inodes.same(other.inodes) &&
-			device.column.same(other.device.column) &&
-			devices == other.devices &&
-			seen.column.same(other.seen.column)
-
-	override fun hashCode(): Int = root.hashCode() * 31 + names.contentHashCode()
-
-	override fun toString(): String = "Block($root, $size entries)"
-
-	internal companion object {
-		val KINDS: List<Kind> = Kind.entries
-
-		private const val DOT = '.'.code.toByte()
-
-		/** The bit that is set in a lower case letter of ASCII and not in its capital. */
-		private const val CASE = 0x20
 
 		/**
 		 * How many bytes of the name from [from] to [to] are its stem: up to its last `.`, or up to `.tar.` where the
@@ -287,7 +319,7 @@ class Block private constructor(
 		 * `.gitignore` is all stem.
 		 */
 		fun stemLength(name: ByteArray, from: Int, to: Int): Int {
-			// Worked out for every entry of every block that is made, so with no number boxed and no text made.
+			// Worked out for every entry a search looks at the stem of, so with no number boxed and no text made.
 			var dot = to - 1
 
 			while (dot > from && name[dot] != DOT)

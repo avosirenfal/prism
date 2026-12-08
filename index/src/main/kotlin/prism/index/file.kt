@@ -342,34 +342,35 @@ object IndexFile {
 		}
 		out.count(block.size)
 
+		val columns = block.columns()
 		val depth = IntArray(block.size)
 
 		for (entry in 1 until block.size) {
-			depth[entry] = depth[block.parent[entry]] + 1
+			depth[entry] = depth[columns.parent[entry]] + 1
 			out.signed(depth[entry] - depth[entry - 1])
 		}
 		for (entry in 0 until block.size)
-			out.count(block.nameLength(entry))
-		out.raw(block.names)
-		out.raw(block.kinds)
+			out.count(columns.nameAt[entry + 1] - columns.nameAt[entry])
+		out.raw(columns.names)
+		out.raw(columns.kinds)
 		for (entry in 0 until block.size)
 			out.signed(
-				block.inodes[entry] - (
+				columns.inodes[entry] - (
 					if (entry == 0)
 						0
 					else
-						block.inodes[entry - 1]
+						columns.inodes[entry - 1]
 				),
 			)
 		for (entry in 0 until block.size)
-			out.count(block.device[entry])
+			out.count(columns.device[entry].toInt() and 0xFFFF)
 		for (entry in 0 until block.size)
 			out.signed(
-				seenOf(block.seen[entry]) -
+				seenOf(columns.seen[entry]) -
 					if (entry == 0)
 						0
 					else
-						seenOf(block.seen[entry - 1]),
+						seenOf(columns.seen[entry - 1]),
 			)
 	}
 

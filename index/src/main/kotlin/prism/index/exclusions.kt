@@ -285,6 +285,8 @@ class Hiding(
 	/** What is hidden of one block: its entries the rules name, in order, and the folders above its root they name. */
 	private class Of(
 		val entries: IntArray,
+		/** Where what is under each of [entries] ends: read once, for every search to pass over what is hidden by. */
+		val ends: IntArray,
 		val above: PersistentList<Where>,
 	)
 
@@ -294,13 +296,17 @@ class Hiding(
 
 	private fun of(block: Block): Of =
 		known.guarded { this[block] }
-			?: Of(
-				seeking.found(block),
-				block.root.parent
-					?.let(seeking::above)
-					.orEmpty()
-					.toPersistentList(),
-			).also { known.guarded { put(block, it) } }
+			?: seeking
+				.found(block)
+				.let { found ->
+					Of(found, IntArray(found.size) { block.endOf(found[it]) }, above(block))
+				}.also { known.guarded { put(block, it) } }
+
+	private fun above(block: Block): PersistentList<Where> =
+		block.root.parent
+			?.let(seeking::above)
+			.orEmpty()
+			.toPersistentList()
 
 	/**
 	 * The entries of [block] a search does not look at: each one the rules name, with all under it, but for those
@@ -333,13 +339,15 @@ class Hiding(
 		var count = 0
 		var covered = 0
 
-		for (entry in of.entries) {
+		for (at in of.entries.indices) {
+			val entry = of.entries[at]
+
 			if (entry < covered || entry in shown)
 				continue
 
 			bounds[count++] = entry
-			bounds[count++] = block.end[entry]
-			covered = block.end[entry]
+			bounds[count++] = of.ends[at]
+			covered = of.ends[at]
 		}
 
 		return Ranges.of(bounds.copyOf(count))

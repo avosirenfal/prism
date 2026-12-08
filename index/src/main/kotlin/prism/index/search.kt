@@ -37,9 +37,10 @@ import prism.index.query.TextPattern
  * path) keeps a state at each level of the stack, worked out once as the walk goes into a folder and then read by
  * every entry under it, so it costs a step per folder and a look per entry, never a climb up the tree per entry.
  *
- * Names are compared as bytes, in the [Block.names] column or the [Block.folded] one, so matching a name allocates
- * nothing; only a regex, which Java runs over strings, decodes one. Large blocks are walked in slices on every core,
- * each slice starting its stack from the ancestors of its first entry.
+ * A block is walked a chunk at a time ([Chunk]), each read once and let go of. Names are compared as bytes, as they
+ * are or folded, so matching a name allocates nothing; only a regex, which Java runs over strings, decodes one.
+ * Large blocks are walked in slices on every core, each slice starting its stack from the folders its first chunk
+ * says it starts in.
  *
  * Each entry found is scored as it is found ([Ranker], rank.kt), and the results are given best first.
  */
@@ -298,12 +299,21 @@ private class Plan(
 						)
 					}.toList()
 
-		return Results.Part(index, placed, Hits.joined(slices))
+		return Results.Part(
+			index,
+			placed,
+			Hits.joined(
+				slices.map {
+					it.hits
+				},
+			),
+			First.joined(slices),
+		)
 	}
 
 	companion object {
-		/** How many entries a walk takes at a time, a slice of a block walked on one core. */
-		const val SLICE = 1 shl 16
+		/** How many entries a walk takes at a time, a slice of a block walked on one core: some chunks, whole. */
+		const val SLICE = 16 * Chunks.EACH
 
 		fun of(asked: Query, context: SearchContext, index: Index): Planning {
 			// What is searched for is what the query is aimed at: the folders, for one of folder terms alone.
@@ -615,9 +625,15 @@ private class Plan(
 /** A test of a name, or part of one: the bytes of [bytes] from [from] up to [to]. */
 private sealed interface TextMatch {
 	fun matches(bytes: ByteArray, from: Int, to: Int): Boolean
+
+	/**
+	 * Whether what it matches, it matches with more after it too: it is found somewhere, or at the start, and is
+	 * not held to the end. Then what does not match a whole name matches no start of it either.
+	 */
+	val found: Boolean get() = false
 }
 
-/** A [match], and whether it is made of the names [Block.folded] (case not told apart) or as they are. */
+/** A [match], and whether it is made of names folded ([Names.folded], case not told apart) or as they are. */
 private class Matching(
 	val match: TextMatch,
 	val folded: Boolean,
@@ -666,6 +682,8 @@ private class LiteralMatch(
 	private val needle: ByteArray,
 	private val anchors: Anchors,
 ) : TextMatch {
+	override val found: Boolean get() = !anchors.end
+
 	override fun matches(bytes: ByteArray, from: Int, to: Int): Boolean {
 		val length = needle.size
 
@@ -879,14 +897,8 @@ private class Nfa private constructor(
 
 	fun accepts(state: Long): Boolean = state and finals != 0L
 
-	/** The state after a level named as [original] (or [folded]) from [from] to [to]. */
-	fun step(
-		state: Long,
-		original: ByteArray,
-		folded: ByteArray,
-		from: Int,
-		to: Int,
-	): Long {
+	/** The state after a level named as [names] has it from [from] to [to]. */
+	fun step(state: Long, names: Names, from: Int, to: Int): Long {
 		var next = state and anyLevels
 		var named = state and anyLevels.inv() and finals.inv()
 
@@ -897,7 +909,15 @@ private class Nfa private constructor(
 
 			val matching = leaving[at] ?: continue
 
-			if (matching.match.matches(if (matching.folded) folded else original, from, to))
+			if (matching.match.matches(
+					if (matching.folded)
+						names.folded
+					else
+						names.original,
+					from,
+					to,
+				)
+			)
 				next = next or (1L shl (at + 1))
 		}
 
@@ -949,10 +969,34 @@ private class Nfa private constructor(
 
 // ---- the walk ---------------------------------------------------------------------------------------------------
 
+/** Names back to back, as they are and folded to lower case, at the same places in each. */
+internal interface Names {
+	val folded: ByteArray
+	val original: ByteArray
+}
+
+/** One name alone: a folder's that is not in the chunk being walked. */
+private class Apart(
+	override val original: ByteArray,
+) : Names {
+	override val folded: ByteArray = Fold.folded(original)
+}
+
+/** What a walk found: the entries, each with its score, and the first of them by score and name ([Firsts]). */
+internal class Walked(
+	val hits: Hits,
+	val first: List<First>,
+)
+
 /**
- * One walk of a slice of a block: the folders it is in, as a stack of levels from the top (level 0 is `/`, before any
- * ancestor), and each [AncestralCheck]'s state at each. The one place a search keeps anything that changes, and it
- * is one thread's.
+ * One walk of a slice of a block, a chunk at a time: the folders it is in, as a stack of levels from the top (level
+ * 0 is `/`, before any ancestor), and each [AncestralCheck]'s state at each. The one place a search keeps anything
+ * that changes, and it is one thread's.
+ *
+ * Each chunk is read once, into the thread's own ([chunk]), and everything a search wants of an entry is taken
+ * while its chunk is there: whether it passes, its score, and its name if it is among the first by name. What is
+ * known of a folder the walk is in is kept on the stack as the folder is entered, since its chunk may be gone by
+ * the time something under it is looked at.
  */
 private class Walk(
 	val block: Block,
@@ -967,13 +1011,19 @@ private class Walk(
 			.toTypedArray()
 	private val slots = (ancestral.maxOfOrNull { it.slot } ?: -1) + 1
 
+	/** Whether some check reads paths: only then is each folder's name kept as the walk goes into it. */
+	private val pathsRead = checks.any { it.readsPaths }
+
+	/** The chunk being walked. */
+	var chunk: Chunk = NO_CHUNK
+		private set
+
 	/** How many levels are on the stack. */
 	var depth = 0
 		private set
 
 	private var ends = IntArray(INITIAL)
-	private var entries = IntArray(INITIAL)
-	private var aboveNames = arrayOfNulls<ByteArray>(INITIAL)
+	private var names = arrayOfNulls<ByteArray>(INITIAL)
 	private var states = Array(slots) { LongArray(INITIAL) }
 	private var paths = arrayOfNulls<String>(INITIAL)
 
@@ -983,11 +1033,16 @@ private class Walk(
 	/** An [AncestralCheck]'s state at [level]. */
 	fun state(slot: Int, level: Int): Long = states[slot][level]
 
-	/** The entries from [from] up to [to] that pass every check, each with its score, in the block's order. */
-	fun run(from: Int, to: Int): Hits {
+	/**
+	 * The entries from [from], which is a chunk's first, up to [to] that pass every check, each with its score, in
+	 * the block's order.
+	 */
+	fun run(from: Int, to: Int): Walked {
 		// What is found is written where this thread keeps what it finds, and copied out once at the length it came
 		// to: a list that grows would be copied each time it doubled, for every slice of every search.
 		val found = FOUND.get()
+		val first = Firsts(Results.EXACT)
+		val read = CHUNK.get()
 		var count = 0
 
 		depth = 0
@@ -996,103 +1051,102 @@ private class Walk(
 		for (check in ancestral)
 			states[check.slot][0] = check.initial
 		for (name in block.above)
-			push(-1, Int.MAX_VALUE, name, Fold.folded(name), 0, name.size, name)
-		generateSequence(block.parent.getOrNull(from)?.takeIf { it >= 0 }) {
-			block.parent[it].takeIf { p ->
-				p >=
-					0
-			}
-		}.toList()
-			.asReversed()
-			.filter { block.nameLength(it) > 0 }
-			.forEach(::enter)
+			push(Int.MAX_VALUE, Apart(name), 0, name.size)
+
+		// The folders the first entry is in, which its chunk says: the last its head names is the entry itself.
+		val head = block.chunks.head(from / Chunks.EACH)
+
+		for (level in 0 until head.depth)
+			if (head.names[level].isNotEmpty())
+				push(head.ends[level], Apart(head.names[level]), 0, head.names[level].size)
 
 		var entry = from
 		var range = hidden.after(entry)
 
 		while (entry < to) {
+			// What is hidden is passed over before its chunk is read: a chunk with nothing left to look at never is.
 			if (range < hidden.count && hidden.start(range) <= entry) {
 				entry = hidden.end(range)
 				range++
 				continue
 			}
 
-			while (ends[depth] <= entry)
-				depth--
+			chunk = block.chunks.read(entry / Chunks.EACH, read)
 
-			if (block.nameLength(entry) > 0 && passes(entry)) {
-				found[count++] = Hit.of(entry, ranker.score(entry, depth + 1, hiddenAt[depth])).packed
+			val start = chunk.first
+			val limit = minOf(to, start + chunk.count)
+			val folded = chunk.folded
+
+			while (entry < limit) {
+				if (range < hidden.count && hidden.start(range) <= entry) {
+					entry = hidden.end(range)
+					range++
+					continue
+				}
+
+				while (ends[depth] <= entry)
+					depth--
+
+				val at = entry - start
+
+				if (chunk.nameLength(at) > 0) {
+					if (passes(at)) {
+						val score = ranker.score(chunk, at, depth + 1, hiddenAt[depth])
+
+						first.offer(score, count, folded, chunk.nameAt[at], chunk.nameAt[at + 1])
+						found[count++] = Hit.of(entry, score).packed
+					}
+					if (chunk.end[at] > entry + 1)
+						push(chunk.end[at], chunk, chunk.nameAt[at], chunk.nameAt[at + 1])
+				}
+				entry++
 			}
-
-			if (block.end[entry] > entry + 1 && block.nameLength(entry) > 0)
-				enter(entry)
-			entry++
 		}
+		chunk = NO_CHUNK
 
-		return Hits.of(found, count)
+		return Walked(Hits.of(found, count), first.kept())
 	}
 
-	/** Whether [entry] passes every check: run for every entry of the block, so it makes nothing. */
-	private fun passes(entry: Int): Boolean {
+	/** Whether the entry [at] of the chunk passes every check: run for every entry of the block, so it makes nothing. */
+	private fun passes(at: Int): Boolean {
 		for (check in checks)
-			if (check.test(this, entry) == check.negated)
+			if (check.test(this, at) == check.negated)
 				return false
 
 		return true
 	}
 
-	/** Into the folder [entry]. */
-	private fun enter(entry: Int) =
-		push(
-			entry,
-			block.end[entry],
-			block.names,
-			block.folded,
-			block.nameAt[entry],
-			block.nameAt[
-				entry +
-					1,
-			],
-			null,
-		)
-
-	private fun push(
-		entry: Int,
-		end: Int,
-		original: ByteArray,
-		folded: ByteArray,
-		from: Int,
-		to: Int,
-		above: ByteArray?,
-	) {
+	/** Into a folder, whose tree ends at [end], named as [named] has it from [from] to [to]. */
+	private fun push(end: Int, named: Names, from: Int, to: Int) {
 		if (depth + 1 == ends.size)
 			grow()
 		depth++
 		ends[depth] = end
-		entries[depth] = entry
-		aboveNames[depth] = above
+		names[depth] =
+			if (pathsRead)
+				named.original.copyOfRange(from, to)
+			else
+				null
 		paths[depth] = null
-		hiddenAt[depth] = hiddenAt[depth - 1] || (to > from && original[from] == DOT)
+		hiddenAt[depth] = hiddenAt[depth - 1] || (to > from && named.folded[from] == DOT)
 		for (check in ancestral)
-			states[check.slot][depth] =
-				check.step(states[check.slot][depth - 1], original, folded, from, to)
+			states[check.slot][depth] = check.step(states[check.slot][depth - 1], named, from, to)
 	}
 
 	private fun grow() {
 		val size = ends.size * 2
 
 		ends = ends.copyOf(size)
-		entries = entries.copyOf(size)
-		aboveNames = aboveNames.copyOf(size)
+		names = names.copyOf(size)
 		paths = paths.copyOf(size)
 		hiddenAt = hiddenAt.copyOf(size)
 		states = Array(slots) { states[it].copyOf(size) }
 	}
 
-	/** The path of [entry], as text: for a regex over paths. */
-	fun pathOf(entry: Int): String =
+	/** The path of the entry [at] of the chunk, as text: for a regex over paths ([Check.readsPaths]). */
+	fun pathOf(at: Int): String =
 		pathAt(depth) + "/" +
-			String(block.names, block.nameAt[entry], block.nameLength(entry), Charsets.UTF_8)
+			String(chunk.original, chunk.nameAt[at], chunk.nameLength(at), Charsets.UTF_8)
 
 	private fun pathAt(level: Int): String =
 		if (level == 0)
@@ -1100,14 +1154,9 @@ private class Walk(
 		else
 			paths[level] ?: (
 				pathAt(level - 1) + "/" +
-					(
-						aboveNames[level]?.let { String(it, Charsets.UTF_8) }
-							?: String(
-								block.names,
-								block.nameAt[entries[level]],
-								block.nameLength(entries[level]),
-								Charsets.UTF_8,
-							)
+					String(
+						checkNotNull(names[level]) { "a path is read by a check that says it reads paths" },
+						Charsets.UTF_8,
 					)
 			).also { paths[level] = it }
 
@@ -1115,12 +1164,18 @@ private class Walk(
 		const val INITIAL = 32
 		const val DOT = '.'.code.toByte()
 
+		/** No chunk: what a walk has before it reads its first, and after its last. */
+		val NO_CHUNK = Chunk(0)
+
 		/**
 		 * Where each thread that walks writes what a slice finds, before it is copied out at its own length: as long
 		 * as the longest slice, and kept from one search to the next, so that walking makes nothing but what it
 		 * found.
 		 */
 		val FOUND: ThreadLocal<LongArray> = ThreadLocal.withInitial { LongArray(Plan.SLICE) }
+
+		/** The chunk each thread that walks reads every chunk into, kept from one search to the next as well. */
+		val CHUNK: ThreadLocal<Chunk> = ThreadLocal.withInitial { Chunk(Chunks.EACH) }
 	}
 }
 
@@ -1136,7 +1191,11 @@ private abstract class Check(
 	/** The checks in this one that keep a state at each level of a walk: itself, or those a group holds. */
 	open val ancestral: List<AncestralCheck> get() = emptyList()
 
-	abstract fun test(walk: Walk, entry: Int): Boolean
+	/** Whether it asks a walk for paths ([Walk.pathOf]), which a walk keeps the makings of only where one does. */
+	open val readsPaths: Boolean get() = false
+
+	/** Whether the entry [at] of the chunk [walk] is in passes. */
+	abstract fun test(walk: Walk, at: Int): Boolean
 }
 
 /** A check that looks at an entry's ancestors, keeping a state at each level of a walk's stack, in its [slot]. */
@@ -1149,14 +1208,8 @@ private abstract class AncestralCheck(
 	/** The state at the top, before any ancestor. */
 	abstract val initial: Long
 
-	/** The state at a folder named as [original] (or [folded]) from [from] to [to], from its state at the folder above. */
-	abstract fun step(
-		state: Long,
-		original: ByteArray,
-		folded: ByteArray,
-		from: Int,
-		to: Int,
-	): Long
+	/** The state at a folder named as [names] has it from [from] to [to], from its state at the folder above. */
+	abstract fun step(state: Long, names: Names, from: Int, to: Int): Long
 }
 
 private class NameCheck(
@@ -1166,40 +1219,44 @@ private class NameCheck(
 ) : Check(negated) {
 	override val cost: Int = if (matching.match is LiteralMatch) 3 else 4
 
-	override fun test(walk: Walk, entry: Int): Boolean =
-		matches(matching, part, walk.block, entry)
+	override fun test(walk: Walk, at: Int): Boolean = matches(matching, part, walk.chunk, at)
 
 	companion object {
-		fun matches(matching: Matching, part: NamePart, block: Block, entry: Int): Boolean {
-			val start = block.nameAt[entry]
-			val end = block.nameAt[entry + 1]
-			val stem = start + block.stem[entry]
+		fun matches(matching: Matching, part: NamePart, chunk: Chunk, at: Int): Boolean {
+			val start = chunk.nameAt[at]
+			val end = chunk.nameAt[at + 1]
 
 			val from =
 				when (part) {
 					NamePart.Stem, NamePart.Whole -> start
 					// The extension, from its dot; all of a name that begins with a dot, which is all stem.
 					NamePart.Extension ->
-						if (start < end && block.names[start] == DOT)
+						if (start < end && chunk.folded[start] == DOT)
 							start
 						else
-							stem
+							start + chunk.stem(at)
 				}
+
+			val names =
+				if (matching.folded)
+					chunk.folded
+				else
+					chunk.original
+
+			// A stem is the start of its name: what is found in it is found in the name, where more after it takes
+			// nothing away. So the name is looked at first, which few pass, and only their stems are worked out.
+			if (part == NamePart.Stem && matching.match.found &&
+				!matching.match.matches(names, start, end)
+			)
+				return false
 
 			val to =
 				when (part) {
-					NamePart.Stem -> stem
+					NamePart.Stem -> start + chunk.stem(at)
 					NamePart.Whole, NamePart.Extension -> end
 				}
 
-			return matching.match.matches(
-				if (matching.folded)
-					block.folded
-				else
-					block.names,
-				from,
-				to,
-			)
+			return matching.match.matches(names, from, to)
 		}
 	}
 }
@@ -1214,35 +1271,21 @@ private class UnderCheck(
 
 	override val initial: Long = nfa.initial or (if (nfa.accepts(nfa.initial)) UNDER else 0)
 
-	override fun step(
-		state: Long,
-		original: ByteArray,
-		folded: ByteArray,
-		from: Int,
-		to: Int,
-	): Long {
-		val next = nfa.step(state and UNDER.inv(), original, folded, from, to)
+	override fun step(state: Long, names: Names, from: Int, to: Int): Long {
+		val next = nfa.step(state and UNDER.inv(), names, from, to)
 
 		return next or (state and UNDER) or (if (nfa.accepts(next)) UNDER else 0)
 	}
 
-	override fun test(walk: Walk, entry: Int): Boolean =
+	override fun test(walk: Walk, at: Int): Boolean =
 		walk.state(slot, walk.depth) and UNDER != 0L
 
-	/** Whether [entry]'s own path is what the pattern leads to: it is the folder the path names, where it is one. */
-	fun itself(walk: Walk, entry: Int): Boolean {
-		val block = walk.block
+	/** Whether the entry's own path is what the pattern leads to: it is the folder the path names, where it is one. */
+	fun itself(walk: Walk, at: Int): Boolean {
+		val chunk = walk.chunk
 		val above = walk.state(slot, walk.depth) and UNDER.inv()
 
-		return nfa.accepts(
-			nfa.step(
-				above,
-				block.names,
-				block.folded,
-				block.nameAt[entry],
-				block.nameAt[entry + 1],
-			),
-		)
+		return nfa.accepts(nfa.step(above, chunk, chunk.nameAt[at], chunk.nameAt[at + 1]))
 	}
 
 	private companion object {
@@ -1263,16 +1306,16 @@ private class FoldersCheck(
 
 	override val ancestral: List<AncestralCheck> = places.toList()
 
-	override fun test(walk: Walk, entry: Int): Boolean {
-		if (!walk.block.kindOf(entry).isDirectory)
+	override fun test(walk: Walk, at: Int): Boolean {
+		if (!walk.chunk.kind(at).isDirectory)
 			return false
 
 		var named = false
 
 		for (place in places)
 			when {
-				place.itself(walk, entry) -> named = true
-				place.test(walk, entry) -> Unit
+				place.itself(walk, at) -> named = true
+				place.test(walk, at) -> Unit
 				else -> return false
 			}
 
@@ -1292,17 +1335,12 @@ private class PathEntryCheck(
 
 	override val initial: Long = nfa.initial
 
-	override fun step(
-		state: Long,
-		original: ByteArray,
-		folded: ByteArray,
-		from: Int,
-		to: Int,
-	): Long = nfa.step(state, original, folded, from, to)
+	override fun step(state: Long, names: Names, from: Int, to: Int): Long =
+		nfa.step(state, names, from, to)
 
-	override fun test(walk: Walk, entry: Int): Boolean =
+	override fun test(walk: Walk, at: Int): Boolean =
 		nfa.accepts(walk.state(slot, walk.depth)) &&
-			NameCheck.matches(matching, part, walk.block, entry)
+			NameCheck.matches(matching, part, walk.chunk, at)
 }
 
 /**
@@ -1320,13 +1358,7 @@ private class DirCheck(
 		val initial: Long
 
 		/** The state at a folder, from the state above, with [HERE] and [SO_FAR] left out. */
-		fun step(
-			state: Long,
-			original: ByteArray,
-			folded: ByteArray,
-			from: Int,
-			to: Int,
-		): Long
+		fun step(state: Long, names: Names, from: Int, to: Int): Long
 
 		fun isOne(state: Long): Boolean
 	}
@@ -1337,14 +1369,16 @@ private class DirCheck(
 	) : Target {
 		override val initial: Long = 0
 
-		override fun step(
-			state: Long,
-			original: ByteArray,
-			folded: ByteArray,
-			from: Int,
-			to: Int,
-		): Long =
-			if (matching.match.matches(if (matching.folded) folded else original, from, to))
+		override fun step(state: Long, names: Names, from: Int, to: Int): Long =
+			if (matching.match.matches(
+					if (matching.folded)
+						names.folded
+					else
+						names.original,
+					from,
+					to,
+				)
+			)
 				ONE
 			else
 				0
@@ -1362,13 +1396,8 @@ private class DirCheck(
 	) : Target {
 		override val initial: Long = nfa.initial
 
-		override fun step(
-			state: Long,
-			original: ByteArray,
-			folded: ByteArray,
-			from: Int,
-			to: Int,
-		): Long = nfa.step(state, original, folded, from, to)
+		override fun step(state: Long, names: Names, from: Int, to: Int): Long =
+			nfa.step(state, names, from, to)
 
 		override fun isOne(state: Long): Boolean = nfa.accepts(state)
 	}
@@ -1377,21 +1406,15 @@ private class DirCheck(
 
 	override val initial: Long = target.initial
 
-	override fun step(
-		state: Long,
-		original: ByteArray,
-		folded: ByteArray,
-		from: Int,
-		to: Int,
-	): Long {
-		val next = target.step(state and FLAGS.inv(), original, folded, from, to)
+	override fun step(state: Long, names: Names, from: Int, to: Int): Long {
+		val next = target.step(state and FLAGS.inv(), names, from, to)
 		val here = target.isOne(next)
 
 		return next or (if (here) HERE else 0) or
 			(if (here || state and SO_FAR != 0L) SO_FAR else 0)
 	}
 
-	override fun test(walk: Walk, entry: Int): Boolean {
+	override fun test(walk: Walk, at: Int): Boolean {
 		// The ancestor `d` levels up is at level depth - d + 1.
 		val nearest = walk.depth - min + 1
 
@@ -1421,17 +1444,18 @@ private class ExtCheck(
 ) : Check(negated) {
 	override val cost: Int = if (matching.match is RegexMatch) 8 else 2
 
-	override fun test(walk: Walk, entry: Int): Boolean {
-		val block = walk.block
+	override fun test(walk: Walk, at: Int): Boolean {
+		val chunk = walk.chunk
+		val folded = chunk.folded
 		val names =
 			if (matching.folded)
-				block.folded
+				folded
 			else
-				block.names
-		val end = block.nameAt[entry + 1]
+				chunk.original
+		val end = chunk.nameAt[at + 1]
 
-		for (dot in block.nameAt[entry] + 1 until end)
-			if (block.names[dot] == DOT && matching.match.matches(names, dot + 1, end))
+		for (dot in chunk.nameAt[at] + 1 until end)
+			if (folded[dot] == DOT && matching.match.matches(names, dot + 1, end))
 				return true
 
 		return false
@@ -1445,13 +1469,14 @@ private class TypeCheck(
 ) : Check(negated) {
 	override val cost: Int = 2
 
-	override fun test(walk: Walk, entry: Int): Boolean {
-		val block = walk.block
-		val end = block.nameAt[entry + 1]
+	override fun test(walk: Walk, at: Int): Boolean {
+		val chunk = walk.chunk
+		val folded = chunk.folded
+		val end = chunk.nameAt[at + 1]
 
-		for (dot in block.nameAt[entry] + 1 until end)
-			if (block.names[dot] == DOT) {
-				val packed = Plan.packed(block.folded, dot + 1, end)
+		for (dot in chunk.nameAt[at] + 1 until end)
+			if (folded[dot] == DOT) {
+				val packed = Plan.packed(folded, dot + 1, end)
 
 				if (packed != null && java.util.Arrays.binarySearch(extensions, packed) >= 0)
 					return true
@@ -1467,13 +1492,13 @@ private class IsCheck(
 ) : Check(negated) {
 	override val cost: Int = 1
 
-	override fun test(walk: Walk, entry: Int): Boolean {
-		val block = walk.block
-		val kind = block.kindOf(entry)
+	override fun test(walk: Walk, at: Int): Boolean {
+		val chunk = walk.chunk
+		val kind = chunk.kind(at)
 
 		return flags.any {
 			when (it) {
-				Flag.Hidden -> block.names[block.nameAt[entry]] == DOT
+				Flag.Hidden -> chunk.folded[chunk.nameAt[at]] == DOT
 				Flag.File -> kind.isFile
 				Flag.Dir -> kind.isDirectory
 				Flag.Symlink -> kind.isLink
@@ -1489,7 +1514,8 @@ private class RecentCheck(
 ) : Check(negated) {
 	override val cost: Int = 1
 
-	override fun test(walk: Walk, entry: Int): Boolean = picked?.get(entry) == true
+	override fun test(walk: Walk, at: Int): Boolean =
+		picked?.get(walk.chunk.first + at) == true
 }
 
 /** `new:`: first seen since then; what was there when its root was indexed was never seen to turn up. */
@@ -1499,8 +1525,8 @@ private class NewCheck(
 ) : Check(negated) {
 	override val cost: Int = 1
 
-	override fun test(walk: Walk, entry: Int): Boolean =
-		walk.block.seen[entry].let {
+	override fun test(walk: Walk, at: Int): Boolean =
+		walk.chunk.seen(at).let {
 			it != Seen.UNKNOWN && (it.toLong() and 0xFFFFFFFFL) >= since
 		}
 }
@@ -1512,7 +1538,7 @@ private class MountCheck(
 ) : Check(negated) {
 	override val cost: Int = 1
 
-	override fun test(walk: Walk, entry: Int): Boolean = devices[walk.block.device[entry]]
+	override fun test(walk: Walk, at: Int): Boolean = devices[walk.chunk.device(at)]
 }
 
 /** A group of terms: every one of [checks] passed, as a query's own must be. */
@@ -1524,9 +1550,11 @@ private class AllCheck(
 
 	override val ancestral: List<AncestralCheck> = checks.flatMap { it.ancestral }
 
-	override fun test(walk: Walk, entry: Int): Boolean {
+	override val readsPaths: Boolean = checks.any { it.readsPaths }
+
+	override fun test(walk: Walk, at: Int): Boolean {
 		for (check in checks)
-			if (check.test(walk, entry) == check.negated)
+			if (check.test(walk, at) == check.negated)
 				return false
 
 		return true
@@ -1541,14 +1569,16 @@ private class RegexCheck(
 ) : Check(negated) {
 	override val cost: Int = if (on == RegexOn.Path) 10 else 8
 
-	override fun test(walk: Walk, entry: Int): Boolean {
-		val block = walk.block
-		val from = block.nameAt[entry]
+	override val readsPaths: Boolean = on == RegexOn.Path
+
+	override fun test(walk: Walk, at: Int): Boolean {
+		val chunk = walk.chunk
+		val from = chunk.nameAt[at]
 		val text =
 			when (on) {
-				RegexOn.Name -> String(block.names, from, block.nameLength(entry), Charsets.UTF_8)
-				RegexOn.Stem -> String(block.names, from, block.stem[entry], Charsets.UTF_8)
-				RegexOn.Path -> walk.pathOf(entry)
+				RegexOn.Name -> String(chunk.original, from, chunk.nameLength(at), Charsets.UTF_8)
+				RegexOn.Stem -> String(chunk.original, from, chunk.stem(at), Charsets.UTF_8)
+				RegexOn.Path -> walk.pathOf(at)
 			}
 
 		return pattern.matcher(text).find()

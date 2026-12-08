@@ -96,24 +96,45 @@ folders, and hide instead of leaving out (docs/daemon.md, "What is left out, and
 
 ### In memory, and on disk
 
-The index holds its entries as columns (`prism.index.Block`), in preorder, so everything under a folder is the
-slice of every column that follows it:
+The index holds its entries in preorder (`prism.index.Block`), so everything under a folder follows it at once, and
+siblings in the order of their names' bytes, so entries are in the order of their paths. Known of each entry: its
+parent, its name, its kind (folder, file, or a link to a folder, to a file, to something else, or to nowhere), its
+inode, its device (one of the block's devices, each a device number and the file system type mountinfo gives it), and
+when the index first held it. A folder's device and inode are what the watcher names it by, and the index finds a
+folder by them.
 
-- per entry: its parent, its name (one byte array of every name, back to back, and where each starts), its kind
-  (folder, file, or a link to a folder, to a file, to something else, or to nowhere), its inode, and its device (an
-  index into the block's devices, each a device number and the file system type mountinfo gives it); a folder's
-  device and inode are what the watcher names it by, and the index finds a folder by them;
-- worked out as it is loaded, never stored: where what is under each entry ends, every name folded to lower case at
-  the same offsets, and every name's stem length.
+A block is held packed, never as arrays as long as it is (`index/chunks.kt`). Its entries are cut into chunks of
+4,096, in their order, and each chunk is compressed alone with zstd, as several streams, so that what reads a chunk
+unpacks only what it looks at:
 
-The numbers are held as narrowly as they allow (`index/columns.kt`), since an index of millions of entries is mostly
-these: a column is as many bytes an entry as the largest number given to it needs (so inodes are four bytes each
-only in a block where every one fits, and eight where any does not), or runs
-of one number where they are long (the device, which a whole mounted tree shares; when an entry was first seen, which
-entries that turned up together share); where what is under an entry ends is held only for the entries with anything
-under them, the rest's being the entry after; and the folders by device and inode are arrays in the order of their
-inodes, a folder found by halving. `prism measure` says what each column takes of the index there is, and what holding
-it otherwise would.
+- the chunk's shape: each name's length, how deep each entry is against the one before, each kind, and for a folder
+  how many entries are under it;
+- its names, folded to lower case, back to back, which is what nearly every search looks in;
+- what folding changed: each byte of the names as they are, xored with the same byte folded. That is exact whatever
+  the bytes are, UTF-8 or not, and is nothing at all for a chunk whose names have no capital;
+- when each entry was first seen, and which device each is on: nothing at all for most chunks, whose entries were all
+  there when the root was indexed, on its one device;
+- each entry's inode, as the step from the one before.
+
+Every number is written in as many bytes as it needs, entry by entry, so nothing is supposed of how large an inode
+can be: one that needs 64 bits costs its own entry more, and no other.
+
+Beside each chunk, unpacked, is where it starts: its first entry and every folder that entry is in, each with its
+name and where it ends. That is what lets a chunk be read alone. A search starts a walk at any chunk knowing which
+folders it is in; an entry's path is read from its own chunk; and the child of a folder that spans many chunks is
+found by its name among those chunks by halving, since children are in the order of their names, without unpacking
+any chunk but the one the child is in.
+
+A search reads each chunk once, into arrays its thread keeps from one chunk to the next, and takes everything it wants
+of an entry while the chunk is there: whether it passes, its score, and its name if it is among the first thousand by
+name. So putting results in order reads no chunk again. What asks about one entry (a row to show, a change to make)
+reads the chunk it is in, and the last few chunks read so are kept. What a listing needs of every result at once (each
+one's kind and extension, to filter by) is asked for at once, and read a chunk at a time over the results in the
+index's order.
+
+The folders by device and inode are arrays in the order of their inodes (`index/columns.kt`), a folder found by
+halving. `prism measure` says what each stream takes of the index there is, how long reading every chunk takes, and
+how long searches of it take.
 
 An index is a value: a change makes a new one, sharing what did not change. Blocks are never changed, so taking
 entries out hides them (each block keeps the ranges it no longer holds), and putting a tree in places a block of its

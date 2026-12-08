@@ -4,18 +4,16 @@ import prism.platform.FileId
 import prism.platform.KernelDev
 
 /*
- * How a block holds what it knows of each entry beyond its name: as little as the numbers it was given allow. An
- * index of millions of entries is mostly these, and an array of them a full number wide often holds little: the
- * entries of a tree are on a few devices, and entries that turned up together were first seen together.
+ * What is kept beside a block's packed entries to find one by: numbers held as arrays, as narrowly as they allow.
  *
  * Nothing here supposes what a number can be: a column is as wide as the largest number given to it, whatever that
  * is. So it is the size that depends on the numbers, never what is read back, and all of a column pays for its
  * largest: inodes are any 64 bits (those of ext4 fit 32; those of XFS on a large disk, of NFS and of overlayfs need
- * not), and one that needs more than 32 makes its whole block's column 8 bytes an entry.
+ * not), and one that needs more than 32 makes its whole column 8 bytes each.
  */
 
 /**
- * A number for each entry of a block, none of them changed once made, held as narrowly as they allow: in as few bytes
+ * Numbers in a row, none of them changed once made, held as narrowly as they allow: in as few bytes
  * each as the largest needs, or, where the same number is held by many entries in a row, as those runs. Read as the
  * unsigned numbers they are.
  */
@@ -29,9 +27,6 @@ internal sealed interface Column {
 
 	/** Each number as an array a full number wide holds it. */
 	fun toLongArray(): LongArray = LongArray(size, ::get)
-
-	/** These, read as the Ints they fit. */
-	val ints: IntColumn get() = IntColumn(this)
 
 	private class Bytes(
 		private val values: ByteArray,
@@ -191,83 +186,6 @@ internal sealed interface Column {
 internal fun Column.same(other: Column): Boolean =
 	size == other.size && (0 until size).all { this[it] == other[it] }
 
-/** A [Column] of numbers that fit an Int, read as Ints: with their sign, where all 32 bits are used. */
-@JvmInline
-internal value class IntColumn(
-	val column: Column,
-) {
-	val size: Int get() = column.size
-
-	operator fun get(at: Int): Int = column[at].toInt()
-
-	fun toIntArray(): IntArray = IntArray(size, ::get)
-
-	companion object {
-		fun of(values: IntArray): IntColumn =
-			Column
-				.of(values.size) {
-					values[it].toLong() and
-						0xFFFFFFFFL
-				}.ints
-
-		fun of(values: ShortArray): IntColumn =
-			Column
-				.of(values.size) {
-					values[it].toLong() and
-						0xFFFF
-				}.ints
-	}
-}
-
-/**
- * Where what is under each entry of a tree in preorder ends: the first entry after it that is not under it. That is
- * the entry after it for every entry with nothing under it, which most are (every file, every empty folder), so only
- * the rest's are held: which entries those are, a bit an entry ([under]), how many of them come before each 64
- * ([before]), and the end of each in turn ([ends]).
- */
-internal class Ends private constructor(
-	private val under: LongArray,
-	private val before: IntArray,
-	private val ends: IntArray,
-) {
-	val bytes: Long get() = 8L * under.size + 4L * before.size + 4L * ends.size
-
-	operator fun get(entry: Int): Int {
-		val word = under[entry ushr 6]
-		val bit = 1L shl entry
-
-		return if (word and bit == 0L)
-			entry + 1
-		else
-			ends[before[entry ushr 6] + java.lang.Long.bitCount(word and (bit - 1))]
-	}
-
-	companion object {
-		/** [ends], each entry's, held so. */
-		fun of(ends: IntArray): Ends {
-			val under = LongArray((ends.size + 63) / 64)
-
-			for (entry in ends.indices)
-				if (ends[entry] != entry + 1)
-					under[entry ushr 6] = under[entry ushr 6] or (1L shl entry)
-
-			val before = IntArray(under.size)
-
-			for (word in 1 until under.size)
-				before[word] = before[word - 1] + java.lang.Long.bitCount(under[word - 1])
-
-			return Ends(
-				under,
-				before,
-				ends.indices
-					.filter { ends[it] != it + 1 }
-					.map { ends[it] }
-					.toIntArray(),
-			)
-		}
-	}
-}
-
 /**
  * A block's folders by device (the kernel's, [Device.kernel]) and inode: how a change the watcher saw, which names
  * the folder it happened in by those two numbers, finds the folder. Usually one folder each; a folder bind mounted
@@ -316,28 +234,29 @@ internal class FoldersById private constructor(
 	companion object {
 		private val NONE = IntArray(0)
 
-		/** The folders among [size] entries: [folder] says which are, [device] and [inode] what each is. */
+		/**
+		 * The folders that are [entries] of a block, in its order: [device] and [inode] say what each is, asked by
+		 * where among [entries] it is.
+		 */
 		fun of(
-			size: Int,
-			folder: (Int) -> Boolean,
+			entries: IntArray,
 			device: (Int) -> KernelDev,
 			inode: (Int) -> Long,
 		): FoldersById =
 			FoldersById(
-				(0 until size)
-					.filter(folder)
+				entries.indices
 					.groupBy(device)
 					.mapValues { (_, folders) ->
 						// Folders of one inode stay in the block's order: the sort keeps what it is given.
 						val sorted =
-							folders.sortedWith {
-								one,
-								other,
-								->
+							folders.sortedWith { one, other ->
 								java.lang.Long.compareUnsigned(inode(one), inode(other))
 							}
 
-						Sorted(Column.of(sorted.size) { inode(sorted[it]) }, sorted.toIntArray())
+						Sorted(
+							Column.of(sorted.size) { inode(sorted[it]) },
+							IntArray(sorted.size) { entries[sorted[it]] },
+						)
 					},
 			)
 	}

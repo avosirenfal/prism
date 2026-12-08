@@ -9,9 +9,10 @@ import kotlin.time.measureTimedValue
 import prism.index.query.QueryText
 
 /*
- * An index measured: how many entries it holds and of what, how big each column of its blocks is as it is held, and
- * how big each would be held otherwise (names told apart once, numbers as steps, a tree as its shape alone). What is
- * needed to choose how an index is best held, from the index of a real machine.
+ * An index measured: how many entries it holds and of what, how big each part of its blocks is as it is held, how
+ * long reading it back and searching it take, and how big its names and numbers would be held otherwise (names told
+ * apart once, numbers as steps, a tree as its shape alone). What is needed to choose how an index is best held, from
+ * the index of a real machine.
  *
  * Numbers alone, and the types of the file systems: never a name, nor any part of one, so what is said of a machine's
  * index says nothing of what is on the machine.
@@ -147,7 +148,6 @@ class Measured(
 			val entries = laid.sumOf { it.size.toLong() }
 			val names = Told.of(laid.slices { name(it) })
 			val folded = Told.of(laid.slices { folded(it) })
-			val streams = Streams.of(laid)
 
 			return Measured(
 				entries,
@@ -168,11 +168,9 @@ class Measured(
 					devices(laid, entries),
 					folders(laid),
 					compressed(laid),
+					reading(index),
 					searching(index),
-					finding(streams, folded),
-				) + CHUNKS.map { chunked(streams, it) } +
-					CHUNKS.map { listed(folded, it) } +
-					numbered(laid, folded),
+				),
 			)
 		}
 	}
@@ -236,7 +234,7 @@ private fun held(laid: List<Weighed>): Section {
 			.map { (what, sizes) -> what to sizes.sum() }
 
 	return Section(
-		"columns as they are held now",
+		"the index as it is held now, packed in chunks",
 		columns.map { (what, size) -> Measure(what, bytes(size)) } +
 			Measure("all of them", bytes(columns.sumOf { it.second })),
 	)
@@ -683,10 +681,10 @@ private fun compressed(laid: List<Weighed>): Section {
 /** How long searches take of the index as it is held now, and how much each finds: what holding it otherwise is against. */
 private fun searching(index: Index): Section =
 	Section(
-		"searching as it is held now (the best of $TIMES)",
+		"searching as it is held now (the best of $SEARCH_TIMES)",
 		SEARCHES.flatMap { text ->
 			val query = QueryText.read(text).query
-			val runs = (1..TIMES).map { measureTimedValue { index.search(query) } }
+			val runs = (1..SEARCH_TIMES).map { measureTimedValue { index.search(query) } }
 
 			listOf(
 				Measure(
@@ -698,369 +696,35 @@ private fun searching(index: Index): Section =
 		},
 	)
 
-// ---- held in chunks ------------------------------------------------------------------------------------------------
-
-/*
- * What holding an index in chunks would come to: its entries in the order they are in, cut every so many, each chunk
- * compressed alone, so that one is read back without the rest and a search reads each back as it comes to it. Measured
- * for chunks of several sizes, since a larger chunk packs smaller and costs more to read one entry of; with lz4, which
- * is read back fastest, written fast and written thoroughly, and with zstd, which packs smaller and is read slower.
- * And the same for the other way to hold names: each name there is held once, in order, with a number an entry.
- */
-
-/** How many entries, or names, a chunk is of. */
-private val CHUNKS = listOf(256, 1024, 4096, 16384, 65536)
-
-private val WORD = "config".encodeToByteArray()
-private val LETTER = "e".encodeToByteArray()
-
-/** One thing held of everything in turn, back to back: where each one's starts, and where the last ends. */
-private class Stream(
-	val bytes: ByteArray,
-	val starts: IntArray,
-) {
-	val count: Int get() = starts.size - 1
-
-	/** Where chunks of [each] start, and where the last ends. */
-	fun bounds(each: Int): IntArray =
-		IntArray((count + each - 1) / each + 1) {
-			starts[minOf(it * each, count)]
-		}
-
-	companion object {
-		inline fun of(laid: List<Weighed>, write: ByteBuilder.(Weighed, Int) -> Unit): Stream {
-			val bytes = ByteBuilder(1 shl 20)
-			val starts = IntBuilder(1 shl 16)
-
-			laid.forEach { each ->
-				for (entry in 0 until each.size) {
-					starts.add(bytes.size)
-					bytes.write(each, entry)
-				}
-			}
-			starts.add(bytes.size)
-
-			return Stream(bytes.toArray(), starts.toArray())
-		}
-	}
-}
+// ---- read back -----------------------------------------------------------------------------------------------
 
 /**
- * What a chunk would hold of its entries, each a stream of its own so that a search reads back only what it reads:
- * the [names], folded; their [case], as what each byte of a name as it is differs from the folded one by (nothing,
- * for nearly all, and whatever it is for any byte there is); the tree's [shape] (each name's length, each entry's
- * depth as a step, its kind, and how much is under each folder); and the [numbers] read only of what is found
- * (inodes and first sightings as steps, and devices).
+ * How long reading every chunk of the index takes, on one thread: what a search pays to have the entries before it,
+ * over what looking at them costs, and shares out over the cores it runs on. Each line reads the chunks' shape and
+ * then what it names, since nothing is read of a chunk without its shape.
  */
-private class Streams(
-	val names: Stream,
-	val case: Stream,
-	val shape: Stream,
-	val numbers: Stream,
-) {
-	companion object {
-		fun of(laid: List<Weighed>): Streams =
-			Streams(
-				Stream.of(laid) { each, entry ->
-					add(each.block.folded, each.block.nameAt[entry], each.block.nameAt[entry + 1])
-				},
-				Stream.of(laid) { each, entry ->
-					for (at in each.block.nameAt[entry] until each.block.nameAt[entry + 1])
-						add((each.block.names[at].toInt() xor each.block.folded[at].toInt()).toByte())
-				},
-				Stream.of(laid) { each, entry ->
-					unsigned(each.block.nameLength(entry).toLong())
-					unsigned(zigzag((each.depth[entry] - each.depth[maxOf(0, entry - 1)]).toLong()))
-					add(each.block.kinds[entry])
-					if (each.folder(entry))
-						unsigned((each.block.end[entry] - entry - 1).toLong())
-				},
-				Stream.of(laid) { each, entry ->
-					val before = maxOf(0, entry - 1)
+private fun reading(index: Index): Section {
+	val chunk = Chunk(Chunks.EACH)
 
-					unsigned(zigzag(each.block.inodes[entry] - each.block.inodes[before]))
-					unsigned(zigzag(each.block.seen.column[entry] - each.block.seen.column[before]))
-					unsigned(each.block.device[entry].toLong())
-				},
-			)
-	}
-}
-
-/** A way to compress a chunk. */
-private enum class Codec(
-	val said: String,
-) {
-	Lz4Fast("lz4 written fast") {
-		override fun packed(bytes: ByteArray, from: Int, to: Int): ByteArray =
-			lz4(bytes, from, to, Lz4.Effort.Fast)
-	},
-	Lz4Thorough("lz4 written thoroughly") {
-		override fun packed(bytes: ByteArray, from: Int, to: Int): ByteArray =
-			lz4(bytes, from, to, Lz4.Effort.Thorough)
-	},
-	Zstd3("zstd $PIECE_LEVEL") {
-		override fun packed(bytes: ByteArray, from: Int, to: Int): ByteArray =
-			Zstd.compress(bytes.copyOfRange(from, to), PIECE_LEVEL)
-
-		override fun unpack(packed: ByteArray, target: ByteArray, length: Int) {
-			Zstd.decompressByteArray(target, 0, length, packed, 0, packed.size)
-		}
-	}, ;
-
-	abstract fun packed(bytes: ByteArray, from: Int, to: Int): ByteArray
-
-	open fun unpack(packed: ByteArray, target: ByteArray, length: Int) {
-		Lz4.decompress(packed, 0, packed.size, target)
-	}
-
-	protected fun lz4(bytes: ByteArray, from: Int, to: Int, effort: Lz4.Effort): ByteArray =
-		ByteArray(Lz4.bound(to - from)).let {
-			it.copyOf(Lz4.compress(bytes, from, to, it, effort))
-		}
-}
-
-/** A stream's chunks, each compressed alone: what each came to, and how long each is read back. */
-private class Squeezed(
-	private val codec: Codec,
-	private val chunks: List<ByteArray>,
-	private val lengths: IntArray,
-) {
-	val bytes: Long get() = chunks.sumOf { it.size.toLong() }
-
-	/** Room for the longest chunk read back, and for a reading that copies past its end. */
-	private val scratch = ByteArray((lengths.maxOrNull() ?: 0) + 64)
-
-	/** Every chunk read back in turn on this thread, each given to [read] as it is: the best of some times. */
-	fun reading(read: (ByteArray, Int) -> Unit = { _, _ -> }): Figure =
+	fun took(read: (Chunk) -> Unit): Figure =
 		Figure.Took(
-			(1..TIMES).minOf {
+			(1..SEARCH_TIMES).minOf {
 				measureTime {
-					chunks.forEachIndexed { at, chunk ->
-						codec.unpack(chunk, scratch, lengths[at])
-						read(scratch, lengths[at])
-					}
+					for (placed in index.placed)
+						for (which in 0 until placed.block.chunks.count)
+							read(placed.block.chunks.read(which, chunk))
 				}
 			},
 		)
 
-	companion object {
-		/** [stream]'s chunks of [each], compressed with [codec] on every core. */
-		fun of(stream: Stream, each: Int, codec: Codec): Squeezed {
-			val bounds = stream.bounds(each)
-
-			return Squeezed(
-				codec,
-				java.util.stream.IntStream
-					.range(0, bounds.size - 1)
-					.parallel()
-					.mapToObj { codec.packed(stream.bytes, bounds[it], bounds[it + 1]) }
-					.toList(),
-				IntArray(bounds.size - 1) { bounds[it + 1] - bounds[it] },
-			)
-		}
-	}
-}
-
-/** How many times [needle] is in the first [length] of [bytes]: a search of bytes as they lie, whatever they are of. */
-private fun occurrences(bytes: ByteArray, length: Int, needle: ByteArray): Int {
-	val first = needle[0]
-	var count = 0
-
-	for (at in 0..length - needle.size)
-		if (bytes[at] == first &&
-			Arrays.equals(bytes, at, at + needle.size, needle, 0, needle.size)
-		)
-			count++
-
-	return count
-}
-
-/** How long finding [needle] in all of [bytes] takes on this thread: the best of some times. */
-private fun finding(bytes: ByteArray, needle: ByteArray): Figure =
-	Figure.Took(
-		(1..TIMES).minOf {
-			measureTime { FOUND.add(occurrences(bytes, bytes.size, needle).toLong()) }
-		},
-	)
-
-/** What searches found, kept so that no search is left out for finding nothing that is read. */
-private val FOUND =
-	java.util.concurrent.atomic
-		.LongAdder()
-
-/** A search of the names as bytes, with nothing to read back: what reading chunks back is added to. */
-private fun finding(streams: Streams, told: Told): Section {
-	val distinct = told.joined()
-
 	return section(
-		"finding a word in names as they lie, on one thread (the best of $TIMES)",
-		"every name, folded" to bytes(streams.names.bytes.size),
-		"config, in every name" to finding(streams.names.bytes, WORD),
-		"e, in every name" to finding(streams.names.bytes, LETTER),
-		"each name there is, once, folded" to bytes(distinct.size),
-		"config, in each name once" to finding(distinct, WORD),
-		"e, in each name once" to finding(distinct, LETTER),
-	)
-}
-
-/** The entries in chunks of [each], every stream compressed alone. */
-private fun chunked(streams: Streams, each: Int): Section {
-	val names = Codec.entries.associateWith { Squeezed.of(streams.names, each, it) }
-	val shape = Squeezed.of(streams.shape, each, Codec.Lz4Thorough)
-
-	fun sizes(what: String, stream: Stream): List<Measure> =
-		listOf(Codec.Lz4Thorough, Codec.Zstd3).map {
-			Measure("$what, ${it.said}", bytes(Squeezed.of(stream, each, it).bytes))
-		}
-
-	return Section(
-		"entries in chunks of %,d, each chunk compressed alone".format(each),
-		listOf(
-			Measure("chunks", count(streams.names.bounds(each).size - 1)),
-			Measure("names, as they are", bytes(streams.names.bytes.size)),
-		) +
-			names.map { (codec, packed) -> Measure("names, ${codec.said}", bytes(packed.bytes)) } +
-			listOf(
-				Measure("shape, as it is", bytes(streams.shape.bytes.size)),
-				Measure("shape, ${Codec.Lz4Thorough.said}", bytes(shape.bytes)),
-				Measure(
-					"shape, ${Codec.Zstd3.said}",
-					bytes(Squeezed.of(streams.shape, each, Codec.Zstd3).bytes),
-				),
-				Measure("case, as it is", bytes(streams.case.bytes.size)),
-			) +
-			sizes("case", streams.case) +
-			Measure("inodes, seen and devices, as they are", bytes(streams.numbers.bytes.size)) +
-			sizes("inodes, seen and devices", streams.numbers) +
-			listOf(
-				Measure(
-					"reading every chunk's names, lz4 written fast",
-					names.getValue(Codec.Lz4Fast).reading(),
-				),
-				Measure(
-					"reading every chunk's names, lz4 written thoroughly",
-					names.getValue(Codec.Lz4Thorough).reading(),
-				),
-				Measure("reading every chunk's names, zstd", names.getValue(Codec.Zstd3).reading()),
-				Measure("reading every chunk's shape, lz4", shape.reading()),
-				Measure(
-					"reading names and finding config in each chunk, lz4",
-					names.getValue(Codec.Lz4Thorough).reading {
-						bytes,
-						length,
-						->
-						FOUND.add(occurrences(bytes, length, WORD).toLong())
-					},
-				),
-				Measure(
-					"reading names and finding e in each chunk, lz4",
-					names.getValue(Codec.Lz4Thorough).reading {
-						bytes,
-						length,
-						->
-						FOUND.add(occurrences(bytes, length, LETTER).toLong())
-					},
-				),
-			),
-	)
-}
-
-/** Each name there is held once, in the order of their bytes, in chunks of [each] names, a zero after each name. */
-private fun listed(told: Told, each: Int): Section {
-	val stream =
-		ByteBuilder(1 shl 20).let { bytes ->
-			val starts = IntBuilder(1 shl 16)
-
-			told.each.forEach {
-				starts.add(bytes.size)
-				it.into(bytes)
-				bytes.add(0)
-			}
-			starts.add(bytes.size)
-
-			Stream(bytes.toArray(), starts.toArray())
-		}
-
-	val packed = Codec.entries.associateWith { Squeezed.of(stream, each, it) }
-
-	return Section(
-		"each name once, in order, in chunks of %,d names, each chunk compressed alone".format(
-			each,
-		),
-		listOf(
-			Measure("chunks", count(stream.bounds(each).size - 1)),
-			Measure("names, as they are", bytes(stream.bytes.size)),
-		) +
-			packed.map { (codec, chunks) ->
-				Measure("names, ${codec.said}", bytes(chunks.bytes))
-			} +
-			listOf(
-				Measure(
-					"reading every chunk, lz4 written thoroughly",
-					packed.getValue(Codec.Lz4Thorough).reading(),
-				),
-				Measure("reading every chunk, zstd", packed.getValue(Codec.Zstd3).reading()),
-				Measure(
-					"reading and finding config in each chunk, lz4",
-					packed.getValue(Codec.Lz4Thorough).reading {
-						bytes,
-						length,
-						->
-						FOUND.add(occurrences(bytes, length, WORD).toLong())
-					},
-				),
-				Measure(
-					"reading and finding e in each chunk, lz4",
-					packed.getValue(Codec.Lz4Thorough).reading {
-						bytes,
-						length,
-						->
-						FOUND.add(occurrences(bytes, length, LETTER).toLong())
-					},
-				),
-			),
-	)
-}
-
-/** With each name held once: the number an entry that says which name is its, in the entries' order. */
-private fun numbered(laid: List<Weighed>, told: Told): Section {
-	val width =
-		if (told.each.size <= 1 shl 24)
-			3
-		else
-			4
-
-	val numbers =
-		Stream.of(laid) { each, entry ->
-			val number = java.util.Collections.binarySearch(told.each, each.folded(entry))
-
-			for (byte in 0 until width)
-				add((number ushr (8 * byte)).toByte())
-		}
-
-	val bits = 32 - Integer.numberOfLeadingZeros(maxOf(1, told.each.size - 1))
-
-	return Section(
-		"with each name once: which name is each entry's, a number an entry",
-		listOf(
-			Measure("in whole bytes", bytes(numbers.bytes.size)),
-			Measure(
-				"in as many bits as tell the names apart",
-				bytes((numbers.count.toLong() * bits + 7) / 8),
-			),
-		) +
-			listOf(4096, 65536).flatMap { each ->
-				listOf(Codec.Lz4Thorough, Codec.Zstd3).map {
-					Measure(
-						"in chunks of %,d entries, %s".format(each, it.said),
-						bytes(Squeezed.of(numbers, each, it).bytes),
-					)
-				}
-			} +
-			Measure(
-				"reading every chunk of 4,096 back, zstd",
-				Squeezed.of(numbers, 4096, Codec.Zstd3).reading(),
-			),
+		"reading every chunk, one thread (the best of $SEARCH_TIMES)",
+		"chunks" to count(index.placed.sumOf { it.block.chunks.count }),
+		"their shape" to took { },
+		"and names, folded" to took { it.folded },
+		"and names as they are" to took { it.original },
+		"and first seen, and devices" to took { it.seen(0) },
+		"and inodes" to took { it.inode(0) },
 	)
 }
 
@@ -1070,6 +734,9 @@ private const val WHOLE_LEVEL = 9
 private const val PIECE_LEVEL = 3
 private const val PIECE = 1 shl 16
 private const val TIMES = 5
+
+/** How many times each search is run, and each reading of the chunks: enough that the last are of code made fast. */
+private const val SEARCH_TIMES = 40
 
 /** Searches of no one's files in particular: a letter most names hold, words, an extension, a kind, and a path. */
 private val SEARCHES =
@@ -1203,10 +870,52 @@ private class Told(
 	}
 }
 
+/**
+ * A block unpacked whole, each column an array as long as the block: what the figures here are worked out from, and
+ * what a block was held as before it was held packed. It takes several times what the block does, for as long as it
+ * is measured.
+ */
+private class Unpacked(
+	private val of: Block,
+) {
+	private val columns = of.columns()
+
+	val size: Int get() = of.size
+	val root: Where get() = of.root
+	val devices: List<Device> get() = of.devices
+	val above: List<ByteArray> get() = of.above
+	val folders: FoldersById get() = of.folders
+	val parent: IntArray get() = columns.parent
+	val nameAt: IntArray get() = columns.nameAt
+	val names: ByteArray get() = columns.names
+	val kinds: ByteArray get() = columns.kinds
+	val inodes: LongArray get() = columns.inodes
+	val seen: IntArray get() = columns.seen
+	val device: IntArray = IntArray(size) { columns.device[it].toInt() and 0xFFFF }
+	val folded: ByteArray = Fold.folded(columns.names)
+
+	val end: IntArray =
+		IntArray(size) { it + 1 }.also { end ->
+			for (entry in size - 1 downTo 1)
+				end[parent[entry]] = maxOf(end[parent[entry]], end[entry])
+		}
+
+	val stem: IntArray =
+		IntArray(size) { Block.stemLength(names, nameAt[it], nameAt[it + 1]) }
+
+	fun held(): List<Pair<String, Long>> = of.held()
+
+	fun kindOf(entry: Int): Kind = Block.KINDS[kinds[entry].toInt()]
+
+	fun nameLength(entry: Int): Int = nameAt[entry + 1] - nameAt[entry]
+}
+
 /** A block, with what measuring it needs worked out of it once. */
 private class Weighed(
-	val block: Block,
+	of: Block,
 ) {
+	val block = Unpacked(of)
+
 	val size: Int get() = block.size
 
 	/** How many folders each entry is under, within the block. */

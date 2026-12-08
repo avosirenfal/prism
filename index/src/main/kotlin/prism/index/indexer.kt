@@ -192,8 +192,8 @@ class Indexer(
 				continue
 
 			bounds[count++] = entry
-			bounds[count++] = tree.end[entry]
-			covered = tree.end[entry]
+			covered = tree.endOf(entry)
+			bounds[count++] = covered
 		}
 
 		return if (count == 0)

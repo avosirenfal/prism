@@ -121,7 +121,6 @@ internal class Word(
  * from it with what the walk knows of where the entry is ([score]).
  */
 internal class Ranker private constructor(
-	private val block: Block,
 	private val words: Array<Word>,
 	private val ranking: Ranking,
 	/** The points for each entry used, by entry. */
@@ -135,16 +134,17 @@ internal class Ranker private constructor(
 	private val now: Long,
 ) {
 	/**
-	 * [entry]'s score, [levels] deep (how many names its path has), under a hidden folder or not. Run for every
-	 * result of a search, a million of them for a broad one, so it makes nothing: no list is gone through by an
-	 * iterator, and no number is boxed to be looked up.
+	 * The score of the entry [at] of [chunk], [levels] deep (how many names its path has), under a hidden folder or
+	 * not. Run for every result of a search, a million of them for a broad one, so it makes nothing: no list is gone
+	 * through by an iterator, and no number is boxed to be looked up.
 	 */
-	fun score(entry: Int, levels: Int, hiddenAbove: Boolean): Int {
+	fun score(chunk: Chunk, at: Int, levels: Int, hiddenAbove: Boolean): Int {
+		val entry = chunk.first + at
 		var name = 0
 		var exact = words.isNotEmpty()
 
 		for (word in words) {
-			val tier = tierOf(word, entry)
+			val tier = tierOf(word, chunk, at)
 
 			name += tier * ranking.perTier
 			exact = exact && tier == Tier.Whole.steps
@@ -154,9 +154,9 @@ internal class Ranker private constructor(
 			if (entry == 0)
 				rootInUsed
 			else
-				inUsed[block.parent[entry]]
-		val hidden = hiddenAbove || block.names[block.nameAt[entry]] == DOT
-		val seen = block.seen[entry]
+				inUsed[chunk.parent[at]]
+		val hidden = hiddenAbove || chunk.folded[chunk.nameAt[at]] == DOT
+		val seen = chunk.seen(at)
 
 		val new =
 			if (seen == Seen.UNKNOWN) {
@@ -191,17 +191,16 @@ internal class Ranker private constructor(
 		return score.coerceIn(0, Ranking.MOST)
 	}
 
-	/** How many steps [word]'s match of [entry]'s name is worth ([Tier], counted from one); none where it is not in it. */
-	private fun tierOf(word: Word, entry: Int): Int {
+	/** How many steps [word]'s match of the entry's name is worth ([Tier], counted from one); none where it is not in it. */
+	private fun tierOf(word: Word, chunk: Chunk, at: Int): Int {
 		val bytes =
 			if (word.folded)
-				block.folded
+				chunk.folded
 			else
-				block.names
+				chunk.original
 		val needle = word.needle
-		val from = block.nameAt[entry]
-		val to = block.nameAt[entry + 1]
-		val stem = from + block.stem[entry]
+		val from = chunk.nameAt[at]
+		val to = chunk.nameAt[at + 1]
 
 		if (needle.size > to - from)
 			return 0
@@ -217,17 +216,29 @@ internal class Ranker private constructor(
 			)
 
 		return when {
-			starts && (needle.size == to - from || needle.size == stem - from) -> Tier.Whole.steps
+			starts && (
+				needle.size == to - from || needle.size ==
+					chunk.stem(
+						at,
+					)
+			) -> Tier.Whole.steps
 			starts -> Tier.Prefix.steps
-			else -> inside(bytes, from, to, needle)
+			else -> inside(chunk, bytes, from, to, needle)
 		}
 	}
 
 	/**
 	 * How many steps the needle's match inside the name from [from] to [to] is worth: at a word's start anywhere, or
-	 * only inside a word; none where it is not there.
+	 * only inside a word; none where it is not there. Where a word starts is read from the name as it is, capitals
+	 * and all, which is asked for only once the needle is found.
 	 */
-	private fun inside(bytes: ByteArray, from: Int, to: Int, needle: ByteArray): Int {
+	private fun inside(
+		chunk: Chunk,
+		bytes: ByteArray,
+		from: Int,
+		to: Int,
+		needle: ByteArray,
+	): Int {
 		var found = 0
 
 		for (start in from + 1..to - needle.size) {
@@ -241,7 +252,7 @@ internal class Ranker private constructor(
 				)
 			)
 				continue
-			if (startsWord(block.names, from, start))
+			if (startsWord(chunk.original, from, start))
 				return Tier.WordStart.steps
 			found = Tier.Inside.steps
 		}
@@ -264,35 +275,34 @@ internal class Ranker private constructor(
 			fun points(weight: Double, per: Int, most: Int): Int =
 				minOf(most, (per * ln(1 + weight) / ln(2.0)).toInt())
 
+			// Where each place used is held, the block knows, and keeps from one search to the next.
 			val held =
-				usage.places
-					.filterKeys { it.within(block.root) }
-					.mapNotNull { (where, used) ->
-						block.locate(where, hidden)?.let { it to used.weightAt(now) }
-					}
+				block
+					.used(usage)
+					.filter { it.entry !in hidden }
+					.map { it to it.used.weightAt(now) }
 
 			val homeAt =
 				when {
 					block.root.within(home) -> 0 until block.size
 					home.within(block.root) ->
-						block.locate(home, hidden)?.let { it + 1 until block.end[it] } ?: IntRange.EMPTY
+						block.locate(home, hidden)?.let { it + 1 until block.endOf(it) } ?: IntRange.EMPTY
 					else -> IntRange.EMPTY
 				}
 
 			return Ranker(
-				block,
 				words.take(Ranking.WORDS).toTypedArray(),
 				ranking,
 				Points.of(
-					held.associate { (entry, weight) ->
-						entry to points(weight, ranking.perUse, ranking.mostForUse)
+					held.associate { (at, weight) ->
+						at.entry to points(weight, ranking.perUse, ranking.mostForUse)
 					},
 				),
 				Points.of(
 					held
-						.filter { (entry, _) -> block.kindOf(entry) == Kind.Directory }
-						.associate { (entry, weight) ->
-							entry to points(weight, ranking.perFolderUse, ranking.mostForFolderUse)
+						.filter { (at, _) -> at.folder }
+						.associate { (at, weight) ->
+							at.entry to points(weight, ranking.perFolderUse, ranking.mostForFolderUse)
 						},
 				),
 				block.root.parent

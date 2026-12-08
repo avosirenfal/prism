@@ -2,7 +2,9 @@ package prism.index
 
 /*
  * What a search found, and the order it is given in. A search walks each placed block of an index and keeps, for each,
- * the entries that passed with their scores (a [Results.Part]); the results are all the parts' entries, put in order.
+ * the entries that passed with their scores, and the names of the first of them ([First]): a [Results.Part]. The
+ * results are all the parts' entries, put in order, which is done from what the walk kept: a block is not read again
+ * to order what was found in it.
  *
  * Three different numbers say where a result is, and each is a type of its own so that none can be given for another:
  * its place among the results as they are given, best first (the index a caller asks by); its [Position] among every
@@ -50,6 +52,106 @@ internal class Hits(
 					}
 				},
 			)
+	}
+}
+
+/**
+ * One of the first of what was found, by score and then by name: which of what was found it is ([at]: how far into
+ * the walk's, then the part's, then all the results', as they are joined), with its score and its name, folded. The
+ * name is the walk's copy: what puts the first results in order is read from these, and never from the block again.
+ */
+internal class First(
+	val at: Int,
+	val score: Int,
+	val name: ByteArray,
+) {
+	/** This, counted from [by] further back: one of a slice as one of its part, or of a part as one of them all. */
+	fun moved(by: Int): First =
+		if (by == 0)
+			this
+		else
+			First(at + by, score, name)
+
+	companion object {
+		/** Best first: the highest score, then the name that comes first ([Results.byNameOrder]), then the path. */
+		val ORDER: Comparator<First> =
+			Comparator { one, other ->
+				when {
+					one.score != other.score -> other.score.compareTo(one.score)
+					else ->
+						Results
+							.byNameOrder(one.name, 0, one.name.size, other.name, 0, other.name.size)
+							.takeIf { it != 0 }
+							?: one.at.compareTo(other.at)
+				}
+			}
+
+		/** The first of what [slices] found, which are of one block and in its order, as the first of them all. */
+		fun joined(slices: List<Walked>): List<First> =
+			slices.singleOrNull()?.first
+				?: slices
+					.runningFold(0) { before, slice -> before + slice.hits.size }
+					.zip(slices) { before, slice -> slice.first.map { it.moved(before) } }
+					.flatten()
+					.sortedWith(ORDER)
+					.take(Results.EXACT)
+	}
+}
+
+/**
+ * The first [most] of what a walk finds, by score and then name ([First.ORDER]), kept as it goes: each entry found
+ * is offered once, while its name is there to be read, and one that comes after the last of those kept is passed
+ * over with one look. It is changed, and is one walk's.
+ */
+internal class Firsts(
+	private val most: Int,
+) {
+	private val kept = ArrayList<First>(most * 2)
+
+	/** The last of the first [most] offered so far, once there have been more than that. */
+	private var last: First? = null
+
+	/** What was found [at]th, of [score], named as [names] has it folded from [from] to [to]. */
+	fun offer(
+		score: Int,
+		at: Int,
+		names: ByteArray,
+		from: Int,
+		to: Int,
+	) {
+		val last = last
+
+		// What is offered comes after everything offered before it, so one named as the last is comes after it.
+		if (last != null &&
+			(
+				score < last.score ||
+					(
+						score == last.score &&
+							Results.byNameOrder(names, from, to, last.name, 0, last.name.size) >= 0
+					)
+			)
+		)
+			return
+
+		kept += First(at, score, names.copyOfRange(from, to))
+		if (kept.size == most * 2)
+			cut()
+	}
+
+	private fun cut() {
+		kept.sortWith(First.ORDER)
+		kept.subList(most, kept.size).clear()
+		last = kept.last()
+	}
+
+	/** The first [most], best first. */
+	fun kept(): List<First> {
+		if (kept.size > most)
+			cut()
+		else
+			kept.sortWith(First.ORDER)
+
+		return kept.toList()
 	}
 }
 
@@ -149,6 +251,9 @@ internal class Laid(
  * `IMG_1002`) come the latest first; among equal names, by path. Each is made into an [Entry] when it is asked for, so
  * a search that finds a million entries keeps a few million numbers, not a million paths; [nameOf] and [kindOf] say
  * what a result is without making its path.
+ *
+ * A result asked about by its place is read from the chunk of its block it is in, which suits the few rows a window
+ * shows. What is wanted of every result is asked for all at once ([noted], [names]), and read a chunk at a time.
  */
 class Results internal constructor(
 	private val parts: List<Part>,
@@ -158,6 +263,8 @@ class Results internal constructor(
 		val index: Index,
 		val placed: Int,
 		val hits: Hits,
+		/** The first of [hits] by score and then name, best first: at least those that are among the first of all. */
+		val first: List<First>,
 	) {
 		val block: Block get() = index.placed[placed].block
 	}
@@ -175,33 +282,87 @@ class Results internal constructor(
 	/** The name of the [index]th result, as text. */
 	fun nameOf(index: Int): String =
 		at(index) { part, hit ->
-			val block = part.block
+			val chunk = part.block.holding(hit.entry)
+			val at = hit.entry - chunk.first
 
-			String(
-				block.names,
-				block.nameAt[hit.entry],
-				block.nameLength(hit.entry),
-				Charsets.UTF_8,
-			)
+			String(chunk.original, chunk.nameAt[at], chunk.nameLength(at), Charsets.UTF_8)
 		}
 
 	fun kindOf(index: Int): Kind = at(index) { part, hit -> part.block.kindOf(hit.entry) }
 
-	/** The [index]th result's extension, read from its name where it is kept: nothing is made. */
-	fun extensionOf(index: Int): Extension =
-		at(index) { part, hit ->
-			val block = part.block
+	/** What is made of a result from what is known of it without its path: one byte, to keep a million of. */
+	fun interface Noting {
+		/** [dotted]: whether its name starts with a dot. */
+		fun of(kind: Kind, extension: Extension, dotted: Boolean): Byte
+	}
 
-			Extension.of(block.folded, block.nameAt[hit.entry], block.nameAt[hit.entry + 1])
+	/**
+	 * What [noting] makes of every result, best first: what a listing's filters need of each. Read a chunk at a time
+	 * on whatever cores are free, each chunk that holds a result once more after the search read it; nothing is made
+	 * of a name but its [Extension].
+	 */
+	fun noted(noting: Noting): ByteArray =
+		ByteArray(size).also { notes ->
+			each { rank, chunk, at ->
+				val from = chunk.nameAt[at]
+				val to = chunk.nameAt[at + 1]
+
+				notes[rank] =
+					noting.of(
+						chunk.kind(at),
+						Extension.of(chunk.folded, from, to),
+						to > from && chunk.folded[from] == DOT,
+					)
+			}
 		}
 
-	/** Whether the [index]th result's name starts with a dot. */
-	fun startsWithDot(index: Int): Boolean =
-		at(index) { part, hit ->
-			val block = part.block
+	/** Every result's name, as text, best first: what puts them all in another order reads them here, at once. */
+	fun names(): List<String> =
+		arrayOfNulls<String>(size)
+			.also { names ->
+				each { rank, chunk, at ->
+					names[rank] =
+						String(chunk.original, chunk.nameAt[at], chunk.nameLength(at), Charsets.UTF_8)
+				}
+			}.map { checkNotNull(it) }
 
-			block.nameLength(hit.entry) > 0 && block.names[block.nameAt[hit.entry]] == DOT
+	/**
+	 * [read] given every result, each as its rank and where it is in a chunk that is [read]'s for that call alone:
+	 * in the order the blocks hold them, so each chunk with a result in it is read once, and on every core.
+	 */
+	private fun each(read: (rank: Int, chunk: Chunk, at: Int) -> Unit) {
+		val ranks =
+			IntArray(size).also { ranks ->
+				order.forEachIndexed { rank, position ->
+					ranks[position] =
+						rank
+				}
+			}
+
+		val slices =
+			parts.indices.flatMap { which ->
+				(0 until parts[which].hits.size step SLICE).map { which to it }
+			}
+
+		Searching.run {
+			slices.parallelStream().forEach { (which, start) ->
+				val part = parts[which]
+				val chunks = part.block.chunks
+				val chunk = Chunk(Chunks.EACH)
+				var filled = -1
+
+				for (found in start until minOf(start + SLICE, part.hits.size)) {
+					val entry = part.hits[found].entry
+
+					if (entry / Chunks.EACH != filled) {
+						filled = entry / Chunks.EACH
+						chunks.read(filled, chunk)
+					}
+					read(ranks[laid.positionOf(which, found).value], chunk, entry - chunk.first)
+				}
+			}
 		}
+	}
 
 	/** The [index]th result's score: what put it where it is. */
 	fun scoreOf(index: Int): Int = at(index) { _, hit -> hit.score }
@@ -221,8 +382,9 @@ class Results internal constructor(
 	/**
 	 * Every result's position, in order of score from the highest: a counting sort, which leaves equals in the order
 	 * they are taken in, which is that of their paths, since a block holds its entries so. The first [EXACT] results
-	 * are then put in the order of their names among equals ([byName]), which is a sort, and so is not done for every
-	 * one of a million: past them, equals stay in the order of their paths.
+	 * are then put in the order of their names among equals, and only those: past them, equals stay in the order of
+	 * their paths. Which those are, and their names, each walk kept as it went ([First]), so it is the first of a few
+	 * thousand names that are sorted here, whatever was found.
 	 */
 	private fun ranked(): IntArray {
 		val counts = IntArray(Ranking.MOST + 1)
@@ -248,154 +410,36 @@ class Results internal constructor(
 				order[next[part.hits[found].score]++] = laid.positionOf(which, found).value
 		}
 
-		// Equals, from the best down, until the first [EXACT] results are in the order of their names.
-		var left = EXACT
+		// The first of them all, each by its position: among every part's first, which hold them.
+		val first =
+			parts
+				.flatMapIndexed { which, part ->
+					part.first.map { it.moved(laid.positionOf(which, 0).value) }
+				}.sortedWith(First.ORDER)
+				.take(EXACT)
 
-		for (score in Ranking.MOST downTo 0) {
-			val count = counts[score]
-
-			if (left <= 0)
-				break
-			if (count > 1)
-				byName(order, begins[score], begins[score] + count, score, left)
-			left -= count
-		}
-
-		return order
-	}
-
-	/**
-	 * The positions of [order] from [from] up to [to], which are those of [score], with the first [most] of them by
-	 * name ([byNameOrder]; by path, among equal names) put first, in that order, and the rest after them as they were.
-	 * Where there are more than [most], those are picked out in one pass over what was found ([firstByName]), each
-	 * result looked at once against the last of those kept, which is why a million equals cost a million looks and
-	 * not a sort.
-	 */
-	private fun byName(
-		order: IntArray,
-		from: Int,
-		to: Int,
-		score: Int,
-		most: Int,
-	) {
-		/** Two positions in the order of their names, and of the positions themselves among equal names. */
-		fun named(one: Int, other: Int): Int =
-			placed(Position(one)) { a, aHit ->
-				placed(Position(other)) { b, bHit ->
-					val order = named(a, aHit.entry, b, bHit.entry)
-
-					if (order != 0)
-						order
-					else
-						one.compareTo(other)
+		val picked =
+			java.util.BitSet(order.size).also { picked ->
+				first.forEach {
+					picked.set(it.at)
 				}
 			}
 
-		if (to - from <= most) {
-			order
-				.asList()
-				.subList(from, to)
-				.sortedWith(::named)
-				.forEachIndexed { at, position -> order[from + at] = position }
+		// Each score that has some of them: those first, in the order of their names, and then the rest as they were.
+		first.groupBy { it.score }.forEach { (score, named) ->
+			val from = begins[score]
+			val rest = IntArray(counts[score] - named.size)
+			var filled = 0
 
-			return
+			for (place in from until from + counts[score])
+				if (!picked[order[place]])
+					rest[filled++] = order[place]
+
+			named.forEachIndexed { place, it -> order[from + place] = it.at }
+			rest.copyInto(order, from + named.size)
 		}
 
-		// What was found, in slices, each gone through on whatever core is free: the first of each by name, and then
-		// the first of those.
-		val slice = maxOf(SLICE, size / Runtime.getRuntime().availableProcessors() + 1)
-
-		val slices =
-			parts.indices.flatMap { at ->
-				val found = parts[at].hits.size
-
-				(0 until found step slice).map { Triple(at, it, minOf(it + slice, found)) }
-			}
-
-		val first =
-			slices
-				.parallelStream()
-				.map { (at, start, end) -> firstByName(at, start, end, score, most) }
-				.toList()
-				.flatten()
-				.sortedWith(::named)
-				.take(most)
-
-		val picked = java.util.BitSet(size).also { first.forEach(it::set) }
-		val rest = IntArray(to - from - first.size)
-		var filled = 0
-
-		for (at in from until to)
-			if (!picked[order[at]])
-				rest[filled++] = order[at]
-
-		first.forEachIndexed { at, position -> order[from + at] = position }
-		rest.copyInto(order, from + first.size)
-	}
-
-	/**
-	 * The positions of the first [most] by name of the results of [score] among those the [at]th part found from
-	 * [start] up to [end], in no order. Run for every one of a million equals, so it keeps what it finds in an array
-	 * twice as long as it needs, and cuts that back to the first [most] each time it fills ([cut]): a result that
-	 * comes after the last of those is passed over with one look, and one that does not costs a few more, however the
-	 * names happen to be ordered.
-	 */
-	private fun firstByName(
-		at: Int,
-		start: Int,
-		end: Int,
-		score: Int,
-		most: Int,
-	): List<Int> {
-		val part = parts[at]
-		val hits = part.hits
-
-		// Two of this part's results, by where among them each is: by name, and by path among equal names.
-		val order = { one: Int, other: Int ->
-			val named = named(part, hits[one].entry, part, hits[other].entry)
-
-			if (named != 0)
-				named
-			else
-				one.compareTo(other)
-		}
-
-		val kept = IntArray(most * 2)
-		var count = 0
-		// The last of the first [most] found so far, once there have been more than that.
-		var last = -1
-
-		for (found in start until end) {
-			if (hits[found].score != score || (last >= 0 && order(found, last) > 0))
-				continue
-
-			kept[count++] = found
-			if (count == kept.size) {
-				last = cut(kept, count, most, order)
-				count = most
-			}
-		}
-		if (count > most) {
-			cut(kept, count, most, order)
-			count = most
-		}
-
-		return List(count) { laid.positionOf(at, kept[it]).value }
-	}
-
-	/** The names of [aEntry] of [a]'s block and [bEntry] of [b]'s, in the order equals are given in. */
-	private fun named(a: Part, aEntry: Int, b: Part, bEntry: Int): Int {
-		val aBlock = a.block
-		val bBlock = b.block
-
-		return byNameOrder(
-			aBlock.folded,
-			aBlock.nameAt[aEntry],
-			aBlock.nameAt[aEntry + 1],
-			bBlock.folded,
-			bBlock.nameAt[bEntry],
-			bBlock.nameAt[bEntry + 1],
-		)
+		return order
 	}
 
 	companion object {
@@ -411,55 +455,12 @@ class Results internal constructor(
 		/**
 		 * How many of the first results are in the order of their names among equals, whatever was found: as many as
 		 * anybody reads down a listing for the order's sake, and few enough that picking them out of a million equals
-		 * is one look at each.
+		 * is one look at each, as it is found ([Firsts]).
 		 */
 		internal const val EXACT = 1_000
 
-		/** The fewest of a part's results that are worth a core of their own, for the first of them by name. */
+		/** How many of a part's results are read on one core, where every one of them is ([each]). */
 		private const val SLICE = 1 shl 16
-
-		/**
-		 * The first [size] of [values] rearranged so that the first [first] of them are those that come first by
-		 * [order], in no order among themselves; the last of those is given. A quickselect: it halves what it looks
-		 * at each time round, so it looks at each value a few times, where sorting them would look at each a dozen.
-		 */
-		private fun cut(
-			values: IntArray,
-			size: Int,
-			first: Int,
-			order: (Int, Int) -> Int,
-		): Int {
-			val wanted = first - 1
-			var low = 0
-			var high = size - 1
-
-			while (low < high) {
-				val pivot = values[(low + high) ushr 1]
-				var up = low
-				var down = high
-
-				while (up <= down) {
-					while (order(values[up], pivot) < 0)
-						up++
-					while (order(values[down], pivot) > 0)
-						down--
-					if (up <= down) {
-						val swapped = values[up]
-
-						values[up++] = values[down]
-						values[down--] = swapped
-					}
-				}
-
-				when {
-					wanted <= down -> high = down
-					wanted >= up -> low = up
-					else -> break
-				}
-			}
-
-			return values[wanted]
-		}
 
 		/**
 		 * The order of two names among results otherwise equal: byte by byte from the least, which is from A to Z,

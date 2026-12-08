@@ -171,7 +171,7 @@ class Index private constructor(
 
 	/** When the index first held the entry at [where]: null for one held since its root was indexed, or not held. */
 	fun seenAt(where: Where): java.time.Instant? =
-		locate(where)?.let { (at, entry) -> Seen.instantOf(placed[at].block.seen[entry]) }
+		locate(where)?.let { (at, entry) -> Seen.instantOf(placed[at].block.seenOf(entry)) }
 
 	/**
 	 * The [count] newest entries that [wanted] takes, the newest first: those the index first saw last, which is the
@@ -195,22 +195,26 @@ class Index private constructor(
 			// What a search leaves out is not what was lately made either: nothing asks for it here by its path.
 			val hidden = it.hidden.plus(hiding.skipped(block, emptyList()))
 
-			for (entry in 0 until block.size) {
-				val seen = block.seen[entry]
+			// A chunk after another, and of each no more than when its entries were seen, unless one is new enough.
+			block.each { chunk ->
+				for (within in 0 until chunk.count) {
+					val seen = chunk.seen(within)
+					val entry = chunk.first + within
 
-				if (seen == Seen.UNKNOWN || block.nameLength(entry) == 0)
-					continue
+					if (seen == Seen.UNKNOWN || chunk.nameLength(within) == 0)
+						continue
 
-				val stamp = seen.toLong() and 0xFFFFFFFFL
+					val stamp = seen.toLong() and 0xFFFFFFFFL
 
-				if (kept.size >= count && stamp <= kept.peek().first)
-					continue
-				if (entry in hidden || !wanted(block.entryOf(entry)))
-					continue
+					if (kept.size >= count && stamp <= kept.peek().first)
+						continue
+					if (entry in hidden || !wanted(block.entryOf(entry)))
+						continue
 
-				kept.add(Triple(stamp, at, entry))
-				if (kept.size > count)
-					kept.poll()
+					kept.add(Triple(stamp, at, entry))
+					if (kept.size > count)
+						kept.poll()
+				}
 			}
 		}
 
@@ -294,39 +298,46 @@ class Index private constructor(
 		named: ByteArray?,
 	) {
 		val (block, hidden) = placed[at].let { it.block to it.hidden }
+		val chunk = block.holding(entry)
+		val within = entry - chunk.first
+		val kind = chunk.kind(within)
 
 		val id =
 			if (named != null)
 				builder.add(
 					under,
 					named,
-					block.kindOf(entry),
-					block.deviceOf(entry),
-					block.inodes[entry],
-					seen = block.seen[entry],
+					kind,
+					block.devices[chunk.device(within)],
+					chunk.inode(within),
+					seen = chunk.seen(within),
 				)
 			else
 				builder.add(
 					under,
-					block.names,
-					block.kindOf(entry),
-					block.deviceOf(entry),
-					block.inodes[entry],
-					block.nameAt[entry],
-					block.nameAt[entry + 1],
-					block.seen[entry],
+					chunk.original,
+					kind,
+					block.devices[chunk.device(within)],
+					chunk.inode(within),
+					chunk.nameAt[within],
+					chunk.nameAt[within + 1],
+					chunk.seen(within),
 				)
 
-		if (block.kindOf(entry) != Kind.Directory)
+		if (kind != Kind.Directory)
 			return
 
-		val children =
-			block.childrenOf(entry, hidden).map { at to it } +
-				grafts[at to entry].orEmpty().map { it to 0 }
+		val grafted = grafts[at to entry].orEmpty().map { it to 0 }
+		val own = block.childrenOf(entry, hidden).map { at to it }
 
-		children
-			.sortedWith(::byName)
-			.forEach { (childAt, child) -> copy(builder, id, childAt, child, grafts, null) }
+		// A block's own are in the order of their names already: only what is grafted among them is to be put in it.
+		val children =
+			if (grafted.isEmpty())
+				own
+			else
+				(own + grafted).sortedWith(::byName)
+
+		children.forEach { (childAt, child) -> copy(builder, id, childAt, child, grafts, null) }
 	}
 
 	/**
@@ -427,7 +438,7 @@ class Index private constructor(
 				blocks[at] = null
 			}
 			locate(where)?.let { (at, entry) ->
-				blocks[at]?.let { hidden[at].hide(entry, it.end[entry]) }
+				blocks[at]?.let { hidden[at].hide(entry, it.endOf(entry)) }
 			}
 		}
 
@@ -468,7 +479,7 @@ class Index private constructor(
 		 */
 		private fun carried(tree: Block): Block {
 			val start = locate(tree.root) ?: return tree
-			val seen = tree.seen.toIntArray()
+			val seen = tree.seens()
 			val grafts = graftsUnder(tree.root)
 
 			/** The block placed [at], which is held: what was located in is. */
@@ -494,7 +505,7 @@ class Index private constructor(
 				if (block.kindOf(old.second) != tree.kindOf(new))
 					return
 
-				seen[new] = block.seen[old.second]
+				seen[new] = block.seenOf(old.second)
 
 				if (tree.kindOf(new) != Kind.Directory)
 					return
@@ -557,12 +568,16 @@ class Index private constructor(
 }
 
 /** The entry [one] of [a] and the entry [other] of [b], in the order of their names' bytes. */
-private fun named(a: Block, one: Int, b: Block, other: Int): Int =
-	java.util.Arrays.compareUnsigned(
-		a.names,
-		a.nameAt[one],
-		a.nameAt[one + 1],
-		b.names,
-		b.nameAt[other],
-		b.nameAt[other + 1],
+private fun named(a: Block, one: Int, b: Block, other: Int): Int {
+	val first = a.holding(one)
+	val second = b.holding(other)
+
+	return java.util.Arrays.compareUnsigned(
+		first.original,
+		first.nameAt[one - first.first],
+		first.nameAt[one - first.first + 1],
+		second.original,
+		second.nameAt[other - second.first],
+		second.nameAt[other - second.first + 1],
 	)
+}
