@@ -154,7 +154,7 @@ internal fun rememberInstalled(world: World): (String) -> Boolean =
 
 /**
  * The page of [kind]: everything there is of it, as [settings] have it, in [world]. [filter] is the field Ctrl+F goes
- * to; [foot] is drawn under the list.
+ * to.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -164,7 +164,6 @@ internal fun <S : Declared> ScriptsPage(
 	world: World,
 	filter: FocusRequester,
 	change: Changer<Settings>,
-	foot: @Composable ColumnScope.() -> Unit = {},
 ) {
 	val type = LocalType.current
 	val wording = kind.wording
@@ -371,7 +370,6 @@ internal fun <S : Declared> ScriptsPage(
 					}
 				}
 		}
-		foot()
 	}
 }
 

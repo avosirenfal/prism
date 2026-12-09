@@ -71,6 +71,12 @@ sealed interface LauncherEvent {
 	/** The result the arrows are on shown where it is: its folder, in an explorer's window, with it chosen. */
 	data object Revealed : LauncherEvent
 
+	/**
+	 * What is typed searched for in an explorer's window, which shows every file found: asked for where files are
+	 * looked for by it.
+	 */
+	data object ResultsShown : LauncherEvent
+
 	/** The banner's own key: what the banner along the top says its key does, done. */
 	data object Answered : LauncherEvent
 
@@ -161,6 +167,11 @@ sealed interface LauncherEffect {
 	/** [path] shown where it is, in an explorer's window. */
 	data class Reveal(
 		val path: Path,
+	) : LauncherEffect
+
+	/** The index searched for [query], as it is typed, in an explorer's window, which shows what is found. */
+	data class ShowResults(
+		val query: String,
 	) : LauncherEffect
 
 	/** [text] put on the clipboard. */
@@ -278,6 +289,7 @@ private fun inMenu(
 		is LauncherEvent.AliasesChanged, is LauncherEvent.Started, is LauncherEvent.Acted,
 		-> stepped(state, event)
 		is LauncherEvent.Typed, is LauncherEvent.Chosen, LauncherEvent.Revealed,
+		LauncherEvent.ResultsShown,
 		LauncherEvent.Copied, LauncherEvent.CopiedPath, LauncherEvent.AskedForSettings,
 		LauncherEvent.HelpClosed, LauncherEvent.Answered, LauncherEvent.LeftView,
 		LauncherEvent.Completed, LauncherEvent.ModuleAsked,
@@ -292,6 +304,7 @@ private val LauncherEvent.isOfTheResults: Boolean
 		when (this) {
 			is LauncherEvent.Typed, is LauncherEvent.Moved, is LauncherEvent.MovedTo,
 			LauncherEvent.Entered, is LauncherEvent.Chosen, LauncherEvent.Revealed,
+			LauncherEvent.ResultsShown,
 			LauncherEvent.Copied, LauncherEvent.CopiedPath, is LauncherEvent.MenuOpened,
 			LauncherEvent.MenuClosed,
 			is LauncherEvent.MenuChosen, LauncherEvent.Answered, LauncherEvent.LeftView,
@@ -357,6 +370,18 @@ private fun stepped(state: LauncherState, event: LauncherEvent): LauncherStep =
 					?.let(::pathOf)
 					?.let {
 						listOf(LauncherEffect.Reveal(it), LauncherEffect.Close)
+					}.orEmpty()
+					.toPersistentList(),
+			)
+		// Only where what is typed is something files are looked for by: not in a module's view, nor with no index.
+		LauncherEvent.ResultsShown ->
+			LauncherStep(
+				state,
+				listOf(LauncherEffect.ShowResults(state.query), LauncherEffect.Close)
+					.takeIf {
+						state.searchable && state.viewing == null &&
+							state.read.query.terms
+								.isNotEmpty()
 					}.orEmpty()
 					.toPersistentList(),
 			)

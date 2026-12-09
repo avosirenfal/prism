@@ -35,6 +35,9 @@ enum class LauncherAction(
 	Reveal("Show in folder", LauncherGroups.Result, "Primary+Enter"),
 	Copy("Copy", LauncherGroups.Result, "Primary+C"),
 	CopyPath("Copy path", LauncherGroups.Result, "Primary+Shift+C"),
+
+	// What is typed searched for in an explorer's window, which shows every file found and not the first few.
+	ShowResults("Show all results in explorer", LauncherGroups.Result, "Primary+Period"),
 	Down("Move down", LauncherGroups.Moving, "Down", "Ctrl+J", "Tab"),
 	Up("Move up", LauncherGroups.Moving, "Up", "Ctrl+K", "Shift+Tab"),
 	PageDown("Page down", LauncherGroups.Moving, "PageDown"),
@@ -77,6 +80,7 @@ internal fun eventOf(action: LauncherAction, page: Int): LauncherEvent =
 		LauncherAction.Reveal -> LauncherEvent.Revealed
 		LauncherAction.Copy -> LauncherEvent.Copied
 		LauncherAction.CopyPath -> LauncherEvent.CopiedPath
+		LauncherAction.ShowResults -> LauncherEvent.ResultsShown
 		LauncherAction.Down -> LauncherEvent.Moved(1)
 		LauncherAction.Up -> LauncherEvent.Moved(-1)
 		LauncherAction.PageDown -> LauncherEvent.Moved(page)

@@ -257,7 +257,7 @@ data class TextSearch(
 		conditions.hold(subject, world)
 
 	/** The values with names an action offered for one of its lines can name. */
-	val named: Set<String> get() = setOf(positions.hole, TEXT, QUERY)
+	val named: Set<String> get() = namedOf(positions)
 
 	/** The way it is run. */
 	val way: SearchWay get() = ways.chosen
@@ -294,6 +294,13 @@ data class TextSearch(
 
 		/** The text of a line found, as an action for it names it. */
 		const val TEXT = "text"
+
+		/** Where in a line found what was looked for begins, from 1; 1, where that is not known. */
+		const val COLUMN = "column"
+
+		/** What is said of a line found by a search whose lines are placed by [positions], by name. */
+		fun namedOf(positions: Positions): Set<String> =
+			setOf(positions.hole, COLUMN, TEXT, QUERY)
 	}
 }
 
@@ -303,10 +310,43 @@ internal val Word.isOptions: Boolean get() =
 		Piece.Filled(Hole.Value(TextSearch.OPTIONS, Part.Whole))
 
 /**
+ * An editor prism knows: what it is called ([label]); the words that start it ([command]: its program as the `PATH`
+ * has it, and, for one that is told how to run, what says so, `emacs -nw`); the words after those that say the file
+ * and where in it ([words], naming `{path}`, `{line}` and, by those that take one, `{column}`); and whether it has a
+ * window of its own ([windowed]) or runs in the user's terminal.
+ */
+@Immutable
+data class KnownEditor(
+	val label: String,
+	val command: PersistentList<String>,
+	val words: PersistentList<String>,
+	val windowed: Boolean,
+) {
+	val program: String get() = command.first()
+
+	/** What the preferences keep for it: its command, as it is typed. */
+	val name: String get() = command.joinToString(" ")
+
+	/** This, started as [started] says (a path to its program, and what words follow): its command line, and whether it is a terminal's. */
+	fun spec(started: List<String> = command): prism.preferences.OpenSpec =
+		prism.preferences.OpenSpec((started + words).toPersistentList(), terminal = !windowed)
+}
+
+/**
+ * An editor the preferences can name: what it is called ([label]), the name the preferences keep for it ([name], its
+ * command's), and whether it is [installed].
+ */
+@Immutable
+data class EditorOption(
+	val label: String,
+	val name: String,
+	val installed: Boolean,
+)
+
+/**
  * What opens a file at a line, from a text search that does not say what opens its own: the user's editor. It is the
- * one the preferences name; or, where they name none, the one the environment does (`VISUAL`, then `EDITOR`), given
- * the line as that editor takes it; or, where it names none either, the file's own application, which is not told the
- * line.
+ * one the preferences say ([of]): a command line written out, an editor by its name, or the one found; or, where
+ * none is found, the file's own application, which is not told the line.
  */
 @Immutable
 sealed interface Editor {
@@ -319,58 +359,149 @@ sealed interface Editor {
 
 	companion object {
 		/** What is said of a line, which what opens it can name beside the file. */
-		val NAMED = setOf(Positions.Lines.hole, TextSearch.TEXT, TextSearch.QUERY)
+		val NAMED = TextSearch.namedOf(Positions.Lines)
 
-		/** How an editor is told the line, and whether it has a window of its own, for those that are not told `+12 file`. */
-		private class Known(
-			val words: PersistentList<String>,
-			val windowed: Boolean,
-		)
+		private const val LINE = "{line}"
+		private const val COLUMN = "{column}"
+		private const val PATH = "{path}"
 
-		private val COLON = listOf("{path}:{line}")
-		private val FLAG = listOf("--line", "{line}", "{path}")
-		private val PLUS = listOf("+{line}", "{path}")
+		private fun known(
+			label: String,
+			programs: List<String>,
+			windowed: Boolean,
+			vararg words: String,
+		): List<KnownEditor> =
+			programs.map {
+				KnownEditor(
+					label,
+					it.split(' ').toPersistentList(),
+					words.toList().toPersistentList(),
+					windowed,
+				)
+			}
 
-		private val KNOWN: Map<String, Known> =
-			listOf("code", "codium", "code-insiders", "cursor").associateWith {
-				Known((listOf("--goto") + COLON).toPersistentList(), windowed = true)
-			} +
-				listOf("subl", "zed", "zeditor").associateWith {
-					Known(COLON.toPersistentList(), windowed = true)
-				} +
-				listOf("hx", "helix").associateWith {
-					Known(COLON.toPersistentList(), windowed = false)
-				} +
-				listOf("kate", "idea", "pycharm", "clion", "webstorm", "goland", "rider", "rustrover")
-					.associateWith { Known(FLAG.toPersistentList(), windowed = true) } +
-				listOf("gvim", "gedit", "gnome-text-editor", "mousepad", "pluma", "xed")
-					.associateWith { Known(PLUS.toPersistentList(), windowed = true) }
+		private fun terminal(label: String, program: String, vararg words: String) =
+			known(label, listOf(program), windowed = false, *words)
+
+		private fun windowed(label: String, program: String, vararg words: String) =
+			known(label, listOf(program), windowed = true, *words)
 
 		/**
-		 * The editor [written] names; or the one [environment] does, in a terminal unless it is known to have a window
-		 * of its own; or the file's application.
+		 * The editors prism knows, in the order the one found is looked for: nano first, which is on nearly every
+		 * machine and asks nothing of whoever meets it; then the others that run in a terminal; then those with a
+		 * window of their own. Each is told the line the way it takes it, and the column where it takes one.
 		 */
-		fun of(
-			written: prism.preferences.OpenSpec?,
-			environment: (String) -> String?,
-		): Reading<Editor> {
-			val said =
-				written ?: listOf("VISUAL", "EDITOR")
-					.firstNotNullOfOrNull { environment(it)?.trim()?.takeIf(String::isNotEmpty) }
-					?.split(Regex("\\s+"))
-					?.let { command ->
-						val known = KNOWN[command.first().substringAfterLast('/')]
+		val KNOWN: List<KnownEditor> =
+			listOf(
+				// The column is left unsaid: a nano older than 2.2 takes `+12,3` for a file to open.
+				terminal("nano", "nano", "+$LINE", PATH),
+				terminal("micro", "micro", "+$LINE:$COLUMN", PATH),
+				terminal("Helix", "hx", "$PATH:$LINE:$COLUMN"),
+				terminal("Helix", "helix", "$PATH:$LINE:$COLUMN"),
+				terminal("Neovim", "nvim", "+call cursor($LINE,$COLUMN)", PATH),
+				terminal("Vim", "vim", "+call cursor($LINE,$COLUMN)", PATH),
+				terminal("vi", "vi", "+$LINE", PATH),
+				terminal("Kakoune", "kak", "+$LINE:$COLUMN", PATH),
+				terminal("Emacs -nw", "emacs -nw", "+$LINE:$COLUMN", PATH),
+				windowed("Kate", "kate", "--line", LINE, "--column", COLUMN, PATH),
+				windowed("KWrite", "kwrite", "--line", LINE, "--column", COLUMN, PATH),
+				windowed("Zed", "zeditor", "$PATH:$LINE:$COLUMN"),
+				windowed("Zed", "zed", "$PATH:$LINE:$COLUMN"),
+				windowed("Visual Studio Code", "code", "--goto", "$PATH:$LINE:$COLUMN"),
+				windowed("VSCodium", "codium", "--goto", "$PATH:$LINE:$COLUMN"),
+				windowed(
+					"Visual Studio Code Insiders",
+					"code-insiders",
+					"--goto",
+					"$PATH:$LINE:$COLUMN",
+				),
+				windowed("Cursor", "cursor", "--goto", "$PATH:$LINE:$COLUMN"),
+				windowed("Sublime Text", "subl", "$PATH:$LINE:$COLUMN"),
+				windowed("GNOME Text Editor", "gnome-text-editor", "+$LINE", PATH),
+				windowed("gedit", "gedit", "+$LINE:$COLUMN", PATH),
+				windowed("Geany", "geany", "--line", LINE, "--column", COLUMN, PATH),
+				windowed("Mousepad", "mousepad", "+$LINE", PATH),
+				windowed("Pluma", "pluma", "+$LINE", PATH),
+				windowed("Xed", "xed", "+$LINE", PATH),
+				windowed("Emacs", "emacs", "+$LINE:$COLUMN", PATH),
+				windowed("GVim", "gvim", "+call cursor($LINE,$COLUMN)", PATH),
+				windowed("TextMate", "mate", "--line", "$LINE:$COLUMN", PATH),
+				windowed("BBEdit", "bbedit", "+$LINE", PATH),
+				listOf(
+					"IntelliJ IDEA" to "idea",
+					"PyCharm" to "pycharm",
+					"CLion" to "clion",
+					"WebStorm" to "webstorm",
+					"GoLand" to "goland",
+					"Rider" to "rider",
+					"RustRover" to "rustrover",
+				).flatMap { (label, program) ->
+					windowed(label, program, "--line", LINE, "--column", COLUMN, PATH)
+				},
+			).flatten()
 
-						prism.preferences.OpenSpec(
-							(command + (known?.words ?: PLUS)).toPersistentList(),
-							terminal = known?.windowed != true,
-						)
-					}
+		/** The editor prism knows that [command] starts (a path to its program, or its name, and what words follow). */
+		private fun knownOf(command: List<String>): KnownEditor? {
+			val named = listOf(command.first().substringAfterLast('/')) + command.drop(1)
 
-			return Actions.openerOf(said, NAMED).map { opener ->
-				opener?.let(::Program) ?: Application
-			}
+			// The one whose own words these begin with, the longest first: `emacs -nw` before `emacs`.
+			return KNOWN
+				.sortedByDescending { it.command.size }
+				.firstOrNull { named.take(it.command.size) == it.command }
 		}
+
+		/** What the editor [spec] starts is called: as prism knows it, or by its program's name. */
+		fun labelOf(spec: prism.preferences.OpenSpec): String =
+			knownOf(spec.run)?.label ?: spec.run.first().substringAfterLast('/')
+
+		/** Every editor there is to choose from, each [installed] or not: those prism knows, one for each program. */
+		fun options(installed: (String) -> Boolean): List<EditorOption> =
+			KNOWN.map { EditorOption(it.label, it.name, installed(it.program)) }
+
+		/**
+		 * The editor found, where the preferences choose none: the one [environment] names (`VISUAL`, then `EDITOR`),
+		 * told the line as prism knows it takes it, or as `+12 file` in a terminal, which most take; or the first
+		 * prism knows that is [installed]. None, where there is neither.
+		 */
+		fun found(
+			environment: (String) -> String?,
+			installed: (String) -> Boolean,
+		): prism.preferences.OpenSpec? =
+			listOf("VISUAL", "EDITOR")
+				.firstNotNullOfOrNull { environment(it)?.trim()?.takeIf(String::isNotEmpty) }
+				?.split(Regex("\\s+"))
+				?.let(::said)
+				?: KNOWN.firstOrNull { installed(it.program) }?.spec()
+
+		/** [command], an editor's as a person says it (`hx`, `/usr/bin/code --wait`): as prism knows it, or given `+12 file` in a terminal. */
+		private fun said(command: List<String>): prism.preferences.OpenSpec =
+			knownOf(command)?.spec(command)
+				?: prism.preferences.OpenSpec(
+					(command + listOf("+$LINE", PATH)).toPersistentList(),
+					terminal = true,
+				)
+
+		/** The command line [spec] chooses, on a machine where [environment] and [installed] say what there is; none, for the file's application. */
+		fun specOf(
+			spec: prism.preferences.EditorSpec,
+			environment: (String) -> String?,
+			installed: (String) -> Boolean,
+		): prism.preferences.OpenSpec? =
+			when (spec) {
+				prism.preferences.EditorSpec.Found -> found(environment, installed)
+				is prism.preferences.EditorSpec.Named -> said(spec.name.split(' '))
+				is prism.preferences.EditorSpec.Custom -> spec.open
+			}
+
+		/** The editor [spec] chooses: a program, or, where none is chosen and none found, the file's application. */
+		fun of(
+			spec: prism.preferences.EditorSpec,
+			environment: (String) -> String?,
+			installed: (String) -> Boolean = { true },
+		): Reading<Editor> =
+			Actions
+				.openerOf(specOf(spec, environment, installed), NAMED, installed)
+				.map { opener -> opener?.let(::Program) ?: Application }
 	}
 }
 

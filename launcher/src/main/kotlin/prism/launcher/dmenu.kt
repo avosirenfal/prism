@@ -401,6 +401,6 @@ internal fun dmenuEventOf(action: LauncherAction, page: Int): DmenuEvent? =
 		LauncherAction.Last -> DmenuEvent.MovedTo(last = true)
 		LauncherAction.Dismiss -> DmenuEvent.Dismissed
 		LauncherAction.ShowActions, LauncherAction.Answer, LauncherAction.Reveal, LauncherAction.Copy, LauncherAction.CopyPath,
-		LauncherAction.Settings,
+		LauncherAction.ShowResults, LauncherAction.Settings,
 		-> null
 	}

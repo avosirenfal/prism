@@ -26,6 +26,9 @@ Bind `prism launcher` to a key in your window manager (below). Press the key, an
   window. **Ctrl+Enter** shows the result in its folder instead, chosen. **Ctrl+C** copies the file or folder itself, to be
   pasted as one copied in the explorer is (text marked in the field is copied instead, where there is any);
   **Ctrl+Shift+C** copies its path.
+- **Ctrl+.** opens an explorer's window on what the index finds for what is typed: every file found, where the
+  launcher lists the first few. It does nothing where what is typed is not looked for among files (nothing typed, a
+  module's view, no index).
 - **The right arrow**, once the caret is at the end of what is typed, shows what else can be done to the result the
   arrows are on (below). A right click on a result does the same.
 - **Escape** empties the field, and with the field empty puts the launcher away. So does pressing your key again, and
@@ -58,7 +61,9 @@ Most actions put the launcher away once done. Two leave it open and say what hap
 launcher" (which says where to show the application again) and "Move to trash".
 
 The right arrow only opens the menu when the caret is at the end of what is typed, so it still moves the caret
-through the text otherwise. The key is "Show actions" in the launcher's keys, and can be bound to another.
+through the text otherwise. Once the left arrow has put a menu away, it stays the menu's key until something is typed:
+pressed again with no menu open it does nothing, and does not move the caret back from the end, where the right arrow
+would no longer open the menu. The key is "Show actions" in the launcher's keys, and can be bound to another.
 
 **An application that is running** is marked with a dot at the corner of its icon, and its menu has "Focus
 window" right after "Open". "Focus window" brings the window it has open forward and gives it the keyboard; "Open",

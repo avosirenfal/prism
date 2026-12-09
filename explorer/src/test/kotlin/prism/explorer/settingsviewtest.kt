@@ -39,8 +39,11 @@ import prism.browser.BrowserTheme
 import prism.browser.Chord
 import prism.browser.MouseButton
 import prism.browser.Palette
+import prism.browser.Thing
 import prism.browser.Trigger
+import prism.browser.World
 import prism.browser.renderedPng
+import prism.desktop.TerminalCommand
 import prism.desktop.TerminalOption
 import prism.desktop.TerminalOptions
 import prism.preferences.Align
@@ -48,9 +51,11 @@ import prism.preferences.AppKey
 import prism.preferences.Builtin
 import prism.preferences.ClipMarks
 import prism.preferences.ColumnId
+import prism.preferences.EditorSpec
 import prism.preferences.JumpPause
 import prism.preferences.Layout
 import prism.preferences.ListingKind
+import prism.preferences.OpenSpec
 import prism.preferences.PickerKind
 import prism.preferences.Preferences
 import prism.preferences.QuickAccess
@@ -370,7 +375,7 @@ class SettingsViewTest {
 	@Test
 	fun aTerminalIsFoundByTypingItsName_OneNotInstalledSaidSo_AndCustomShowsItsLines() =
 		runComposeUiTest {
-			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Terminal))
+			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Programs))
 
 			val terminals =
 				TerminalOptions(
@@ -422,6 +427,88 @@ class SettingsViewTest {
 			onNodeWithTag("terminal-missing").assertDoesNotExist()
 			onNodeWithTag("terminal-open").assertExists()
 			onNodeWithText("Preview").assertExists()
+		}
+
+	@Test
+	fun theEditorIsChosenOnItsOwnTab_AndWhatItWouldRunIsShownTheTerminalsWordsWithIt() =
+		runComposeUiTest {
+			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Programs))
+			val home = Path.of("/home/avery")
+
+			val world =
+				object : World {
+					override val home = home
+
+					override fun lineage(thing: Thing) = emptyList<String>()
+
+					override fun installed(program: String) = program in setOf("nano", "hx", "code")
+
+					override fun exists(path: Path) = false
+				}
+
+			setContent {
+				BrowserTheme {
+					SettingsView(
+						settings,
+						{ settings = it },
+						onApply = {},
+						onClose = {},
+						world = world,
+						environment = { null },
+						terminalPreview = { _, command ->
+							TerminalCommand.Ready(
+								(listOf("ghostty", "-e") + command.orEmpty()).toPersistentList(),
+							)
+						},
+					)
+				}
+			}
+
+			onNodeWithText("Editor").performClick()
+			waitForIdle()
+			assertEquals(ProgramTab.Editor, settings.programs)
+
+			// With nothing chosen and nothing in the environment, the first installed: nano, in the terminal.
+			onNodeWithText("Automatic: nano").assertExists()
+			onNodeWithText("ghostty -e nano +12 /home/avery/notes.txt").assertExists()
+
+			// The box lists the one found, those installed and Custom; and, apart and further down, those that are not.
+			onNodeWithTag("text-editor").performClick()
+			waitForIdle()
+			onNodeWithTag("option:Helix (hx)").assertExists()
+			onNodeWithTag("option:Custom").assertExists()
+			onNodeWithTag("option:Visual Studio Code (code)").performClick()
+			waitForIdle()
+			assertEquals(EditorSpec.Named("code"), settings.over(Preferences.DEFAULT).editor)
+			// One with a window of its own is run as it is, and told the column.
+			onNodeWithText("code --goto /home/avery/notes.txt:12:5").assertExists()
+			onNodeWithTag("text-editor-missing").assertDoesNotExist()
+
+			// Custom: nothing typed is nothing chosen; what is typed is what is run, in the terminal where it says.
+			onNodeWithTag("text-editor").performClick()
+			waitForIdle()
+			onNodeWithTag("option:Custom").performClick()
+			waitForIdle()
+			onNodeWithTag("text-editor-unset").assertExists()
+			assertEquals(EditorSpec.Found, settings.over(Preferences.DEFAULT).editor)
+			onNode(
+				hasSetTextAction() and hasAnyAncestor(hasTestTag("text-editor-command")),
+			).performTextReplacement("hx {path}:{line}:{column}")
+			onNodeWithTag("text-editor-terminal").performClick()
+			waitForIdle()
+			assertEquals(
+				EditorSpec.Custom(
+					OpenSpec(listOf("hx", "{path}:{line}:{column}").toPersistentList(), terminal = true),
+				),
+				settings.over(Preferences.DEFAULT).editor,
+			)
+			onNodeWithText("ghostty -e hx /home/avery/notes.txt:12:5").assertExists()
+			// One that names no file is said to be wrong.
+			onNode(
+				hasSetTextAction() and hasAnyAncestor(hasTestTag("text-editor-command")),
+			).performTextReplacement("hx")
+			waitForIdle()
+			onNodeWithTag("text-editor-wrong").assertExists()
 		}
 
 	/** Quick access with a pin for every picker bound to F8, a program's, and a save picker's bound to Ctrl+1. */
@@ -540,6 +627,51 @@ class SettingsViewTest {
 					.also {
 						it.createDirectories()
 					}.resolve("bindings-sidebar-$tone.png")
+					.writeBytes(png)
+			}
+		}
+	}
+
+	/** The programs page's editor tab, drawn headless, in both palettes: with `-Pexplorer.screenshots=DIR`, kept. */
+	@Test
+	fun theEditorsTabDraws() {
+		val settings = Settings(Preferences.DEFAULT, page = Page.Programs, programs = ProgramTab.Editor)
+		val world =
+			object : World {
+				override val home = Path.of("/home/avery")
+
+				override fun lineage(thing: Thing) = emptyList<String>()
+
+				override fun installed(program: String) = program in setOf("nano", "hx", "code")
+
+				override fun exists(path: Path) = false
+			}
+
+		for ((tone, palette) in listOf("light" to Palette.Light, "dark" to Palette.Dark)) {
+			val png =
+				renderedPng(1100, 760, palette, scale = 2f) {
+					SettingsView(
+						settings,
+						{},
+						onApply = {},
+						onClose = {},
+						world = world,
+						environment = { null },
+						terminalPreview = { _, command ->
+							TerminalCommand.Ready(
+								(listOf("ghostty", "-e") + command.orEmpty()).toPersistentList(),
+							)
+						},
+					)
+				}
+
+			assertTrue(png.size > 10_000)
+			System.getProperty("explorer.screenshots")?.takeIf { it.isNotBlank() }?.let { dir ->
+				Path
+					.of(dir)
+					.also {
+						it.createDirectories()
+					}.resolve("programs-editor-$tone.png")
 					.writeBytes(png)
 			}
 		}

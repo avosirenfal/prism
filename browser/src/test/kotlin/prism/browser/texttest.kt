@@ -576,6 +576,7 @@ class TextTest {
 			environment: (String) -> String?,
 			written: String = "{}",
 			event: BrowserEvent = BrowserEvent.TextOpened(),
+			installed: (String) -> Boolean = { false },
 		): Effect {
 			val actions =
 				Actions.read(
@@ -586,6 +587,7 @@ class TextTest {
 						prism.preferences.ActionsFile.parse(written),
 					),
 					environment = environment,
+					installed = installed,
 				)
 
 			root.resolve("a b.txt").writeText("the line")
@@ -603,7 +605,12 @@ class TextTest {
 					typed,
 					Answer.TextFound(
 						typed.text!!.running!!,
-						listOf(hit("a b.txt", 12, "the line")).toPersistentList(),
+						listOf(
+							FileHit(
+								root.resolve("a b.txt"),
+								Hit(12, "the line", listOf(4..7).toPersistentList()),
+							),
+						).toPersistentList(),
 					),
 				).state
 
@@ -621,20 +628,43 @@ class TextTest {
 
 		val file = root.resolve("a b.txt").toString()
 
-		// The environment's editor, in a terminal, told the line as most are.
+		// The environment's editor, in a terminal, told the line as most are, where prism does not know it.
 		assertEquals(
-			listOf("nvim", "+12", file) to true,
-			opening({ "nvim".takeIf { _ -> it == "EDITOR" } }).words(),
+			listOf("ed", "+12", file) to true,
+			opening({ "ed".takeIf { _ -> it == "EDITOR" } }).words(),
 		)
-		// VISUAL before EDITOR; one known to have a window is given the line its own way, and no terminal.
+		// One it knows is told the line its own way, and where in the line what was found begins.
 		assertEquals(
-			listOf("code", "--wait", "--goto", "$file:12") to false,
+			listOf("/usr/bin/nvim", "+call cursor(12,5)", file) to true,
+			opening({ "/usr/bin/nvim".takeIf { _ -> it == "EDITOR" } }).words(),
+		)
+		// VISUAL before EDITOR; one known to have a window is given no terminal, and its own words are kept.
+		assertEquals(
+			listOf("code", "--wait", "--goto", "$file:12:5") to false,
 			opening({ mapOf("VISUAL" to "code --wait", "EDITOR" to "vi")[it] }).words(),
 		)
-		// The preferences' editor before either.
+		// Told how to run, an editor is the one that says so: Emacs in the terminal has no window of its own.
+		assertEquals(
+			listOf("emacs", "-nw", "+12:5", file) to true,
+			opening({ "emacs -nw".takeIf { _ -> it == "EDITOR" } }).words(),
+		)
+		// The preferences' editor before either: a command line written out, or an editor by its name.
 		assertEquals(
 			listOf("zed", "$file:12") to false,
 			opening({ "vi" }, """{"editor": {"run": ["zed", "{path}:{line}"]}}""").words(),
+		)
+		assertEquals(
+			listOf("hx", "$file:12:5") to true,
+			opening({ "vi" }, """{"editor": "hx"}""").words(),
+		)
+		// With none said anywhere, the first installed that prism knows: nano before the rest, and not told the column.
+		assertEquals(
+			listOf("nano", "+12", file) to true,
+			opening({ null }, installed = { it in setOf("kate", "nano") }).words(),
+		)
+		assertEquals(
+			listOf("kate", "--line", "12", "--column", "5", file) to false,
+			opening({ null }, installed = { it == "kate" }).words(),
 		)
 		// A line of the file shown, which need be none found, and the file itself, at its top.
 		assertEquals(
@@ -655,6 +685,14 @@ class TextTest {
 			opening({
 				"vi"
 			}, event = BrowserEvent.TextOpened(TextRowId.File(root.resolve("a b.txt")))).words(),
+		)
+		// A line of the file that was found, opened from the file shown, is told where in it as the line found is.
+		assertEquals(
+			listOf("hx", "$file:12:5") to true,
+			opening(
+				{ "hx" },
+				event = BrowserEvent.TextOpened(TextRowId.File(root.resolve("a b.txt")), 12),
+			).words(),
 		)
 		// With no editor at all, the file's application, which is not told the line.
 		assertEquals(
@@ -1370,20 +1408,22 @@ class TextTest {
 		assertEquals(
 			listOf(
 				"Open in editor",
-				"Blame this line",
+				"Go to folder",
 				"Open containing folder",
+				"Blame this line",
 				"Copy line",
 				"Copy path",
 			),
 			textMenuOf(found, line, bindings, world).labels(),
 		)
-		// A file is a file wherever it is shown: what ships for one shown outside its folder is offered too.
+		// A file is a file wherever it is shown: what ships for one shown outside its folder is offered too. Among a
+		// text search's lines the folder gone to here is "Go to folder", and "Open containing folder" is a new window.
 		assertEquals(
 			listOf(
 				"Open in editor",
 				"Open with…",
+				"Go to folder",
 				"Open containing folder",
-				"Open containing folder in new window",
 				"Blame this line",
 				"Count lines",
 			),
@@ -1403,6 +1443,21 @@ class TextTest {
 				.job.invocations
 				.single()
 				.words,
+		)
+
+		// A line's folder is gone to in this window, or opened in one of its own.
+		fun done(label: String) =
+			textMenuOf(found, line, bindings, world)
+				.entries
+				.filterIsInstance<MenuEntry.Item<BrowserEvent>>()
+				.single { it.label == label }
+				.action
+				.let { step(found, it) }
+
+		assertEquals(Location.Folder(root.resolve("launcher")), done("Go to folder").state.at)
+		assertEquals(
+			listOf(Effect.Ask(Request.NewWindow(Start.Folder(root.resolve("launcher"))))),
+			done("Open containing folder").effects.filterIsInstance<Effect.Ask>(),
 		)
 	}
 

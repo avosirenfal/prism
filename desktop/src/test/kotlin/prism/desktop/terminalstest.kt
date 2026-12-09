@@ -70,6 +70,56 @@ class TerminalsTest {
 		}
 
 	@Test
+	fun aTerminalThatDropsWordsBeginningWithPlusIsGivenThemInOneWordForAShell() {
+		val nano = listOf("nano", "+12", "/home/avery/my notes/it's.txt")
+
+		// Ghostty would leave `+12` out, after `-e` too: the command is one word, quoted as a shell reads it back.
+		val shelled =
+			listOf("sh", "-c", "exec nano +12 '/home/avery/my notes/it'\\''s.txt'")
+
+		assertEquals(
+			listOf("ghostty", "--working-directory=$folder", "-e") + shelled,
+			opened(KnownTerminals.unixOf("ghostty"), nano),
+		)
+		assertEquals(
+			shelled,
+			KnownTerminals.mac
+				.single { it.name == "Ghostty" }
+				.terminal
+				.opening(folder, nano)
+				?.takeLast(3),
+		)
+		// As its desktop entry says it is given a command, it is the same terminal.
+		installed("ghostty")
+		entry(
+			"com.mitchellh.ghostty.desktop",
+			"Name=Ghostty\nExec=ghostty\nCategories=TerminalEmulator;\nX-TerminalArgExec=-e\n" +
+				"X-TerminalArgDir=--working-directory=",
+		)
+		assertEquals(
+			listOf("ghostty", "--working-directory=$folder", "-e") + shelled,
+			opened(terminals(xdg()).ofEntry("com.mitchellh.ghostty.desktop"), nano),
+		)
+		// And so is a command line of the user's own that names it.
+		assertEquals(
+			listOf("ghostty", "--working-directory=$folder", "-e") + shelled,
+			CommandLine
+				.of(listOf("ghostty", "--working-directory={folder}", "-e", "{command}"))
+				.let { (it as Read.Right).value.filled(folder, nano) },
+		)
+
+		// A command with no such word is given as it is, and every command is to a terminal that drops nothing.
+		assertEquals(
+			listOf("ghostty", "--working-directory=$folder", "-e", "hx", "notes.txt:12"),
+			opened(KnownTerminals.unixOf("ghostty"), listOf("hx", "notes.txt:12")),
+		)
+		assertEquals(
+			listOf("konsole", "--workdir", folder.toString(), "-e") + nano,
+			opened(KnownTerminals.unixOf("konsole"), nano),
+		)
+	}
+
+	@Test
 	fun eachTerminalIsToldTheFolderAndTheCommandAsItTakesThem() {
 		fun known(name: String) = KnownTerminals.unixOf(name)
 

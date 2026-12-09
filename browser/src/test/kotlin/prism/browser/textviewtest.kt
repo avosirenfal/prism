@@ -78,12 +78,20 @@ class TextViewTest {
 							work,
 							sidebarOf(XdgPlaces(), work, store.preferences.value),
 						),
-						// No editor is the environment's, whatever the machine the tests run on says.
+						// No editor is the environment's, nor installed, whatever the machine the tests run on says.
 						Services(
 							JvmDisk(trash = FreedesktopTrash(bin)),
 							preferences = store,
 							home = work,
 							environment = { null },
+							world =
+								SystemWorld(work, null).let { machine ->
+									object : World by machine {
+										override fun installed(program: String): Boolean =
+											Editor.KNOWN.none { it.program == program } &&
+												machine.installed(program)
+									}
+								},
 						),
 						scope,
 					)

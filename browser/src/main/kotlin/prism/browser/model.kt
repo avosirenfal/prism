@@ -1044,11 +1044,17 @@ sealed interface Location {
 		/** The line found that the cursor is on, where it is on one. */
 		val line: TextRow.Line? get() = cursor?.let { rows[it] } as? TextRow.Line
 
-		/** What is said of the row [id] is, for a command for it to name: its place in its file, its text, and what was looked for. */
+		/**
+		 * What is said of the row [id] is, for a command for it to name: its place in its file, where in the line what
+		 * was looked for begins, its text, and what was looked for. With [position], the line of the file at that place,
+		 * which says the rest only where it is a line found.
+		 */
 		fun valuesOf(id: TextRowId, position: Long? = null): Map<String, String> {
+			val found = shown.hits[id.path]?.hits
 			val hit =
-				(id as? TextRowId.Line)?.let {
-					shown.hits[it.path]?.hits?.getOrNull(it.index)
+				when {
+					position != null -> found?.firstOrNull { it.position == position }
+					else -> (id as? TextRowId.Line)?.let { found?.getOrNull(it.index) }
 				}
 			val at = position ?: hit?.position
 
@@ -1057,6 +1063,7 @@ sealed interface Location {
 				Positions.Lines.hole to
 					(at.takeIf { search.positions == Positions.Lines } ?: 1L).toString(),
 				search.positions.hole to (at ?: search.positions.first).toString(),
+				TextSearch.COLUMN to ((hit?.marks?.firstOrNull()?.first ?: 0) + 1).toString(),
 				TextSearch.TEXT to hit?.text.orEmpty(),
 				TextSearch.QUERY to query,
 			)

@@ -233,11 +233,10 @@ fun textMenuOf(
 		subject
 			?.let { state.actions.offered(it, world) }
 			.orEmpty()
-			// A line is not its file: only what says it is for this search's lines is offered for one.
-			.filter {
-				row is TextRow.File || it.conditions.within?.contains(
-					text.search.id,
-				) == true
+			// A line is not its file: only what says it is for a text search's lines is offered for one.
+			.filter { offer ->
+				row is TextRow.File ||
+					offer.conditions.within?.any { it in Where.Text(text.search).words } == true
 			}
 
 	return menu {
@@ -263,15 +262,8 @@ fun textMenuOf(
 			).forEach(::add)
 		}
 		separator()
-		// A file is offered this by the action that ships for a file shown elsewhere than its folder; a line is not.
-		if (row is TextRow.Line) {
-			item(
-				"Open containing folder",
-				BrowserEvent.TextRevealed(path),
-				id = "builtin.containing-folder",
-			)
+		if (row is TextRow.Line)
 			item("Copy line", BrowserEvent.CopiedText(row.hit.text), id = "builtin.copy-line")
-		}
 		item(
 			"Copy path",
 			BrowserEvent.CopiedPaths(listOf(path).toPersistentList()),

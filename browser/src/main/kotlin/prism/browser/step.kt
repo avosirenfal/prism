@@ -207,7 +207,6 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 		is BrowserEvent.TextFoldedAll -> state.textFoldedAll(event.folded)
 		is BrowserEvent.TextOpened -> state.textOpened(event.row, event.at)
 		BrowserEvent.TextStopped -> state.textStopped()
-		is BrowserEvent.TextRevealed -> state.textRevealed(event.path)
 		is BrowserEvent.TextStepAdded -> state.textStepAdded(event.search)
 		is BrowserEvent.TextStepChosen -> state.textStepChosen(event.index)
 		is BrowserEvent.TextStepRemoved -> state.textStepRemoved(event.index)

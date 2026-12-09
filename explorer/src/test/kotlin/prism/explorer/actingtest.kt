@@ -246,11 +246,13 @@ class ActingTest {
 			listOf(
 				Scene.Anywhere,
 				Scene.In("folder"),
+				Scene.In("text"),
 				Scene.In("archive.tar"),
 				Scene.In("archive.zip"),
 			),
-			groups.map { it.scene }.take(4),
+			groups.map { it.scene }.take(5),
 		)
+		assertEquals("Text search results", catalog.scenes.titled(Scene.In("text")))
 		assertEquals(catalog.entries.size, groups.sumOf { it.entries.size })
 		assertEquals("Place: archive.zip", catalog.scenes.titled(Scene.In("archive.zip")))
 		assertEquals("Folders", catalog.scenes.titled(Scene.In("folder")))

@@ -1,5 +1,6 @@
 package prism.explorer
 
+import java.nio.file.Path
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.PersistentSet
@@ -14,10 +15,18 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import prism.browser.Actions
 import prism.browser.Conditions
+import prism.browser.Editor
+import prism.browser.Filling
+import prism.browser.Positions
 import prism.browser.Reading
+import prism.browser.TextSearch
+import prism.browser.Thing
+import prism.browser.Where
+import prism.desktop.TerminalCommand
 import prism.preferences.ActionSpec
 import prism.preferences.ActionsFile
 import prism.preferences.Declared
+import prism.preferences.EditorSpec
 import prism.preferences.OpenSpec
 import prism.preferences.PlaceSpec
 import prism.preferences.Preferences
@@ -40,20 +49,132 @@ import prism.preferences.declared
  * replaced one), and putting one of prism's back is no more than taking what was written over it away.
  */
 
-/** The editor as it is typed: its command, as a line, and whether it runs in a terminal. None, where nothing is typed. */
+/** What the Programs page has chosen for the editor: the one found, one by its name, or a command line of the user's own. */
+sealed interface EditorPick {
+	data object Automatic : EditorPick
+
+	data class Named(
+		val name: String,
+	) : EditorPick
+
+	data object Custom : EditorPick
+}
+
+/**
+ * The editor as the Programs page has it: what is chosen ([pick]), and the custom command line as typed ([command])
+ * with whether it runs in a terminal ([terminal]), which are kept while another is chosen, to come back to.
+ */
 data class EditorForm(
+	val pick: EditorPick = EditorPick.Automatic,
 	val command: String = "",
 	val terminal: Boolean = false,
 ) {
-	fun spec(): OpenSpec? =
-		wordsOf(command)
-			.takeIf {
-				it.isNotEmpty()
-			}?.let { OpenSpec(it.toPersistentList(), terminal) }
+	/** The custom command line, where one is typed. */
+	val custom: OpenSpec?
+		get() =
+			wordsOf(command)
+				.takeIf { it.isNotEmpty() }
+				?.let { OpenSpec(it.toPersistentList(), terminal) }
+
+	/** The choice the page makes; Custom with nothing typed chooses nothing, and the editor is the one found. */
+	fun spec(): EditorSpec =
+		when (pick) {
+			EditorPick.Automatic -> EditorSpec.Found
+			is EditorPick.Named -> EditorSpec.Named(pick.name)
+			EditorPick.Custom -> custom?.let(EditorSpec::Custom) ?: EditorSpec.Found
+		}
+
+	/** These, with [pick] chosen. */
+	fun picked(pick: EditorPick): EditorForm = copy(pick = pick)
+
+	/** These, the custom command line typed as [command], run in a [terminal] or not. */
+	fun typed(
+		command: String = this.command,
+		terminal: Boolean = this.terminal,
+	): EditorForm = copy(pick = EditorPick.Custom, command = command, terminal = terminal)
 
 	companion object {
-		fun of(spec: OpenSpec?): EditorForm =
-			spec?.let { EditorForm(textOf(it.run), it.terminal) } ?: EditorForm()
+		fun of(spec: EditorSpec): EditorForm =
+			when (spec) {
+				EditorSpec.Found -> EditorForm()
+				is EditorSpec.Named -> EditorForm(EditorPick.Named(spec.name))
+				is EditorSpec.Custom ->
+					EditorForm(EditorPick.Custom, textOf(spec.open.run), spec.open.terminal)
+			}
+	}
+}
+
+/** The line of a file the Programs page shows the editor opening. */
+object EditorExample {
+	const val NAME = "notes.txt"
+	const val LINE = 12
+	const val COLUMN = 5
+}
+
+/** What the editor chosen would do for [EditorExample], as the Programs page says it. */
+sealed interface EditorPreview {
+	/** Custom is chosen and nothing is typed: the editor found is used until something is. */
+	data object Unset : EditorPreview
+
+	/** No editor: the file's application opens it, and is not told the line. */
+	data object Application : EditorPreview
+
+	/** The command line is written wrong: [why]. */
+	data class Wrong(
+		val why: String,
+	) : EditorPreview
+
+	/** The words that would be run, the terminal's own among them where it runs in one; or why the terminal cannot run it. */
+	data class Runs(
+		val command: TerminalCommand,
+	) : EditorPreview
+}
+
+/**
+ * What [form]'s editor would run to open [EditorExample] in [home], on a machine where [environment] and [installed]
+ * say what there is: its own words, or, for one that runs in a terminal, the words [inTerminal] makes of them.
+ */
+fun editorPreview(
+	form: EditorForm,
+	environment: (String) -> String?,
+	installed: (String) -> Boolean,
+	home: Path,
+	inTerminal: (List<String>) -> TerminalCommand,
+): EditorPreview {
+	if (form.pick == EditorPick.Custom && form.custom == null)
+		return EditorPreview.Unset
+
+	val file = home.resolve(EditorExample.NAME)
+
+	return when (val read = Editor.of(form.spec(), environment, installed)) {
+		is Reading.Wrong -> EditorPreview.Wrong(read.why)
+		is Reading.Right ->
+			when (val editor = read.value) {
+				Editor.Application -> EditorPreview.Application
+				is Editor.Program ->
+					editor.opener.command
+						.fill(
+							Filling(
+								listOf(Thing.file(file)).toPersistentList(),
+								home,
+								mapOf(
+									Positions.Lines.hole to EditorExample.LINE.toString(),
+									TextSearch.COLUMN to EditorExample.COLUMN.toString(),
+									TextSearch.TEXT to "",
+									TextSearch.QUERY to "",
+								).toPersistentMap(),
+							),
+						)?.singleOrNull()
+						?.let { words ->
+							EditorPreview.Runs(
+								if (editor.opener.terminal)
+									inTerminal(words)
+								else
+									TerminalCommand.Ready(words.toPersistentList()),
+							)
+						}
+						?: EditorPreview.Wrong("Its command uses a value that isn't available here.")
+			}
 	}
 }
 
@@ -365,7 +486,7 @@ data class Scenes(
 	val searches: PersistentMap<String, String> = persistentMapOf(),
 ) {
 	/** Every window that can be named, the two every prism has first. */
-	val words: List<String> get() = listOf(FOLDER, RESULTS) + places + searches.keys
+	val words: List<String> get() = listOf(FOLDER, RESULTS, TEXT) + places + searches.keys
 
 	/** What [scene] is called, after "in": "folders", "the place archive.zip". */
 	fun said(scene: Scene): String =
@@ -376,6 +497,7 @@ data class Scenes(
 					FOLDER -> "folders"
 					RESULTS -> "search results"
 					"trash" -> "the trash"
+					TEXT -> "text search results"
 					in searches -> "results of “${searches[word]}”"
 					else -> "the place $word"
 				}
@@ -390,6 +512,7 @@ data class Scenes(
 					FOLDER -> "Folders"
 					RESULTS -> "Search results"
 					"trash" -> "Trash"
+					TEXT -> "Text search results"
 					in searches -> "Results of “${searches[word]}”"
 					else -> "Place: $word"
 				}
@@ -398,6 +521,9 @@ data class Scenes(
 	companion object {
 		const val FOLDER = "folder"
 		const val RESULTS = "results"
+
+		/** The lines of any text search. */
+		const val TEXT = Where.Text.WORD
 	}
 }
 

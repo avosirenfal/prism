@@ -281,6 +281,7 @@ fun capsOf(chord: Chord): PersistentList<String> =
 				"Enter" -> "↵"
 				"Escape" -> "Esc"
 				"Comma" -> ","
+				"Period" -> "."
 				"Up" -> "↑"
 				"Down" -> "↓"
 				"Left" -> "←"

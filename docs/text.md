@@ -346,19 +346,70 @@ What it looks in is what is shown, so in a file too long to be read whole it loo
 A line is opened by the first of these there is:
 
 1. the search's own `open`;
-2. `"editor"` in the preferences: `{ "run": ["code", "--goto", "{path}:{line}"] }`, with `"terminal": true` for one
-   that runs in a terminal;
-3. the editor the environment names, `VISUAL` and then `EDITOR`, in the terminal chosen in the preferences. It is
-   given the line as `+12 file`, which most take. Those prism knows to take it otherwise, or to have a window of their
-   own, are given it their way (`Editor.KNOWN`: VS Code and its kin, Sublime Text, Zed, Helix, Kate, the JetBrains
-   editors, gedit and its kin);
-4. the file's own application, which is not told the line.
+2. the editor chosen in the preferences, where one is: an editor prism knows, by its name, or a command line written
+   out;
+3. the editor the environment names, `VISUAL` and then `EDITOR`. One prism knows is told the line its way; any other
+   is given it as `+12 file`, which most take, in the terminal chosen in the preferences;
+4. the first editor prism knows that is installed, nano first;
+5. the file's own application, which is not told the line.
 
 The daemon's environment is the one it was started with. A session's service may have no `EDITOR` in it, where a
-terminal's shell does: then set `"editor"`.
+terminal's shell does: then the editor is the first one installed, unless the preferences choose one.
 
-The preferences' "Text searches" page has the editor under its list: a command line naming `{path}` and `{line}`,
-and whether it runs in a terminal. Left empty, it says which editor the environment names, which is the one used.
+A command that opens a line names the file as `{path}`, the line as `{line}`, and where in the line what was found
+begins as `{column}`; both are counted from 1, and a line that was not found by the search (one clicked in the file
+shown beside the list) is column 1.
+
+The editors prism knows (`Editor.KNOWN`, `browser/text.kt`), and what each is given:
+
+| editors | given | runs in |
+|---|---|---|
+| nano, vi | `+12 file` | the terminal |
+| micro, Kakoune | `+12:5 file` | the terminal |
+| Helix | `file:12:5` | the terminal |
+| Vim, Neovim | `+call cursor(12,5) file` | the terminal |
+| Emacs with `-nw` | `+12:5 file` | the terminal |
+| Kate, KWrite, Geany, the JetBrains editors | `--line 12 --column 5 file` | a window of its own |
+| Zed, Sublime Text | `file:12:5` | a window of its own |
+| VS Code, VSCodium, Cursor | `--goto file:12:5` | a window of its own |
+| gedit, Emacs | `+12:5 file` | a window of its own |
+| GNOME Text Editor, Mousepad, Pluma, Xed, BBEdit | `+12 file` | a window of its own |
+| GVim | `+call cursor(12,5) file` | a window of its own |
+| TextMate | `--line 12:5 file` | a window of its own |
+
+nano is not told the column: one older than 2.2 takes `+12,5` for the name of a file.
+
+An editor that runs in the terminal is given to the terminal as any command is, and a terminal that would drop the
+`+12` is given it another way (docs/explorer.md, "Open terminal here").
+
+### Choosing the editor
+
+The preferences window's Programs page, on its Editor tab, chooses it from a combo box, as the Terminal tab chooses
+the terminal: Automatic (the one found, which the box names), every editor prism knows that is installed, Custom, and,
+set apart and faint, those it knows that are not installed. Custom shows its command line, and whether it runs in a
+terminal. Under them is always the command that would be run for line 12, column 5 of a file, exactly: the
+terminal's own words with it, for an editor that runs in one.
+
+In the file, the choice is one of these:
+
+```json
+"editor": null
+```
+
+The one found.
+
+```json
+"editor": "hx"
+```
+
+An editor by its program's name, told the line as prism knows it takes it. A name prism does not know is given
+`+12 file`, in the terminal.
+
+```json
+"editor": { "run": ["code", "--goto", "{path}:{line}:{column}"], "terminal": false }
+```
+
+Its command line, written out, with `"terminal": true` for one that runs in a terminal.
 
 ## Changing them in the preferences
 
@@ -410,8 +461,9 @@ goes, either side keeps 200 pixels. Each side scrolls down and across where what
 its room: across by its bar, by the wheel with Shift held, or by a touchpad. A file's own row stays where it is as
 its lines are scrolled across, so that it is always said whose they are.
 
-**A line's menu** has "Open in editor", "Open containing folder", "Copy line" and "Copy path", and the user's
-actions that say they are for this search's lines:
+**A line's menu** has "Open in editor", "Go to folder" (the file's folder shown in this window, with the file
+chosen), "Open containing folder" (the same folder in a window of its own), "Copy line" and "Copy path", and the
+user's actions that say they are for this search's lines, or for any text search's (`"in": ["text"]`):
 
 ```json
 { "id": "blame", "label": "Blame this line",
@@ -420,7 +472,7 @@ actions that say they are for this search's lines:
   "how": { "terminal": true } }
 ```
 
-Such an action can name `{line}` (or `{offset}`), `{text}` and `{query}` beside the file. A line is not its file, so
+Such an action can name `{line}` (or `{offset}`), `{column}`, `{text}` and `{query}` beside the file. A line is not its file, so
 an action that is for files in general is not offered for one.
 
 **A file's menu** has those, "Open with…" and "Properties", and every action of the user's that is for a file: it is

@@ -260,6 +260,9 @@ fun LauncherPane(
 	var anchor by remember(state.highlighted) { mutableStateOf<Rect?>(null) }
 	// Where the banner is, for its own menu to be drawn by.
 	var bannerAt by remember { mutableStateOf<Rect?>(null) }
+	// Whether the left arrow has put a menu away since anything was typed: it stays the menu's then, with none to
+	// put away, and does not walk the caret back from the end, where the right arrow would no longer show a menu.
+	var arrowsAreMenus by remember(typed.text) { mutableStateOf(false) }
 
 	Box(Modifier.fillMaxSize()) {
 		Frame(
@@ -272,10 +275,16 @@ fun LauncherPane(
 
 				// A menu open: the left arrow puts it away, and is not the caret's.
 				if (down && menu != null && plain && key.key == Key.DirectionLeft) {
+					arrowsAreMenus = true
 					onEvent(LauncherEvent.MenuClosed)
 
 					return@Frame true
 				}
+
+				if (down && menu == null && arrowsAreMenus && atEnd && plain &&
+					key.key == Key.DirectionLeft
+				)
+					return@Frame true
 
 				// In a module's view: Backspace with nothing typed leaves it, and Tab finishes what the arrows are on.
 				if (down && plain && state.viewing != null && menu == null) {

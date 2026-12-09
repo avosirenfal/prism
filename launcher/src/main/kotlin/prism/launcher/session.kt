@@ -58,6 +58,9 @@ interface LauncherHost {
 	/** An explorer's window on the folder [path] is in, with it chosen. */
 	fun reveal(path: Path)
 
+	/** An explorer's window on what the index finds for [query], as it is typed. */
+	fun results(query: String)
+
 	/** [text] put on the clipboard. */
 	fun copy(text: String)
 
@@ -185,6 +188,7 @@ class LauncherSession(
 					)
 				}
 			is LauncherEffect.Reveal -> host.reveal(effect.path)
+			is LauncherEffect.ShowResults -> host.results(effect.query)
 			is LauncherEffect.Copy -> host.copy(effect.text)
 			is LauncherEffect.CopyFile -> host.copyFile(effect.path)
 			is LauncherEffect.OpenWith -> host.openWith(effect.path)

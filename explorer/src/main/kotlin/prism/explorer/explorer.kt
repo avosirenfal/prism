@@ -54,6 +54,7 @@ import prism.browser.opened
 import prism.browser.openedIn
 import prism.browser.openedOnSystem
 import prism.browser.sidebarOf
+import prism.browser.step
 import prism.browser.toClipboard
 import prism.browser.zoomOf
 import prism.desktop.Application
@@ -386,6 +387,24 @@ class Explorer(
 						preferences.preferences.value.listings,
 						zoomOf(preferences.preferences.value, Role.Explorer),
 					)
+				// The home folder, with the query typed into its search and entered: as a user would come to them.
+				is Start.Results ->
+					listOf(BrowserEvent.EditedSearch(start.query), BrowserEvent.SearchEntered)
+						.fold(
+							opened(
+								Choosing.Exploring(),
+								home,
+								home,
+								sidebar,
+								search = search,
+								listings = preferences.preferences.value.listings,
+								zoom = zoomOf(preferences.preferences.value, Role.Explorer),
+							),
+						) { before, event ->
+							step(before.state, event).let {
+								Step(it.state, (before.effects + it.effects).toPersistentList())
+							}
+						}
 			}
 
 		// What the window asks for is answered to it: the session is made after what it asks through, so it is found
@@ -465,6 +484,9 @@ class Explorer(
 				override fun system() = doing { this@Explorer.browse(Start.System) }
 
 				override fun browse(folder: Path) = doing { this@Explorer.browse(folder) }
+
+				override fun results(query: String) =
+					doing { this@Explorer.browse(Start.Results(query)) }
 
 				override fun reveal(path: Path) =
 					doing {

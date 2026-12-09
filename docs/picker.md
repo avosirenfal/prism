@@ -748,7 +748,8 @@ are on. The left arrow, Escape, or a click elsewhere is `MatchMenuClosed`, which
 an action closes the search's window.
 
 The right arrow opens the menu only when the caret is at the end of what is typed, and the arrows are on a match;
-otherwise it moves the caret. The key is the action "Show actions" (`Action.ShowActions`), heard only in the
+otherwise it moves the caret. Once the left arrow has put a menu away, it does not move the caret back from the end
+until something is typed, so that the right arrow goes on opening the menu. The key is the action "Show actions" (`Action.ShowActions`), heard only in the
 search's window, so it can be the right arrow there while the right arrow still moves the listing's cursor
 everywhere else. It is on the key bindings page under Search.
 

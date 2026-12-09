@@ -514,7 +514,7 @@ data class Conditions(
 				programs == null ||
 					programs.all { any -> any.split('|').any { world.installed(it.trim()) } }
 			},
-			{ within == null || subject.where.word in within },
+			{ within == null || subject.where.words.any { it in within } },
 			{
 				elsewhere == null ||
 					elsewhere ==
@@ -675,6 +675,9 @@ data class Thing(
 sealed interface Where {
 	val word: String
 
+	/** Every word conditions name it by: its own, and, for one of a kind that has a word, the kind's. */
+	val words: Set<String> get() = setOf(word)
+
 	/** The values with names being there adds, for a command to name. */
 	val values: Map<String, String> get() = emptyMap()
 
@@ -727,6 +730,14 @@ sealed interface Where {
 		override val values: PersistentMap<String, String> = persistentMapOf(),
 	) : Where {
 		override val word: String get() = search.id
+
+		/** Its search's id, and [WORD], which is any text search's lines. */
+		override val words: Set<String> get() = setOf(search.id, WORD)
+
+		companion object {
+			/** How conditions name the lines of any text search. */
+			const val WORD = "text"
+		}
 	}
 }
 
@@ -1196,8 +1207,10 @@ data class Actions(
 				when (
 					val read =
 						Editor.of(
-							files.lastOrNull { it.editor != null }?.editor,
+							files.map { it.editor }.lastOrNull { it != prism.preferences.EditorSpec.Found }
+								?: prism.preferences.EditorSpec.Found,
 							environment,
+							installed,
 						)
 				) {
 					is Reading.Right -> read.value
@@ -1458,7 +1471,7 @@ data class Actions(
 									)
 
 								// What is said of a line found, which a command for it can name beside the file itself.
-								val named = setOf(positions.hole, TextSearch.TEXT, TextSearch.QUERY)
+								val named = TextSearch.namedOf(positions)
 
 								previewOf(spec, named, installed).then { preview ->
 									openerOf(spec.open, named, installed).then { open ->

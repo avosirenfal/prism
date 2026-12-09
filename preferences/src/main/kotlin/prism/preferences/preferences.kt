@@ -88,9 +88,10 @@ data class Preferences(
 	val textSearches: PersistentList<JsonElement> = persistentListOf(),
 	/**
 	 * What opens a file at a line, from a text search: the user's editor. Where none is said, the editor the
-	 * environment names (`VISUAL`, then `EDITOR`), in the terminal; and where it names none, the file's application.
+	 * environment names (`VISUAL`, then `EDITOR`); where it names none, the first installed that prism knows; and
+	 * where there is none of those, the file's application (editor.kt).
 	 */
-	val editor: OpenSpec? = null,
+	val editor: EditorSpec = EditorSpec.Found,
 	/**
 	 * The ids of the actions and text searches turned off, prism's own among them: offered in no menu and done by no
 	 * key, as though they were not written, and kept as they are written, to be turned on again.

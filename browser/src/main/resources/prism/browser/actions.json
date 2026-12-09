@@ -232,7 +232,12 @@
 			"label": "Open containing folder",
 			"when": {
 				"count": "one",
-				"elsewhere": true
+				"elsewhere": true,
+				"not": {
+					"in": [
+						"text"
+					]
+				}
 			},
 			"show": {
 				"folder": "{parent}",
@@ -244,7 +249,42 @@
 			"label": "Open containing folder in new window",
 			"when": {
 				"count": "one",
-				"elsewhere": true
+				"elsewhere": true,
+				"not": {
+					"in": [
+						"text"
+					]
+				}
+			},
+			"show": {
+				"folder": "{parent}",
+				"in": "window"
+			}
+		},
+		{
+			"id": "text.go-to-folder",
+			"label": "Go to folder",
+			"when": {
+				"count": "one",
+				"elsewhere": true,
+				"in": [
+					"text"
+				]
+			},
+			"show": {
+				"folder": "{parent}",
+				"choose": "{name}"
+			}
+		},
+		{
+			"id": "text.containing-folder",
+			"label": "Open containing folder",
+			"when": {
+				"count": "one",
+				"elsewhere": true,
+				"in": [
+					"text"
+				]
 			},
 			"show": {
 				"folder": "{parent}",

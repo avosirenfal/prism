@@ -170,6 +170,10 @@ class FakeHost : LauncherHost {
 		asked += "reveal $path"
 	}
 
+	override fun results(query: String) {
+		asked += "results $query"
+	}
+
 	override fun copy(text: String) {
 		asked += "copy $text"
 	}

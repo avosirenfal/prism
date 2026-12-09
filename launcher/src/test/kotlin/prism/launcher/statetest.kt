@@ -610,6 +610,16 @@ class LauncherStateTest {
 			listOf(LauncherEffect.Copy(path.toString()), LauncherEffect.Close),
 			found.state.after(LauncherEvent.CopiedPath).effects,
 		)
+		// What is typed, searched for in an explorer's window, whichever result the arrows are on.
+		assertEquals(
+			listOf(LauncherEffect.ShowResults("report"), LauncherEffect.Close),
+			found.state.after(LauncherEvent.ResultsShown).effects,
+		)
+		// With nothing typed that files are looked for by, there is nothing to show.
+		assertEquals(
+			emptyList<LauncherEffect>(),
+			state("").after(LauncherEvent.ResultsShown).effects,
+		)
 		// The file itself, as an explorer copies one: to be pasted somewhere.
 		assertEquals(
 			listOf(LauncherEffect.CopyFile(path), LauncherEffect.Close),

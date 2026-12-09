@@ -62,7 +62,7 @@ enum class Page(
 	Thumbnails("Thumbnails"),
 	Layout("Layout"),
 	Menus("Context menus"),
-	Terminal("Terminal"),
+	Programs("Programs"),
 	Input("Input"),
 	Bindings("Key bindings"),
 	Aliases("Aliases"),
@@ -304,6 +304,14 @@ enum class KeyTab(
 	Sidebar("Sidebar items"),
 }
 
+/** Which of the Programs page's programs is shown: the terminal, or the editor. */
+enum class ProgramTab(
+	val label: String,
+) {
+	Terminal("Terminal"),
+	Editor("Editor"),
+}
+
 /**
  * The preferences window's edits: [base], the preferences as they were when it opened, or were last applied; how
  * windows' listings look and what they leave out ([listings]); each part's font and size, and how large things are
@@ -313,6 +321,8 @@ enum class KeyTab(
 data class Settings(
 	val base: Preferences,
 	val terminal: TerminalForm = TerminalForm.of(base.terminal),
+	/** Which program the Programs page shows. */
+	val programs: ProgramTab = ProgramTab.Terminal,
 	/** An explorer's keys, and a picker's where pickers have none of their own. */
 	val rebinding: Rebinding = Rebinding(Bindings.of(base)),
 	/** A picker's own keys; null where an explorer's are a picker's too. */
@@ -613,7 +623,7 @@ fun Edits<Settings>.changed(from: Settings, to: Settings): Edits<Settings> =
 	else
 		this
 
-/** What the Terminal page has chosen: the desktop's own terminal, one by its name, or command lines of the user's own. */
+/** What the Programs page has chosen for the terminal: the desktop's own terminal, one by its name, or command lines of the user's own. */
 sealed interface TerminalPick {
 	data object Automatic : TerminalPick
 
@@ -625,7 +635,7 @@ sealed interface TerminalPick {
 }
 
 /**
- * The terminal as the Terminal page has it: what is chosen ([pick]), and the custom command lines as typed, [open]
+ * The terminal as the Programs page has it: what is chosen ([pick]), and the custom command lines as typed, [open]
  * (opened in a folder) and [run] (opened in a folder running a command), which are kept while another is chosen, to
  * come back to. [kept] is a choice the file holds that could not be read, kept as it is while nothing is changed.
  */

@@ -350,7 +350,7 @@ data class ActionsFile(
 	val places: PersistentList<JsonElement> = persistentListOf(),
 	val textSearches: PersistentList<JsonElement> = persistentListOf(),
 	/** What opens a file at a line, as the user says it: their editor. */
-	val editor: OpenSpec? = null,
+	val editor: EditorSpec = EditorSpec.Found,
 ) {
 	fun actionSpecs(): List<Spec<ActionSpec>> =
 		actions.map {

@@ -259,6 +259,9 @@ private fun Searching(
 	val tall = type.control + Space.s
 	// What is selected in the field, as it shows it: the right arrow is the caret's until the caret is at the end.
 	var selection by remember { mutableStateOf(TextRange(search.text.length)) }
+	// Whether the left arrow has put a menu away since anything was typed: it stays the menu's then, with none to
+	// put away, and does not walk the caret back from the end, where the right arrow would no longer show a menu.
+	var arrowsAreMenus by remember(search.text) { mutableStateOf(false) }
 
 	fun key(key: KeyEvent): Boolean {
 		if (key.type != KeyEventType.KeyDown)
@@ -275,7 +278,9 @@ private fun Searching(
 		val event =
 			when {
 				// A menu open: the left arrow puts it away, and the right one has nothing further to show.
-				menu && plain && key.key == Key.DirectionLeft -> BrowserEvent.MatchMenuClosed
+				menu && plain && key.key == Key.DirectionLeft ->
+					BrowserEvent.MatchMenuClosed.also { arrowsAreMenus = true }
+				arrowsAreMenus && atEnd && plain && key.key == Key.DirectionLeft -> return true
 				menu && shows -> return true
 				shows && !carets && search.highlighted != null -> BrowserEvent.MatchMenuOpened()
 				// Tab finishes the alias being named, the first of those it could be.

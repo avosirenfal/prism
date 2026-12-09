@@ -80,6 +80,8 @@ import prism.browser.ComboBox
 import prism.browser.Commands
 import prism.browser.Dims
 import prism.browser.Divider
+import prism.browser.Editor
+import prism.browser.EditorOption
 import prism.browser.EmptyState
 import prism.browser.Field
 import prism.browser.Finder
@@ -121,6 +123,7 @@ import prism.browser.rememberChanger
 import prism.browser.rememberPart
 import prism.browser.systemFontFamilies
 import prism.browser.tabular
+import prism.desktop.SessionEnvironment
 import prism.desktop.TerminalChoice
 import prism.desktop.TerminalCommand
 import prism.desktop.TerminalOption
@@ -202,6 +205,8 @@ fun SettingsView(
 	sidebar: Sidebar = Keymap.DEFAULT.sidebar,
 	/** What a program is called, by its key: as its desktop entry names it. */
 	program: (AppKey) -> String = AppKey::id,
+	/** The session's environment, where the editor found is looked for (`VISUAL`, `EDITOR`). */
+	environment: (String) -> String? = SessionEnvironment::get,
 ) {
 	// The keys as they are applied, not as the bindings page is changing them.
 	val bindings = remember(settings.base) { Bindings.of(settings.base) }
@@ -234,7 +239,8 @@ fun SettingsView(
 			Page.Renderer -> RendererPage(graphics, onCopy)
 			Page.Layout -> LayoutPage(settings, change)
 			Page.Menus -> MenusPage(settings, world, change)
-			Page.Terminal -> TerminalPage(settings, change, terminalPreview, terminals)
+			Page.Programs ->
+				ProgramsPage(settings, change, terminalPreview, terminals, world, environment)
 			Page.Input -> InputPage(settings, change)
 			Page.Bindings -> ExplorerBindingsPage(settings, filter, change, sidebar, program)
 			Page.Aliases ->
@@ -261,7 +267,7 @@ fun SettingsView(
 					change.rememberPart(Settings::thumbnailing) { copy(thumbnailing = it) },
 				)
 			Page.Actions -> ScriptsPage(ScriptKind.Action, settings, world, filter, change)
-			Page.Searches -> SearchesPage(settings, world, filter, change)
+			Page.Searches -> ScriptsPage(ScriptKind.Search, settings, world, filter, change)
 		}
 	}
 	// Whatever is open over the pages of actions and text searches: one being made, changed or moved.
@@ -429,7 +435,7 @@ private fun glyphOf(page: Page): Glyph =
 		Page.Renderer -> Glyph.Chip
 		Page.Layout -> Glyph.ViewList
 		Page.Menus -> Glyph.Menu
-		Page.Terminal -> Glyph.Terminal
+		Page.Programs -> Glyph.Terminal
 		Page.Input -> Glyph.Mouse
 		Page.Bindings -> Glyph.Keyboard
 		Page.Aliases -> Glyph.At
@@ -1105,83 +1111,213 @@ private fun FiltersSection(settings: Settings, change: Changer<Settings>) {
 }
 
 /**
- * The text searches' page: the searches, and under them the editor a line found is opened in, as a command line that
- * names the file and the line; with none typed, the editor the environment names is said, which is the one used.
+ * The programs prism starts that are the user's to choose, each on a tab of its own: the terminal, and the editor a
+ * line a text search found is opened in.
  */
 @Composable
-private fun SearchesPage(
+private fun ProgramsPage(
 	settings: Settings,
-	world: World,
-	filter: FocusRequester,
 	change: Changer<Settings>,
+	preview: (TerminalChoice, List<String>?) -> TerminalCommand,
+	terminals: TerminalOptions,
+	world: World,
+	environment: (String) -> String?,
+) {
+	PageLayout("Programs", "The terminal and the text editor prism starts.") {
+		Tabs(
+			ProgramTab.entries.toPersistentList(),
+			settings.programs,
+			ProgramTab::label,
+			Modifier.testTag("program-tabs"),
+		) { tab -> change { it.copy(programs = tab) } }
+		when (settings.programs) {
+			ProgramTab.Terminal -> TerminalSections(settings, change, preview, terminals)
+			ProgramTab.Editor -> EditorSections(settings, change, preview, world, environment)
+		}
+	}
+}
+
+/**
+ * The editor a line found is opened in: chosen from a box that lists the one found, every editor installed, Custom,
+ * then those prism knows that are not installed; Custom's command line, where it is chosen; and what would run for a
+ * line of a file ([editorPreview]), always, as it is chosen and typed, the terminal's own words among them where it
+ * runs in one ([inTerminal]).
+ */
+@Composable
+private fun EditorSections(
+	settings: Settings,
+	change: Changer<Settings>,
+	inTerminal: (TerminalChoice, List<String>?) -> TerminalCommand,
+	world: World,
+	environment: (String) -> String?,
 ) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
-	val editor = settings.acting.editor
+	val installed = rememberInstalled(world)
+	val form = settings.acting.editor
+	val pick = form.pick
+	val terminal = remember(settings.terminal) { settings.terminal.choice() }
+	val found = remember(installed, environment) { Editor.found(environment, installed) }
 
-	fun edited(to: EditorForm) = change { it.copy(acting = it.acting.copy(editor = to)) }
+	val shown =
+		remember(form, terminal, installed, environment) {
+			editorPreview(form, environment, installed, world.home) {
+				inTerminal(terminal, it)
+			}
+		}
 
-	ScriptsPage(ScriptKind.Search, settings, world, filter, change) {
-		Card {
-			SettingRow(
-				"Editor",
-				description =
-					"Command that opens a search result. Use {path} and {line}." +
-						when {
-							editor.spec() != null -> ""
-							settings.actions.editor == prism.browser.Editor.Application ->
-								" Empty: uses the file's default application."
-							else -> " Empty: uses ${editorSaid(
-								settings.actions.editor,
-							)}, from \$VISUAL or \$EDITOR."
-						},
-			) {
-				Field(
-					editor.command,
-					{ edited(editor.copy(command = it)) },
-					Modifier.width(260.dp).testTag("editor"),
-					hint = "code --goto {path}:{line}",
-					style = type.mono,
-					onClear = { edited(EditorForm()) },
+	// An editor the preferences name that prism does not know is listed too, installed or not as it is.
+	val listed =
+		remember(installed, pick) {
+			val known = Editor.options(installed)
+
+			known +
+				listOfNotNull(
+					(pick as? EditorPick.Named)
+						?.name
+						?.takeIf { name -> known.none { it.name == name } }
+						?.let { EditorOption(it, it, installed(it.substringBefore(' '))) },
 				)
-				CheckBox("Run in terminal", editor.terminal, Modifier.testTag("editor-terminal")) {
-					edited(editor.copy(terminal = it))
+		}
+
+	val (here, missing) = listed.partition { it.installed }
+	val labels = listed.associate { it.name to editorLabel(it) }
+
+	fun labelOf(pick: EditorPick): String =
+		when (pick) {
+			EditorPick.Automatic ->
+				"Automatic: " + (found?.let(Editor::labelOf) ?: "the file's default application")
+			is EditorPick.Named -> labels[pick.name] ?: pick.name
+			EditorPick.Custom -> "Custom"
+		}
+
+	fun edit(form: EditorForm) = change { it.copy(acting = it.acting.copy(editor = form)) }
+
+	val groups =
+		listOf<OptionGroup<EditorPick>>(
+			OptionGroup(
+				(
+					listOf<EditorPick>(EditorPick.Automatic) +
+						here.map { EditorPick.Named(it.name) } +
+						EditorPick.Custom
+				).toPersistentList(),
+			),
+			OptionGroup(
+				missing
+					.map<EditorOption, EditorPick> {
+						EditorPick.Named(
+							it.name,
+						)
+					}.toPersistentList(),
+				heading = "Not installed",
+				faint = true,
+			),
+		).filter { it.options.isNotEmpty() }
+
+	Section(
+		"Text editor",
+		description =
+			"Opens a line found by a text search. Automatic uses \$VISUAL or \$EDITOR, or the " +
+				"first installed editor prism knows. Choose Custom for an editor that isn't listed.",
+	) {
+		Card {
+			CardItem {
+				ComboBox(
+					groups.toPersistentList(),
+					pick,
+					::labelOf,
+					Modifier.fillMaxWidth(),
+					tag = "text-editor",
+					hint = "Editor name",
+				) { edit(form.picked(it)) }
+				(pick as? EditorPick.Named)
+					?.takeIf { chosen -> missing.any { it.name == chosen.name } }
+					?.let {
+						Text(
+							"${labelOf(it)} isn't installed. Install it or choose another editor.",
+							style = type.muted.copy(color = palette.dangerText),
+							modifier = Modifier.testTag("text-editor-missing"),
+						)
+					}
+			}
+		}
+	}
+	if (pick == EditorPick.Custom)
+		Section(
+			"Custom",
+			description =
+				"{path} is replaced by the file, {line} by the line and {column} by the column, " +
+					"both counted from 1.",
+		) {
+			Card {
+				CardItem {
+					Labelled("Open a file at a line") {
+						Field(
+							form.command,
+							{ edit(form.typed(command = it)) },
+							Modifier.fillMaxWidth().testTag("text-editor-command"),
+							hint = "code --goto {path}:{line}:{column}",
+							style = type.mono,
+						)
+					}
+					CheckBox(
+						"Run in terminal",
+						form.terminal,
+						Modifier.testTag("text-editor-terminal"),
+					) {
+						edit(form.typed(terminal = it))
+					}
 				}
 			}
-			settings.actions.broken.firstOrNull { it.what == "editor" }?.let {
-				Text(
-					it.why,
-					style = type.muted.copy(color = palette.dangerText),
-					modifier =
-						Modifier
-							.padding(
-								horizontal = Space.l,
-								vertical = Space.s,
-							).testTag("editor-wrong"),
-				)
+		}
+	Section(
+		"Preview",
+		description =
+			"The command prism would run to open line ${EditorExample.LINE}, column " +
+				"${EditorExample.COLUMN} of a file in your home folder.",
+	) {
+		Card {
+			when (shown) {
+				EditorPreview.Unset ->
+					CardItem {
+						Text(
+							"Enter a command line. Until then, the automatic editor is used.",
+							style = type.muted,
+							modifier = Modifier.testTag("text-editor-unset"),
+						)
+					}
+				EditorPreview.Application ->
+					CardItem {
+						Text(
+							"No editor was found: the file is opened with its default application, " +
+								"which isn't told the line.",
+							style = type.muted,
+							modifier = Modifier.testTag("text-editor-application"),
+						)
+					}
+				is EditorPreview.Wrong ->
+					CardItem {
+						Text(
+							shown.why,
+							style = type.muted.copy(color = palette.dangerText),
+							modifier = Modifier.testTag("text-editor-wrong"),
+						)
+					}
+				is EditorPreview.Runs ->
+					Preview("Open in editor", shown.command, palette.dangerText) {
+						"The editor can't be opened in the terminal: $it"
+					}
 			}
 		}
 	}
 }
 
-/** What opens a line a text search found, as the Text searches page says it. */
-internal fun editorSaid(editor: prism.browser.Editor): String =
-	when (editor) {
-		prism.browser.Editor.Application -> "The file's default application"
-		is prism.browser.Editor.Program ->
-			editor.opener.command.words
-				.filterIsInstance<prism.browser.Word.One>()
-				.firstOrNull()
-				?.phrase
-				?.pieces
-				?.filterIsInstance<prism.browser.Piece.Text>()
-				?.joinToString("") { it.text }
-				.orEmpty() +
-				if (editor.opener.terminal)
-					", in the terminal"
-				else
-					""
-	}
+/** [option] as the box lists it: what it is called, and its command where that says more. */
+private fun editorLabel(option: EditorOption): String =
+	if (option.label.equals(option.name, ignoreCase = true))
+		option.label
+	else
+		"${option.label} (${option.name})"
 
 /**
  * The terminal "Open terminal here" opens, and the one actions and applications that run in a terminal open in: chosen
@@ -1190,7 +1326,7 @@ internal fun editorSaid(editor: prism.browser.Editor): String =
  * what would run in the home folder ([preview]), always, as it is chosen and typed.
  */
 @Composable
-private fun TerminalPage(
+private fun TerminalSections(
 	settings: Settings,
 	change: Changer<Settings>,
 	preview: (TerminalChoice, List<String>?) -> TerminalCommand,
@@ -1253,82 +1389,77 @@ private fun TerminalPage(
 			),
 		).filter { it.options.isNotEmpty() }
 
-	PageLayout(
-		"Terminal",
-		"Used by “Open terminal here” and by actions and applications that run in a terminal.",
+	Section(
+		"Terminal application",
+		description =
+			"Used by “Open terminal here” and by whatever runs in a terminal. Automatic uses " +
+				"\$TERMINAL or your desktop's default. Choose Custom for a terminal that isn't listed.",
 	) {
+		Card {
+			CardItem {
+				ComboBox(
+					groups.toPersistentList(),
+					pick,
+					::labelOf,
+					Modifier.fillMaxWidth(),
+					tag = "terminal",
+					hint = "Terminal name",
+				) { edit(form.picked(it)) }
+				// Chosen, though it is not installed: said under the box, in red.
+				(pick as? TerminalPick.Named)
+					?.takeIf { chosen -> missing.any { it.name == chosen.name } }
+					?.let {
+						Text(
+							"${labelOf(it)} isn't installed. Install it or choose another terminal.",
+							style = type.muted.copy(color = palette.dangerText),
+							modifier = Modifier.testTag("terminal-missing"),
+						)
+					}
+			}
+		}
+	}
+	if (pick == TerminalPick.Custom)
 		Section(
-			"Terminal application",
+			"Custom",
 			description =
-				"Automatic uses \$TERMINAL or your desktop's default. Choose Custom for a " +
-					"terminal that isn't listed.",
+				"{folder} is replaced by the folder and {command} by the command to run. " +
+					"Leave a line empty to turn that feature off.",
 		) {
 			Card {
 				CardItem {
-					ComboBox(
-						groups.toPersistentList(),
-						pick,
-						::labelOf,
-						Modifier.fillMaxWidth(),
-						tag = "terminal",
-						hint = "Terminal name",
-					) { edit(form.picked(it)) }
-					// Chosen, though it is not installed: said under the box, in red.
-					(pick as? TerminalPick.Named)
-						?.takeIf { chosen -> missing.any { it.name == chosen.name } }
-						?.let {
-							Text(
-								"${labelOf(it)} isn't installed. Install it or choose another terminal.",
-								style = type.muted.copy(color = palette.dangerText),
-								modifier = Modifier.testTag("terminal-missing"),
-							)
-						}
+					Labelled("Open in a folder") {
+						Field(
+							form.open,
+							{ edit(form.typed(open = it)) },
+							Modifier.fillMaxWidth().testTag("terminal-open"),
+							hint = "ghostty --working-directory={folder}",
+							style = type.mono,
+						)
+					}
+				}
+				CardItem {
+					Labelled("Run a command in a folder") {
+						Field(
+							form.run,
+							{ edit(form.typed(run = it)) },
+							Modifier.fillMaxWidth().testTag("terminal-run"),
+							hint = "ghostty --working-directory={folder} -e {command}",
+							style = type.mono,
+						)
+					}
 				}
 			}
 		}
-		if (pick == TerminalPick.Custom)
-			Section(
-				"Custom",
-				description =
-					"{folder} is replaced by the folder and {command} by the command to run. " +
-						"Leave a line empty to turn that feature off.",
-			) {
-				Card {
-					CardItem {
-						Labelled("Open in a folder") {
-							Field(
-								form.open,
-								{ edit(form.typed(open = it)) },
-								Modifier.fillMaxWidth().testTag("terminal-open"),
-								hint = "ghostty --working-directory={folder}",
-								style = type.mono,
-							)
-						}
-					}
-					CardItem {
-						Labelled("Run a command in a folder") {
-							Field(
-								form.run,
-								{ edit(form.typed(run = it)) },
-								Modifier.fillMaxWidth().testTag("terminal-run"),
-								hint = "ghostty --working-directory={folder} -e {command}",
-								style = type.mono,
-							)
-						}
-					}
-				}
+	Section(
+		"Preview",
+		description = "The commands prism would run in your home folder.",
+	) {
+		Card {
+			Preview("Open terminal here", opens, palette.dangerText) {
+				"“Open terminal here” is unavailable: $it"
 			}
-		Section(
-			"Preview",
-			description = "The commands prism would run in your home folder.",
-		) {
-			Card {
-				Preview("Open terminal here", opens, palette.dangerText) {
-					"“Open terminal here” is unavailable: $it"
-				}
-				Preview("Run ${EXAMPLE.joinToString(" ")}", runs, palette.dangerText) {
-					"Actions that run in a terminal are unavailable: $it"
-				}
+			Preview("Run ${EXAMPLE.joinToString(" ")}", runs, palette.dangerText) {
+				"Actions that run in a terminal are unavailable: $it"
 			}
 		}
 	}
@@ -1367,5 +1498,5 @@ private fun Preview(
 	}
 }
 
-/** The command the Terminal page shows a terminal running, as an action would. */
+/** The command the Programs page shows a terminal running, as an action would. */
 private val EXAMPLE = listOf("htop", "-d", "10")

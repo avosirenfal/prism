@@ -47,7 +47,6 @@ import prism.browser.World
 import prism.browser.renderedPng
 import prism.preferences.ActionSpec
 import prism.preferences.ActionsFile
-import prism.preferences.OpenSpec
 import prism.preferences.Preferences
 import prism.preferences.Spec
 import prism.preferences.TextSearchSpec
@@ -224,12 +223,12 @@ class ActionsPageTest {
 
 			shown(edited)
 			onNodeWithText("Apply").assertIsNotEnabled()
-			onNodeWithTag("scripts-count").assertTextEquals("60 actions, 49 available")
+			onNodeWithTag("scripts-count").assertTextEquals("62 actions, 51 available")
 
 			// What cannot be run here says what it wants, and is still listed.
 			type("scripts-filter", "archive.rar.remove")
 			assertEquals("Unavailable: requires rar", said("script-note:archive.rar.remove"))
-			onNodeWithTag("scripts-count").assertTextEquals("1 of 60 actions shown")
+			onNodeWithTag("scripts-count").assertTextEquals("1 of 62 actions shown")
 
 			// Ctrl+F, from wherever the keyboard is, goes to the filter; a word of a name leaves the rest out.
 			click("page:Display")
@@ -565,17 +564,6 @@ class ActionsPageTest {
 					),
 					edited.searches,
 				)
-
-				// The editor a line found is opened in, typed under the list.
-				type("editor", "zed {path}:{line}")
-				click("editor-terminal")
-				assertEquals(
-					OpenSpec(listOf("zed", "{path}:{line}").toPersistentList(), terminal = true),
-					edited.settings.written.editor,
-				)
-				// One that names no file is said to be wrong.
-				type("editor", "zed")
-				onNodeWithTag("editor-wrong").assertExists()
 			} finally {
 				folder.toFile().deleteRecursively()
 			}

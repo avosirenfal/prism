@@ -749,11 +749,6 @@ internal fun BrowserState.previewFindStepped(by: Int): Step =
 			it.copy(find = find.copy(at = find.index(it.occurrences) + by)) to emptyList()
 	}
 
-/** The folder [path] is in gone to, with it chosen there. */
-internal fun BrowserState.textRevealed(path: Path): Step =
-	path.parent?.let { went(it, Landing.On(RowId(path.fileName.toString()), choose = true)) }
-		?: Step(this)
-
 /** What an action is offered for, and done to, on [row] of the text search shown: the file it is, or is in. */
 fun BrowserState.textSubject(row: TextRowId, at: Long? = null): Subject? =
 	text?.let {

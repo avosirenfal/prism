@@ -164,11 +164,6 @@ sealed interface BrowserEvent : Input {
 		val by: Int,
 	) : BrowserEvent
 
-	/** The folder [path] is in gone to, with it chosen there: "Show in folder", of a file lines were found in. */
-	data class TextRevealed(
-		val path: Path,
-	) : BrowserEvent
-
 	// ---- the listing ----
 
 	/** A row pressed with the pointer, with [click] saying what the keys held made of it. */
@@ -1059,7 +1054,7 @@ sealed interface Request {
 	data object KeyBindings : Request
 }
 
-/** Where a window starts: in a folder, in a place, or on the page of the system's drives. */
+/** Where a window starts: in a folder, in a place, on the page of the system's drives, or on what a search finds. */
 @Immutable
 sealed interface Start {
 	data class Folder(
@@ -1072,6 +1067,11 @@ sealed interface Start {
 
 	/** The System page, whether or not it is among the sidebar's places. */
 	data object System : Start
+
+	/** What the index finds for [query], as it is typed into a window's search: over the home folder, which Back returns to. */
+	data class Results(
+		val query: String,
+	) : Start
 }
 
 /** Something a command is run for, and waited on: what is shown as running, and can be stopped. */

@@ -332,10 +332,12 @@ data class Services(
 	val clock: () -> java.time.Instant = java.time.Instant::now,
 	/** What prism's environment names: which editor is the user's, where the preferences say none. */
 	val environment: (String) -> String? = SessionEnvironment::get,
-) {
-	/** What conditions are decided by: the desktop's types, the `PATH`, and the disk. */
-	val world: World by lazy { SystemWorld(home, desktop?.types) }
-}
+	/**
+	 * What conditions are decided by, and which editor is found where none is said: the desktop's types, the `PATH`,
+	 * and the disk.
+	 */
+	val world: World = SystemWorld(home, desktop?.types),
+)
 
 /**
  * The world as this machine has it: types as the desktop names them, programs where [which] finds them (on the user's

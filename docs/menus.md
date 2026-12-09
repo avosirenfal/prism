@@ -99,7 +99,7 @@ Every condition named must hold, and each is optional.
 | `inside` | each is, or is under, a folder that holds one of these names (`.git`, `Cargo.toml`) |
 | `programs` | every one of these is on the `PATH`; `7zz|7z` is either |
 | `target` | the menu is of rows (`files`, unless said), of the folder shown itself (`folder`), or of a sidebar place (`place`) |
-| `in` | the window is in a `folder`, in a search's `results`, in the place with one of these ids, or on a line found by the text search with one of them |
+| `in` | the window is in a `folder`, in a search's `results`, in the place with one of these ids, on a line found by the text search with one of them, or among any text search's lines (`text`) |
 | `elsewhere` | each is a file on disk shown somewhere other than the folder it is in (a search's results, a place) |
 | `real` | each is a file on disk (`true`), or an entry only its place knows (`false`) |
 | `with` | the place shown was opened with values matching these globs: `{"archive": ["*.tar"]}` |
@@ -483,7 +483,9 @@ the format is learnt from:
   the compressed file left. These are not archives, and are not looked into.
 - **Compress** ▸ as a `.zip` (`zip`, or 7-Zip), `.7z`, `.rar` (`rar`), `.tar.gz`, `.tar.zst` or `.tar.xz` (`bsdtar`,
   or `tar` with the program that compresses), each asking for a name.
-- **Open containing folder**, here or in a new window, for a file shown elsewhere than its folder.
+- **Open containing folder**, here or in a new window, for a file shown elsewhere than its folder. Among a text
+  search's lines the two are called **Go to folder** (here) and **Open containing folder** (a new window), and are
+  offered for a line as well as for a file.
 - **Changed files (git)**, on a folder in a repository: a place of real files, opened here as a search's results are.
 
 Names are names, whatever is in them. Several of these programs read `[`, `]`, `*` and `?` in what they are given
