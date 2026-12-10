@@ -1016,7 +1016,7 @@ data class Actions(
 	/** The text searches, in the order they are written. */
 	val searches: PersistentList<TextSearch> = persistentListOf(),
 	/** What opens a file at a line: the user's editor. */
-	val editor: Editor = Editor.Application,
+	val editor: Editor = Editor.Application(),
 	/**
 	 * The actions the user has turned off: offered nowhere and bound to no key, but still what a place's way out or in
 	 * is, and what another action is like, since those are how something else works and not something offered.
@@ -1215,7 +1215,7 @@ data class Actions(
 				) {
 					is Reading.Right -> read.value
 					is Reading.Wrong ->
-						Editor.Application.also { broken += Broken("editor", EDITOR, read.why) }
+						Editor.Application().also { broken += Broken("editor", EDITOR, read.why) }
 				}
 
 			return Actions(

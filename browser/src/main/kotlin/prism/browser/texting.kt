@@ -761,21 +761,33 @@ fun BrowserState.textSubject(row: TextRowId, at: Long? = null): Subject? =
 
 /**
  * [row] opened, at line [at] of its file where that is said and at its own otherwise: by what the search says opens
- * its lines, or by the user's editor; or, where there is no editor, by the file's application, which is not told the
- * line.
+ * its lines, or by the user's editor; or, where the editor is the file's application, by that, which is not told the
+ * line, and by the editor's other program where the file has none.
  */
 internal fun BrowserState.textOpened(row: TextRowId?, at: Long?): Step {
 	val text = text ?: return Step(this)
 	val id = row ?: text.cursor ?: return Step(this)
 	val subject = textSubject(id, at) ?: return Step(this)
-	val opener = text.search.open ?: (actions.editor as? Editor.Program)?.opener
+	val editor = actions.editor.takeIf { text.search.open == null }
 	val label = "the editor"
 
-	if (opener == null)
-		return Step(
-			this,
-			listOf(Effect.Open(listOf(id.path).toPersistentList())).toPersistentList(),
-		)
+	// The file's application first, where the editor is that: what follows is then only for a file with none.
+	fun asked(launch: Effect.Launch?): Step =
+		when (editor) {
+			is Editor.Application ->
+				Step(
+					this,
+					listOf(Effect.Open(listOf(id.path).toPersistentList(), launch)).toPersistentList(),
+				)
+			is Editor.Program, null -> Step(this, listOfNotNull(launch).toPersistentList())
+		}
+
+	val opener =
+		when (editor) {
+			null -> text.search.open
+			is Editor.Program -> editor.opener
+			is Editor.Application -> editor.otherwise
+		} ?: return asked(null)
 
 	val filling = subject.filling()
 	val folder = id.path.parent ?: home
@@ -797,18 +809,15 @@ internal fun BrowserState.textOpened(row: TextRowId?, at: Long?): Step {
 			),
 		)
 	else
-		Step(
-			this,
-			listOf(
-				Effect.Launch(
-					Job(
-						label,
-						listOf(
-							Invocation(words.toPersistentList(), folder, filling.values),
-						).toPersistentList(),
-					),
-					terminal = opener.terminal,
+		asked(
+			Effect.Launch(
+				Job(
+					label,
+					listOf(
+						Invocation(words.toPersistentList(), folder, filling.values),
+					).toPersistentList(),
 				),
-			).toPersistentList(),
+				terminal = opener.terminal,
+			),
 		)
 }

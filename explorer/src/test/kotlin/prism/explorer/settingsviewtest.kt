@@ -468,8 +468,11 @@ class SettingsViewTest {
 			waitForIdle()
 			assertEquals(ProgramTab.Editor, settings.programs)
 
-			// With nothing chosen and nothing in the environment, the first installed: nano, in the terminal.
-			onNodeWithText("Automatic: nano").assertExists()
+			// With nothing chosen and nothing in the environment, the file's application; and, for a file with none,
+			// the first installed: nano, in the terminal.
+			onNodeWithText("Automatic: Default application").assertExists()
+			onNodeWithTag("text-editor-application").assertExists()
+			onNodeWithText("A file with no default application").assertExists()
 			onNodeWithText("ghostty -e nano +12 /home/avery/notes.txt").assertExists()
 
 			// The box lists the one found, those installed and Custom; and, apart and further down, those that are not.
@@ -635,7 +638,9 @@ class SettingsViewTest {
 	/** The programs page's editor tab, drawn headless, in both palettes: with `-Pexplorer.screenshots=DIR`, kept. */
 	@Test
 	fun theEditorsTabDraws() {
-		val settings = Settings(Preferences.DEFAULT, page = Page.Programs, programs = ProgramTab.Editor)
+		val settings =
+			Settings(Preferences.DEFAULT, page = Page.Programs, programs = ProgramTab.Editor)
+
 		val world =
 			object : World {
 				override val home = Path.of("/home/avery")

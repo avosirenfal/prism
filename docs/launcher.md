@@ -61,9 +61,7 @@ Most actions put the launcher away once done. Two leave it open and say what hap
 launcher" (which says where to show the application again) and "Move to trash".
 
 The right arrow only opens the menu when the caret is at the end of what is typed, so it still moves the caret
-through the text otherwise. Once the left arrow has put a menu away, it stays the menu's key until something is typed:
-pressed again with no menu open it does nothing, and does not move the caret back from the end, where the right arrow
-would no longer open the menu. The key is "Show actions" in the launcher's keys, and can be bound to another.
+through the text otherwise. The key is "Show actions" in the launcher's keys, and can be bound to another.
 
 **An application that is running** is marked with a dot at the corner of its icon, and its menu has "Focus
 window" right after "Open". "Focus window" brings the window it has open forward and gives it the keyboard; "Open",

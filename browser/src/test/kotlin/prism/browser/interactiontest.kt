@@ -3031,12 +3031,13 @@ class InteractionTest {
 			onNodeWithTag("search-layer").assertExists()
 			field("search-query").assertTextEquals("letter")
 
-			// Put away by the left arrow, the menu still has it: with none to put away it does nothing, and does not
-			// walk the caret back from the end, so the right arrow shows the menu at once.
+			// With the menu away, the left arrow is the caret's; and the right arrow is too, until the caret is at
+			// the end of what is typed again, where it has nowhere to go.
 			press(Key.DirectionLeft)
 			waitForIdle()
-			press(Key.DirectionLeft)
+			press(Key.DirectionRight)
 			waitForIdle()
+			assertFalse(shown("actions"))
 			press(Key.DirectionRight)
 			waitForIdle()
 			onNodeWithTag("actions").assertIsDisplayed()

@@ -158,38 +158,6 @@ class LauncherViewTest {
 		}
 
 	@Test
-	fun theLeftArrowThatPutAMenuAwayDoesNotWalkTheCaretBack_UntilSomethingIsTyped() =
-		launching { session, _, _, _ ->
-			onNodeWithTag("launcher-query").performTextInput("fire")
-			waitForIdle()
-
-			// The right arrow shows the menu, the left one puts it away; more of the left one changes nothing.
-			press(Key.DirectionRight)
-			until { session.state.value.menu != null }
-			press(Key.DirectionLeft)
-			until { session.state.value.menu == null }
-			press(Key.DirectionLeft)
-			press(Key.DirectionLeft)
-			waitForIdle()
-			press(Key.DirectionRight)
-			until { session.state.value.menu != null }
-			press(Key.DirectionLeft)
-			until { session.state.value.menu == null }
-
-			// Something typed, and the arrows are the caret's again: back two, and forward two, before the menu.
-			onNodeWithTag("launcher-query").performTextInput("f")
-			waitForIdle()
-			press(Key.DirectionLeft)
-			press(Key.DirectionLeft)
-			press(Key.DirectionRight)
-			waitForIdle()
-			assertEquals(null, session.state.value.menu)
-			press(Key.DirectionRight)
-			press(Key.DirectionRight)
-			until { session.state.value.menu != null }
-		}
-
-	@Test
 	fun ctrlPeriodShowsWhatIsTypedInAnExplorersWindow() {
 		made("Documents/firewall-rules.txt")
 
@@ -809,12 +777,13 @@ class LauncherViewTest {
 			assertFalse(shown("actions"))
 			assertEquals("fire", session.state.value.query)
 
-			// Put away by the left arrow, the menu still has it: with none to put away it does nothing, and does not
-			// walk the caret back from the end, so the right arrow shows the menu at once.
+			// With the menu away the left arrow is the caret's, and the right arrow too until the caret is at the
+			// end of what is typed again.
 			press(Key.DirectionLeft)
 			waitForIdle()
-			press(Key.DirectionLeft)
+			press(Key.DirectionRight)
 			waitForIdle()
+			assertFalse(shown("actions"))
 			press(Key.DirectionRight)
 			waitForIdle()
 			onNodeWithTag("actions").assertIsDisplayed()

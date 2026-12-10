@@ -272,7 +272,6 @@ class FreedesktopTerminals(
 			exec =
 				keys["X-TerminalArgExec"]?.let(ExecArg::of) ?: known?.exec
 					?: ExecArg.Before(listOf("-e").toPersistentList()),
-			dropsPlus = known?.dropsPlus == true,
 		)
 	}
 }

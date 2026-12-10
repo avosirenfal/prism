@@ -17,6 +17,7 @@ import prism.browser.Actions
 import prism.browser.Conditions
 import prism.browser.Editor
 import prism.browser.Filling
+import prism.browser.Opener
 import prism.browser.Positions
 import prism.browser.Reading
 import prism.browser.TextSearch
@@ -116,8 +117,13 @@ sealed interface EditorPreview {
 	/** Custom is chosen and nothing is typed: the editor found is used until something is. */
 	data object Unset : EditorPreview
 
-	/** No editor: the file's application opens it, and is not told the line. */
-	data object Application : EditorPreview
+	/**
+	 * The file's application opens it, and is not told the line; a file with none is opened by [otherwise], where
+	 * there is an editor to open it.
+	 */
+	data class Application(
+		val otherwise: EditorPreview?,
+	) : EditorPreview
 
 	/** The command line is written wrong: [why]. */
 	data class Wrong(
@@ -146,34 +152,36 @@ fun editorPreview(
 
 	val file = home.resolve(EditorExample.NAME)
 
+	fun run(opener: Opener): EditorPreview =
+		opener.command
+			.fill(
+				Filling(
+					listOf(Thing.file(file)).toPersistentList(),
+					home,
+					mapOf(
+						Positions.Lines.hole to EditorExample.LINE.toString(),
+						TextSearch.COLUMN to EditorExample.COLUMN.toString(),
+						TextSearch.TEXT to "",
+						TextSearch.QUERY to "",
+					).toPersistentMap(),
+				),
+			)?.singleOrNull()
+			?.let { words ->
+				EditorPreview.Runs(
+					if (opener.terminal)
+						inTerminal(words)
+					else
+						TerminalCommand.Ready(words.toPersistentList()),
+				)
+			}
+			?: EditorPreview.Wrong("Its command uses a value that isn't available here.")
+
 	return when (val read = Editor.of(form.spec(), environment, installed)) {
 		is Reading.Wrong -> EditorPreview.Wrong(read.why)
 		is Reading.Right ->
 			when (val editor = read.value) {
-				Editor.Application -> EditorPreview.Application
-				is Editor.Program ->
-					editor.opener.command
-						.fill(
-							Filling(
-								listOf(Thing.file(file)).toPersistentList(),
-								home,
-								mapOf(
-									Positions.Lines.hole to EditorExample.LINE.toString(),
-									TextSearch.COLUMN to EditorExample.COLUMN.toString(),
-									TextSearch.TEXT to "",
-									TextSearch.QUERY to "",
-								).toPersistentMap(),
-							),
-						)?.singleOrNull()
-						?.let { words ->
-							EditorPreview.Runs(
-								if (editor.opener.terminal)
-									inTerminal(words)
-								else
-									TerminalCommand.Ready(words.toPersistentList()),
-							)
-						}
-						?: EditorPreview.Wrong("Its command uses a value that isn't available here.")
+				is Editor.Application -> EditorPreview.Application(editor.otherwise?.let(::run))
+				is Editor.Program -> run(editor.opener)
 			}
 	}
 }

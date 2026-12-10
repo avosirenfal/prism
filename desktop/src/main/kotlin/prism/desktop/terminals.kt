@@ -18,35 +18,7 @@ import prism.shared.Value
  * Merely starting a terminal in the folder is not enough for some: a terminal that runs as one process for all its
  * windows (Ghostty) hands a launch given no options to the process already running, and that one opens its window
  * where it likes, typically the home folder. So a terminal is always told the folder, never left to find it.
- *
- * Nor is every terminal given a command's words as they are. Ghostty, in its older versions, leaves out of the command any
- * word that begins with `+`, which is how its own actions are written (`ghostty +list-fonts`), even after `-e`: so
- * `ghostty -e nano +12 file` runs `nano file`. A terminal that does so ([Terminal.dropsPlus]) is given a command with
- * such a word in it as one word for `sh` instead ([shelled]), which every version runs as it is written.
  */
-
-/**
- * [command] as words no terminal reads anything into: `sh`, `-c`, and the command as a shell reads it, each word
- * quoted where it needs to be. The shell is replaced by the command (`exec`), so nothing is left running beside it.
- */
-internal fun shelled(command: List<String>): List<String> =
-	listOf("sh", "-c", "exec " + command.joinToString(" ", transform = ::shellWord))
-
-private val PLAIN_WORD = Regex("[A-Za-z0-9_@%+=:,./-]+")
-
-/** [word] as a POSIX shell reads it back: as it is where nothing in it means anything to a shell, in single quotes otherwise. */
-private fun shellWord(word: String): String =
-	if (PLAIN_WORD.matches(word))
-		word
-	else
-		"'" + word.replace("'", "'\\''") + "'"
-
-/** [command] as a terminal that [dropsPlus] is given it: [shelled] where a word of it would be dropped, and as it is otherwise. */
-internal fun given(command: List<String>, dropsPlus: Boolean): List<String> =
-	if (dropsPlus && command.any { it.startsWith("+") })
-		shelled(command)
-	else
-		command
 
 /** How a terminal is told the folder to start in: words, [FOLDER] standing for the folder in one of them. */
 @JvmInline
@@ -117,15 +89,13 @@ data class Terminal(
 	val program: PersistentList<String>,
 	val folder: FolderArgs,
 	val exec: ExecArg,
-	/** Whether it leaves out of a command the words that begin with `+`, taking them for its own. */
-	val dropsPlus: Boolean = false,
 ) {
 	/** The command that opens this terminal in [folder], running [command] there where one is given; null where it cannot run one. */
 	fun opening(folder: Path, command: List<String>? = null): List<String>? {
 		val running =
 			when {
 				command == null -> emptyList()
-				exec is ExecArg.Before -> exec.words + given(command, dropsPlus)
+				exec is ExecArg.Before -> exec.words + command
 				else -> return null
 			}
 
@@ -231,16 +201,13 @@ value class FolderLine private constructor(
 value class CommandLine private constructor(
 	val words: PersistentList<String>,
 ) {
-	/**
-	 * The command line for [command] in [folder]: the command's words, each a word of its own, where it says; given as
-	 * a terminal prism knows is given them ([given]), where the line names one.
-	 */
+	/** The command line for [command] in [folder]: the command's words, each a word of its own, where it says. */
 	fun filled(folder: Path, command: List<String>): List<String> =
 		words.flatMap {
 			if (it ==
 				Placeholders.COMMAND
 			)
-				given(command, KnownTerminals.dropsPlus(words))
+				command
 			else
 				listOf(it.replace(Placeholders.FOLDER, folder.toString()))
 		}
@@ -280,7 +247,6 @@ object KnownTerminals {
 				listOf("ghostty").toPersistentList(),
 				joined("--working-directory="),
 				before("-e"),
-				dropsPlus = true,
 			),
 			Terminal(
 				"foot",
@@ -401,7 +367,6 @@ object KnownTerminals {
 					listOf("open", "-nb", bundle, "--args").toPersistentList(),
 					joined("--working-directory="),
 					before("-e"),
-					dropsPlus = true,
 				)
 			},
 			MacTerminal.of(BundleIdentifier("com.googlecode.iterm2")) { bundle ->
@@ -438,14 +403,6 @@ object KnownTerminals {
 				before("-Command"),
 			),
 		)
-
-	/** Whether the command line [words] names a terminal known to leave out a command's words that begin with `+`. */
-	fun dropsPlus(words: List<String>): Boolean {
-		val names = words.map { it.substringAfterLast('/') }.toSet()
-
-		return unix.any { it.dropsPlus && it.program.first() in names } ||
-			mac.any { it.terminal.dropsPlus && it.bundle.name in names }
-	}
 
 	/** The terminal of [program]'s name on Linux and the BSDs (a path, or a name), with that program; null for one not known. */
 	fun unixOf(program: String): Terminal? {

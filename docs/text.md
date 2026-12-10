@@ -350,11 +350,12 @@ A line is opened by the first of these there is:
    out;
 3. the editor the environment names, `VISUAL` and then `EDITOR`. One prism knows is told the line its way; any other
    is given it as `+12 file`, which most take, in the terminal chosen in the preferences;
-4. the first editor prism knows that is installed, nano first;
-5. the file's own application, which is not told the line.
+4. the file's own application, the one its type opens with, which is not told the line;
+5. for a file that has no application, the first editor prism knows that is installed, nano first.
 
 The daemon's environment is the one it was started with. A session's service may have no `EDITOR` in it, where a
-terminal's shell does: then the editor is the first one installed, unless the preferences choose one.
+terminal's shell does: then a line is opened by the file's application, at the top of the file, unless the
+preferences choose an editor.
 
 A command that opens a line names the file as `{path}`, the line as `{line}`, and where in the line what was found
 begins as `{column}`; both are counted from 1, and a line that was not found by the search (one clicked in the file
@@ -385,10 +386,11 @@ An editor that runs in the terminal is given to the terminal as any command is, 
 ### Choosing the editor
 
 The preferences window's Programs page, on its Editor tab, chooses it from a combo box, as the Terminal tab chooses
-the terminal: Automatic (the one found, which the box names), every editor prism knows that is installed, Custom, and,
-set apart and faint, those it knows that are not installed. Custom shows its command line, and whether it runs in a
-terminal. Under them is always the command that would be run for line 12, column 5 of a file, exactly: the
-terminal's own words with it, for an editor that runs in one.
+the terminal: Automatic (the environment's editor, which the box names, or the file's default application), every
+editor prism knows that is installed, Custom, and, set apart and faint, those it knows that are not installed. Custom
+shows its command line, and whether it runs in a terminal. Under them is always the command that would be run for line
+12, column 5 of a file, exactly: the terminal's own words with it, for an editor that runs in one. Where the file's
+application is what opens it, that is said, with the command run for a file that has none.
 
 In the file, the choice is one of these:
 

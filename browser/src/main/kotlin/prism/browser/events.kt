@@ -1482,9 +1482,13 @@ sealed interface Effect {
 		val column: ColumnId,
 	) : Asking
 
-	/** [paths] opened with their applications, sent back as [Answer.Opened]. */
+	/**
+	 * [paths] opened with their applications, sent back as [Answer.Opened]; or, where one of them has none and
+	 * [otherwise] is said, that started in place of opening it, sent back as its own answer.
+	 */
 	data class Open(
 		val paths: PersistentList<Path>,
+		val otherwise: Launch? = null,
 	) : Asking
 
 	/** A terminal started in [folder], sent back as [Answer.Started]. */

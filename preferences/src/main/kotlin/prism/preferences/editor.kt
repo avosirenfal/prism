@@ -16,7 +16,7 @@ import kotlinx.serialization.json.JsonPrimitive
 /*
  * The editor the user chooses, as the preferences file writes it (docs/text.md, "The editor"):
  *
- *     "editor": null                       the one found: the environment's, or the first installed that prism knows
+ *     "editor": null                       the one found: the environment's, or the file's own application
  *     "editor": "hx"                       an editor by its program's name, told the file and the line as prism knows
  *                                          it takes them
  *     "editor": {                          its command line, written out in full:
@@ -28,7 +28,7 @@ import kotlinx.serialization.json.JsonPrimitive
 /** The editor chosen: none (the one found), one by its program's name, or a command line of the user's own. */
 @Serializable(with = EditorSpecSerializer::class)
 sealed interface EditorSpec {
-	/** None chosen: the one the environment names, or the first installed that prism knows. */
+	/** None chosen: the one the environment names, or the file's application; the first installed that prism knows, for a file with none. */
 	data object Found : EditorSpec
 
 	/** An editor by its program's name (`hx`), told the file and the line as prism knows it takes them. */

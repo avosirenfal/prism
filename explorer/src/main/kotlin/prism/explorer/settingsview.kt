@@ -1157,7 +1157,7 @@ private fun EditorSections(
 	val form = settings.acting.editor
 	val pick = form.pick
 	val terminal = remember(settings.terminal) { settings.terminal.choice() }
-	val found = remember(installed, environment) { Editor.found(environment, installed) }
+	val named = remember(environment) { Editor.named(environment) }
 
 	val shown =
 		remember(form, terminal, installed, environment) {
@@ -1186,7 +1186,7 @@ private fun EditorSections(
 	fun labelOf(pick: EditorPick): String =
 		when (pick) {
 			EditorPick.Automatic ->
-				"Automatic: " + (found?.let(Editor::labelOf) ?: "the file's default application")
+				"Automatic: " + (named?.let(Editor::labelOf) ?: "Default application")
 			is EditorPick.Named -> labels[pick.name] ?: pick.name
 			EditorPick.Custom -> "Custom"
 		}
@@ -1217,8 +1217,9 @@ private fun EditorSections(
 	Section(
 		"Text editor",
 		description =
-			"Opens a line found by a text search. Automatic uses \$VISUAL or \$EDITOR, or the " +
-				"first installed editor prism knows. Choose Custom for an editor that isn't listed.",
+			"Opens a line found by a text search. Automatic uses \$VISUAL or \$EDITOR, then the " +
+				"file's default application, then the first installed editor prism knows. " +
+				"Choose Custom for an editor that isn't listed.",
 	) {
 		Card {
 			CardItem {
@@ -1277,7 +1278,15 @@ private fun EditorSections(
 				"${EditorExample.COLUMN} of a file in your home folder.",
 	) {
 		Card {
-			when (shown) {
+			if (shown is EditorPreview.Application)
+				CardItem {
+					Text(
+						"The file is opened with its default application, which isn't told the line.",
+						style = type.muted,
+						modifier = Modifier.testTag("text-editor-application"),
+					)
+				}
+			when (val runs = (shown as? EditorPreview.Application)?.otherwise ?: shown) {
 				EditorPreview.Unset ->
 					CardItem {
 						Text(
@@ -1286,25 +1295,24 @@ private fun EditorSections(
 							modifier = Modifier.testTag("text-editor-unset"),
 						)
 					}
-				EditorPreview.Application ->
-					CardItem {
-						Text(
-							"No editor was found: the file is opened with its default application, " +
-								"which isn't told the line.",
-							style = type.muted,
-							modifier = Modifier.testTag("text-editor-application"),
-						)
-					}
+				is EditorPreview.Application -> Unit
 				is EditorPreview.Wrong ->
 					CardItem {
 						Text(
-							shown.why,
+							runs.why,
 							style = type.muted.copy(color = palette.dangerText),
 							modifier = Modifier.testTag("text-editor-wrong"),
 						)
 					}
 				is EditorPreview.Runs ->
-					Preview("Open in editor", shown.command, palette.dangerText) {
+					Preview(
+						if (shown is EditorPreview.Application)
+							"A file with no default application"
+						else
+							"Open in editor",
+						runs.command,
+						palette.dangerText,
+					) {
 						"The editor can't be opened in the terminal: $it"
 					}
 			}

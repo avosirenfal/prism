@@ -345,13 +345,15 @@ data class EditorOption(
 
 /**
  * What opens a file at a line, from a text search that does not say what opens its own: the user's editor. It is the
- * one the preferences say ([of]): a command line written out, an editor by its name, or the one found; or, where
- * none is found, the file's own application, which is not told the line.
+ * one the preferences say ([of]): a command line written out, or an editor by its name; or the one found, which is
+ * the one the environment names, or else the file's own application, which is not told the line.
  */
 @Immutable
 sealed interface Editor {
-	/** The file's application, as opening it anywhere else starts it. */
-	data object Application : Editor
+	/** The file's application, as opening it anywhere else starts it; and, for a file that has none, [otherwise]. */
+	data class Application(
+		val otherwise: Opener? = null,
+	) : Editor
 
 	data class Program(
 		val opener: Opener,
@@ -459,19 +461,18 @@ sealed interface Editor {
 			KNOWN.map { EditorOption(it.label, it.name, installed(it.program)) }
 
 		/**
-		 * The editor found, where the preferences choose none: the one [environment] names (`VISUAL`, then `EDITOR`),
-		 * told the line as prism knows it takes it, or as `+12 file` in a terminal, which most take; or the first
-		 * prism knows that is [installed]. None, where there is neither.
+		 * The editor [environment] names (`VISUAL`, then `EDITOR`), told the line as prism knows it takes it, or as
+		 * `+12 file` in a terminal, which most take. None, where it names none.
 		 */
-		fun found(
-			environment: (String) -> String?,
-			installed: (String) -> Boolean,
-		): prism.preferences.OpenSpec? =
+		fun named(environment: (String) -> String?): prism.preferences.OpenSpec? =
 			listOf("VISUAL", "EDITOR")
 				.firstNotNullOfOrNull { environment(it)?.trim()?.takeIf(String::isNotEmpty) }
 				?.split(Regex("\\s+"))
 				?.let(::said)
-				?: KNOWN.firstOrNull { installed(it.program) }?.spec()
+
+		/** The first editor prism knows that is [installed]: nano, where there is one. */
+		fun first(installed: (String) -> Boolean): prism.preferences.OpenSpec? =
+			KNOWN.firstOrNull { installed(it.program) }?.spec()
 
 		/** [command], an editor's as a person says it (`hx`, `/usr/bin/code --wait`): as prism knows it, or given `+12 file` in a terminal. */
 		private fun said(command: List<String>): prism.preferences.OpenSpec =
@@ -481,27 +482,29 @@ sealed interface Editor {
 					terminal = true,
 				)
 
-		/** The command line [spec] chooses, on a machine where [environment] and [installed] say what there is; none, for the file's application. */
-		fun specOf(
-			spec: prism.preferences.EditorSpec,
-			environment: (String) -> String?,
-			installed: (String) -> Boolean,
-		): prism.preferences.OpenSpec? =
-			when (spec) {
-				prism.preferences.EditorSpec.Found -> found(environment, installed)
-				is prism.preferences.EditorSpec.Named -> said(spec.name.split(' '))
-				is prism.preferences.EditorSpec.Custom -> spec.open
-			}
-
-		/** The editor [spec] chooses: a program, or, where none is chosen and none found, the file's application. */
+		/**
+		 * The editor [spec] chooses: the program it says; or, where it says none, the one [environment] names, or
+		 * else the file's application, and for a file with none the first editor prism knows that is [installed].
+		 */
 		fun of(
 			spec: prism.preferences.EditorSpec,
 			environment: (String) -> String?,
 			installed: (String) -> Boolean = { true },
-		): Reading<Editor> =
-			Actions
-				.openerOf(specOf(spec, environment, installed), NAMED, installed)
-				.map { opener -> opener?.let(::Program) ?: Application }
+		): Reading<Editor> {
+			val chosen =
+				when (spec) {
+					prism.preferences.EditorSpec.Found -> named(environment)
+					is prism.preferences.EditorSpec.Named -> said(spec.name.split(' '))
+					is prism.preferences.EditorSpec.Custom -> spec.open
+				}
+
+			return Actions
+				.openerOf(chosen ?: first(installed), NAMED, installed)
+				.map { opener ->
+					opener?.takeIf { chosen != null }?.let(::Program)
+						?: Application(opener)
+				}
+		}
 	}
 }
 

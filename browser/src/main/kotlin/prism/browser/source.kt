@@ -487,8 +487,8 @@ fun Services.answer(
 				asking.column,
 				asking.matches.orderedBy(asking.column, Stats.none(asking.matches.size)),
 			)
-		is Effect.Open ->
-			Answer.Opened(
+		is Effect.Open -> {
+			val opening =
 				desktop?.let { desktop ->
 					val now = preferences.preferences.value
 
@@ -497,8 +497,13 @@ fun Services.answer(
 						Os.current == Os.Linux &&
 							now.linux.newInstanceFor(desktop.types.lineage(type).map { it.name })
 					}
-				} ?: Opening(persistentListOf(), asking.paths.toPersistentList()),
-			)
+				} ?: Opening(persistentListOf(), asking.paths.toPersistentList())
+
+			asking.otherwise
+				?.takeIf { opening.unopened.isNotEmpty() }
+				?.let { Answer.Started(launched(it.job, it.terminal)) }
+				?: Answer.Opened(opening)
+		}
 		is Effect.Terminal ->
 			Answer.Started(
 				desktop?.launcher?.terminal(asking.folder, preferences.preferences.value.terminal)

@@ -657,14 +657,21 @@ class TextTest {
 			listOf("hx", "$file:12:5") to true,
 			opening({ "vi" }, """{"editor": "hx"}""").words(),
 		)
-		// With none said anywhere, the first installed that prism knows: nano before the rest, and not told the column.
+		// With none said anywhere, the file's application, which is not told the line; and, for a file that has
+		// none, the first installed that prism knows: nano before the rest, and not told the column.
+		fun Effect.otherwise(): Pair<List<String>, Boolean> =
+			(this as Effect.Open).let {
+				assertEquals(listOf(root.resolve("a b.txt")), it.paths)
+				it.otherwise!!.words()
+			}
+
 		assertEquals(
 			listOf("nano", "+12", file) to true,
-			opening({ null }, installed = { it in setOf("kate", "nano") }).words(),
+			opening({ null }, installed = { it in setOf("kate", "nano") }).otherwise(),
 		)
 		assertEquals(
 			listOf("kate", "--line", "12", "--column", "5", file) to false,
-			opening({ null }, installed = { it == "kate" }).words(),
+			opening({ null }, installed = { it == "kate" }).otherwise(),
 		)
 		// A line of the file shown, which need be none found, and the file itself, at its top.
 		assertEquals(

@@ -911,15 +911,6 @@ and a command to run, by an option of its own (`--working-directory=`, `--direct
 none). So a terminal is described by what its command line takes (`Terminal`, `desktop/terminals.kt`), and opened by a
 function of that description.
 
-Nor is every terminal given a command's words as they are. Ghostty, in its older versions, leaves out of the command every
-word that begins with `+`, which is how its own actions are written (`ghostty +list-fonts`), even after `-e`: so
-`ghostty -e nano +12 notes.txt` runs `nano notes.txt`, and the file opens at its top. A terminal known to do that
-(`Terminal.dropsPlus`: Ghostty, on Linux and on a Mac) is given a command that has such a word as one word for a
-shell instead, which every version runs as written: `ghostty -e sh -c 'exec nano +12 notes.txt'`. A command with no
-such word is given as it is, and so is every command given to any other terminal: the others prism knows take
-everything after their `-e`, `-x` or `--` for the command. A custom command line (below) that names Ghostty is filled
-in the same way.
-
 Which terminal is the user's is not standardized on Linux. prism asks, the most deliberate first: its own preference;
 `$TERMINAL`; `xdg-terminals.list`, the proposed standard's list of desktop entries (xdg-terminal-exec's), the user's,
 then the system's, each folder's file for the session's desktop first; KDE's own setting; Debian's
