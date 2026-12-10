@@ -488,6 +488,21 @@ fun Services.answer(
 				asking.matches.orderedBy(asking.column, Stats.none(asking.matches.size)),
 			)
 		is Effect.Open -> {
+			val edit = asking.edit
+
+			// A line to edit: the file's application told it, where it is an editor prism knows how to tell.
+			val told =
+				edit?.let {
+					asking.paths
+						.singleOrNull()
+						?.let { path -> desktop?.let { it.applications.defaultFor(it.types.of(path)) } }
+						?.let { Editor.told(it, world::exists) }
+						?.launch(EDITOR_LABEL, edit.filling, edit.folder)
+				}
+
+			if (told != null)
+				return Answer.Started(launched(told.job, told.terminal))
+
 			val opening =
 				desktop?.let { desktop ->
 					val now = preferences.preferences.value
@@ -499,7 +514,8 @@ fun Services.answer(
 					}
 				} ?: Opening(persistentListOf(), asking.paths.toPersistentList())
 
-			asking.otherwise
+			edit
+				?.otherwise
 				?.takeIf { opening.unopened.isNotEmpty() }
 				?.let { Answer.Started(launched(it.job, it.terminal)) }
 				?: Answer.Opened(opening)

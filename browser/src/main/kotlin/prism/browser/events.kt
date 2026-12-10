@@ -1483,13 +1483,24 @@ sealed interface Effect {
 	) : Asking
 
 	/**
-	 * [paths] opened with their applications, sent back as [Answer.Opened]; or, where one of them has none and
-	 * [otherwise] is said, that started in place of opening it, sent back as its own answer.
+	 * [paths] opened with their applications, sent back as [Answer.Opened]; or, where a line of them is to be
+	 * edited ([edit]), by what that says, sent back as its own answer.
 	 */
 	data class Open(
 		val paths: PersistentList<Path>,
-		val otherwise: Launch? = null,
+		val edit: Edit? = null,
 	) : Asking
+
+	/**
+	 * A line of a file for its application to open it at: what is said of the line ([filling]), for an application
+	 * that is an editor prism knows to be told it, started in [folder]; and what opens a file that has no
+	 * application ([otherwise]). An application prism does not know opens the file as it opens any, at its top.
+	 */
+	data class Edit(
+		val filling: Filling,
+		val folder: Path,
+		val otherwise: Launch?,
+	)
 
 	/** A terminal started in [folder], sent back as [Answer.Started]. */
 	data class Terminal(

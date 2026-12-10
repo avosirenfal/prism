@@ -571,6 +571,89 @@ class TextTest {
 	}
 
 	@Test
+	fun aFilesApplicationThatIsAnEditorPrismKnowsIsToldTheLine_ByItsProgramOnAMacWhereItsBundleHasOne() {
+		fun application(
+			id: String,
+			vararg command: String,
+			terminal: Boolean = false,
+			source: Path? = null,
+		) = prism.desktop.Application(
+			id,
+			id,
+			kotlinx.collections.immutable.persistentSetOf(),
+			command.toList().toPersistentList(),
+			terminal,
+			source = source,
+		)
+
+		fun words(
+			application: prism.desktop.Application,
+			exists: (Path) -> Boolean = { false },
+		) = Editor
+			.told(application, exists)
+			?.launch(
+				"the editor",
+				Filling(
+					listOf(Thing.file(Path.of("/f/a.txt"))).toPersistentList(),
+					null,
+					mapOf(
+						"line" to "12",
+						"column" to "5",
+						"text" to "",
+						"query" to "",
+					).toPersistentMap(),
+				),
+				Path.of("/f"),
+			)?.let {
+				it.job.invocations
+					.single()
+					.words to it.terminal
+			}
+
+		// A desktop entry's command that starts with an editor's program, by its name or a path to it.
+		assertEquals(
+			listOf("kate", "--line", "12", "--column", "5", "/f/a.txt") to false,
+			words(application("org.kde.kate.desktop", "kate", "-b", "%U")),
+		)
+		assertEquals(
+			listOf("/usr/share/code/code", "--goto", "/f/a.txt:12:5") to false,
+			words(application("code.desktop", "/usr/share/code/code", "%F")),
+		)
+		assertEquals(
+			listOf("vim", "+call cursor(12,5)", "/f/a.txt") to true,
+			words(application("vim.desktop", "vim", "%F", terminal = true)),
+		)
+		// One prism does not know, or one started by something else, is opened as any file is.
+		assertEquals(null, words(application("org.gnome.eog.desktop", "eog", "%U")))
+		assertEquals(
+			null,
+			words(application("org.kde.kate.desktop", "flatpak", "run", "org.kde.kate", "%U")),
+		)
+
+		// A Mac's bundle, known by its identifier: the program in it that takes a line, where the bundle has it.
+		val bundle = Path.of("/Applications/Visual Studio Code.app")
+		val code =
+			application("com.microsoft.VSCode", "/usr/bin/open", "-a", "$bundle", source = bundle)
+		val tool = bundle.resolve("Contents/Resources/app/bin/code")
+
+		assertEquals(
+			listOf("$tool", "--goto", "/f/a.txt:12:5") to false,
+			words(code) { it == tool },
+		)
+		assertEquals(null, words(code))
+		assertEquals(
+			null,
+			words(
+				application(
+					"com.apple.TextEdit",
+					"/usr/bin/open",
+					source = Path.of("/System/Applications/TextEdit.app"),
+				),
+			) { true },
+		)
+	}
+
+	@Test
 	fun aLineIsOpenedInTheEditor_AtItsLine_OrByTheFilesApplicationWhereThereIsNone() {
 		fun opening(
 			environment: (String) -> String?,
@@ -657,12 +740,16 @@ class TextTest {
 			listOf("hx", "$file:12:5") to true,
 			opening({ "vi" }, """{"editor": "hx"}""").words(),
 		)
-		// With none said anywhere, the file's application, which is not told the line; and, for a file that has
-		// none, the first installed that prism knows: nano before the rest, and not told the column.
+
+		// With none said anywhere, the file's application, given what is said of the line for where it is an editor;
+		// and, for a file that has none, the first installed that prism knows: nano before the rest, and not told
+		// the column.
 		fun Effect.otherwise(): Pair<List<String>, Boolean> =
 			(this as Effect.Open).let {
 				assertEquals(listOf(root.resolve("a b.txt")), it.paths)
-				it.otherwise!!.words()
+				assertEquals("12", it.edit!!.filling.values["line"])
+				assertEquals(root, it.edit.folder)
+				it.edit.otherwise!!.words()
 			}
 
 		assertEquals(
@@ -701,13 +788,11 @@ class TextTest {
 				event = BrowserEvent.TextOpened(TextRowId.File(root.resolve("a b.txt")), 12),
 			).words(),
 		)
-		// With no editor at all, the file's application, which is not told the line.
-		assertEquals(
-			Effect.Open(listOf(root.resolve("a b.txt")).toPersistentList()),
-			opening({
-				null
-			}),
-		)
+		// With no editor at all, the file's application alone: nothing else opens a file that has none.
+		(opening({ null }) as Effect.Open).let {
+			assertEquals(listOf(root.resolve("a b.txt")), it.paths)
+			assertEquals(null, it.edit!!.otherwise)
+		}
 	}
 
 	// ---- steps, one after another -------------------------------------------------------------------------------------

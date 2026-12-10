@@ -761,15 +761,17 @@ fun BrowserState.textSubject(row: TextRowId, at: Long? = null): Subject? =
 
 /**
  * [row] opened, at line [at] of its file where that is said and at its own otherwise: by what the search says opens
- * its lines, or by the user's editor; or, where the editor is the file's application, by that, which is not told the
- * line, and by the editor's other program where the file has none.
+ * its lines, or by the user's editor; or, where the editor is the file's application, by that, which is told the line
+ * where it is an editor prism knows, and by the editor's other program where the file has none.
  */
 internal fun BrowserState.textOpened(row: TextRowId?, at: Long?): Step {
 	val text = text ?: return Step(this)
 	val id = row ?: text.cursor ?: return Step(this)
 	val subject = textSubject(id, at) ?: return Step(this)
 	val editor = actions.editor.takeIf { text.search.open == null }
-	val label = "the editor"
+	val label = EDITOR_LABEL
+	val filling = subject.filling()
+	val folder = id.path.parent ?: home
 
 	// The file's application first, where the editor is that: what follows is then only for a file with none.
 	fun asked(launch: Effect.Launch?): Step =
@@ -777,7 +779,12 @@ internal fun BrowserState.textOpened(row: TextRowId?, at: Long?): Step {
 			is Editor.Application ->
 				Step(
 					this,
-					listOf(Effect.Open(listOf(id.path).toPersistentList(), launch)).toPersistentList(),
+					listOf(
+						Effect.Open(
+							listOf(id.path).toPersistentList(),
+							Effect.Edit(filling, folder, launch),
+						),
+					).toPersistentList(),
 				)
 			is Editor.Program, null -> Step(this, listOfNotNull(launch).toPersistentList())
 		}
@@ -789,11 +796,8 @@ internal fun BrowserState.textOpened(row: TextRowId?, at: Long?): Step {
 			is Editor.Application -> editor.otherwise
 		} ?: return asked(null)
 
-	val filling = subject.filling()
-	val folder = id.path.parent ?: home
-
-	val words =
-		opener.command.fill(filling.copy(folder = folder))?.singleOrNull()
+	val launch =
+		opener.launch(label, filling, folder)
 			?: return notice(
 				Notice.Failed(
 					"Couldn't open $label",
@@ -809,15 +813,29 @@ internal fun BrowserState.textOpened(row: TextRowId?, at: Long?): Step {
 			),
 		)
 	else
-		asked(
-			Effect.Launch(
-				Job(
-					label,
-					listOf(
-						Invocation(words.toPersistentList(), folder, filling.values),
-					).toPersistentList(),
-				),
-				terminal = opener.terminal,
-			),
-		)
+		asked(launch)
 }
+
+/** What starting the editor is called, where it is said to have failed. */
+internal const val EDITOR_LABEL = "the editor"
+
+/**
+ * This started, called [label], to open what [filling] says (a file, and a line of it) from [folder]; none, where its
+ * command names what [filling] does not say.
+ */
+internal fun Opener.launch(
+	label: String,
+	filling: Filling,
+	folder: Path,
+): Effect.Launch? =
+	command.fill(filling.copy(folder = folder))?.singleOrNull()?.let { words ->
+		Effect.Launch(
+			Job(
+				label,
+				listOf(
+					Invocation(words.toPersistentList(), folder, filling.values),
+				).toPersistentList(),
+			),
+			terminal,
+		)
+	}

@@ -350,12 +350,21 @@ A line is opened by the first of these there is:
    out;
 3. the editor the environment names, `VISUAL` and then `EDITOR`. One prism knows is told the line its way; any other
    is given it as `+12 file`, which most take, in the terminal chosen in the preferences;
-4. the file's own application, the one its type opens with, which is not told the line;
+4. the file's own application, the one its type opens with. Where that is an editor prism knows (below), it is
+   told the line as that editor takes it; any other opens the file as it opens any, at its top;
 5. for a file that has no application, the first editor prism knows that is installed, nano first.
 
 The daemon's environment is the one it was started with. A session's service may have no `EDITOR` in it, where a
-terminal's shell does: then a line is opened by the file's application, at the top of the file, unless the
-preferences choose an editor.
+terminal's shell does: then a line is opened by the file's application, unless the preferences choose an editor.
+
+A file's application is known for an editor by how it is started. On Linux, by its desktop entry's command, where
+that starts with the editor's program (`kate -b %U`, `/usr/share/code/code %F`); one started by something else
+(`flatpak run org.kde.kate`) is not, and opens the file at its top. On a Mac, where an application is a bundle that
+`open` starts and cannot be told a line, by the bundle's identifier, and it is started by the program inside the
+bundle that takes a line (`Contents/Resources/app/bin/code`, of Visual Studio Code), where the bundle has it: so
+without that program having been put on the `PATH`. The bundles known are those of Visual Studio Code and those
+built as it is (VSCodium, Cursor), Zed, Sublime Text, BBEdit, TextMate, MacVim, Emacs and JetBrains' editors.
+TextEdit, a Mac's own for plain text, takes no line.
 
 A command that opens a line names the file as `{path}`, the line as `{line}`, and where in the line what was found
 begins as `{column}`; both are counted from 1, and a line that was not found by the search (one clicked in the file

@@ -118,7 +118,7 @@ sealed interface EditorPreview {
 	data object Unset : EditorPreview
 
 	/**
-	 * The file's application opens it, and is not told the line; a file with none is opened by [otherwise], where
+	 * The file's application opens it, told the line where it is an editor prism knows; a file with none is opened by [otherwise], where
 	 * there is an editor to open it.
 	 */
 	data class Application(

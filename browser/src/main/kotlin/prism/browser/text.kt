@@ -23,6 +23,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import prism.index.given
 import prism.index.search
+import prism.desktop.Application as DesktopApplication
 
 /*
  * Text searches (docs/text.md): lines found in the files a window shows, by a command, shown in the window in the
@@ -313,7 +314,8 @@ internal val Word.isOptions: Boolean get() =
  * An editor prism knows: what it is called ([label]); the words that start it ([command]: its program as the `PATH`
  * has it, and, for one that is told how to run, what says so, `emacs -nw`); the words after those that say the file
  * and where in it ([words], naming `{path}`, `{line}` and, by those that take one, `{column}`); and whether it has a
- * window of its own ([windowed]) or runs in the user's terminal.
+ * window of its own ([windowed]) or runs in the user's terminal. On a Mac, where an application is a bundle and its
+ * program is seldom on the `PATH`, the bundles that are it ([bundles]).
  */
 @Immutable
 data class KnownEditor(
@@ -321,6 +323,7 @@ data class KnownEditor(
 	val command: PersistentList<String>,
 	val words: PersistentList<String>,
 	val windowed: Boolean,
+	val bundles: PersistentList<EditorBundle> = persistentListOf(),
 ) {
 	val program: String get() = command.first()
 
@@ -331,6 +334,16 @@ data class KnownEditor(
 	fun spec(started: List<String> = command): prism.preferences.OpenSpec =
 		prism.preferences.OpenSpec((started + words).toPersistentList(), terminal = !windowed)
 }
+
+/**
+ * A Mac's application that is an editor prism knows: the bundle's identifier ([id]), and where in the bundle the
+ * program is that opens a file at a line ([tool]), which opening the bundle itself cannot be asked to.
+ */
+@Immutable
+data class EditorBundle(
+	val id: String,
+	val tool: String,
+)
 
 /**
  * An editor the preferences can name: what it is called ([label]), the name the preferences keep for it ([name], its
@@ -388,6 +401,23 @@ sealed interface Editor {
 		private fun windowed(label: String, program: String, vararg words: String) =
 			known(label, listOf(program), windowed = true, *words)
 
+		/** These, which on a Mac are the bundles [bundles] name, each with where its program is in it. */
+		private fun List<KnownEditor>.bundled(vararg bundles: Pair<String, String>) =
+			map { known ->
+				known.copy(
+					bundles =
+						bundles
+							.map { (id, tool) ->
+								EditorBundle(id, tool)
+							}.toPersistentList(),
+				)
+			}
+
+		// Where the program of an editor built as VS Code is, and of a JetBrains one, in its bundle.
+		private fun code(program: String) = "Contents/Resources/app/bin/$program"
+
+		private fun jetbrains(program: String) = "Contents/MacOS/$program"
+
 		/**
 		 * The editors prism knows, in the order the one found is looked for: nano first, which is on nearly every
 		 * machine and asks nothing of whoever meets it; then the others that run in a terminal; then those with a
@@ -408,37 +438,62 @@ sealed interface Editor {
 				windowed("Kate", "kate", "--line", LINE, "--column", COLUMN, PATH),
 				windowed("KWrite", "kwrite", "--line", LINE, "--column", COLUMN, PATH),
 				windowed("Zed", "zeditor", "$PATH:$LINE:$COLUMN"),
-				windowed("Zed", "zed", "$PATH:$LINE:$COLUMN"),
-				windowed("Visual Studio Code", "code", "--goto", "$PATH:$LINE:$COLUMN"),
-				windowed("VSCodium", "codium", "--goto", "$PATH:$LINE:$COLUMN"),
+				windowed(
+					"Zed",
+					"zed",
+					"$PATH:$LINE:$COLUMN",
+				).bundled("dev.zed.Zed" to "Contents/MacOS/cli"),
+				windowed("Visual Studio Code", "code", "--goto", "$PATH:$LINE:$COLUMN")
+					.bundled("com.microsoft.VSCode" to code("code")),
+				windowed("VSCodium", "codium", "--goto", "$PATH:$LINE:$COLUMN")
+					.bundled(
+						"com.vscodium" to code("codium"),
+						"com.visualstudio.code.oss" to code("codium"),
+					),
 				windowed(
 					"Visual Studio Code Insiders",
 					"code-insiders",
 					"--goto",
 					"$PATH:$LINE:$COLUMN",
+				).bundled("com.microsoft.VSCodeInsiders" to code("code")),
+				windowed("Cursor", "cursor", "--goto", "$PATH:$LINE:$COLUMN")
+					.bundled("com.todesktop.230313mzl4w4u92" to code("cursor")),
+				windowed("Sublime Text", "subl", "$PATH:$LINE:$COLUMN").bundled(
+					"com.sublimetext.4" to "Contents/SharedSupport/bin/subl",
+					"com.sublimetext.3" to "Contents/SharedSupport/bin/subl",
 				),
-				windowed("Cursor", "cursor", "--goto", "$PATH:$LINE:$COLUMN"),
-				windowed("Sublime Text", "subl", "$PATH:$LINE:$COLUMN"),
 				windowed("GNOME Text Editor", "gnome-text-editor", "+$LINE", PATH),
 				windowed("gedit", "gedit", "+$LINE:$COLUMN", PATH),
 				windowed("Geany", "geany", "--line", LINE, "--column", COLUMN, PATH),
 				windowed("Mousepad", "mousepad", "+$LINE", PATH),
 				windowed("Pluma", "pluma", "+$LINE", PATH),
 				windowed("Xed", "xed", "+$LINE", PATH),
-				windowed("Emacs", "emacs", "+$LINE:$COLUMN", PATH),
-				windowed("GVim", "gvim", "+call cursor($LINE,$COLUMN)", PATH),
-				windowed("TextMate", "mate", "--line", "$LINE:$COLUMN", PATH),
-				windowed("BBEdit", "bbedit", "+$LINE", PATH),
+				windowed(
+					"Emacs",
+					"emacs",
+					"+$LINE:$COLUMN",
+					PATH,
+				).bundled("org.gnu.Emacs" to "Contents/MacOS/Emacs"),
+				windowed("GVim", "gvim", "+call cursor($LINE,$COLUMN)", PATH)
+					.bundled("org.vim.MacVim" to "Contents/bin/mvim"),
+				windowed("TextMate", "mate", "--line", "$LINE:$COLUMN", PATH).bundled(
+					"com.macromates.TextMate" to "Contents/MacOS/mate",
+					"com.macromates.TextMate" to "Contents/Resources/mate",
+				),
+				windowed("BBEdit", "bbedit", "+$LINE", PATH)
+					.bundled("com.barebones.bbedit" to "Contents/Helpers/bbedit_tool"),
 				listOf(
-					"IntelliJ IDEA" to "idea",
-					"PyCharm" to "pycharm",
-					"CLion" to "clion",
-					"WebStorm" to "webstorm",
-					"GoLand" to "goland",
-					"Rider" to "rider",
-					"RustRover" to "rustrover",
-				).flatMap { (label, program) ->
-					windowed(label, program, "--line", LINE, "--column", COLUMN, PATH)
+					Triple("IntelliJ IDEA", "idea", listOf("intellij", "intellij.ce")),
+					Triple("PyCharm", "pycharm", listOf("pycharm", "pycharm.ce")),
+					Triple("CLion", "clion", listOf("CLion")),
+					Triple("WebStorm", "webstorm", listOf("WebStorm")),
+					Triple("GoLand", "goland", listOf("goland")),
+					Triple("Rider", "rider", listOf("rider")),
+					Triple("RustRover", "rustrover", listOf("rustrover")),
+				).flatMap { (label, program, bundles) ->
+					windowed(label, program, "--line", LINE, "--column", COLUMN, PATH).bundled(
+						*bundles.map { "com.jetbrains.$it" to jetbrains(program) }.toTypedArray(),
+					)
 				},
 			).flatten()
 
@@ -450,6 +505,32 @@ sealed interface Editor {
 			return KNOWN
 				.sortedByDescending { it.command.size }
 				.firstOrNull { named.take(it.command.size) == it.command }
+		}
+
+		/**
+		 * [application], a file's own, as what opens a file at a line: where it is an editor prism knows, which is
+		 * then told the line as it takes it. On a Mac that is a bundle prism knows by its identifier, started by the
+		 * program in it that takes a line, where that [exists]; elsewhere, an application whose command starts with
+		 * the editor's program. None for any other, which opens a file only as it opens any.
+		 */
+		fun told(application: DesktopApplication, exists: (Path) -> Boolean): Opener? {
+			val bundle = application.source?.takeIf { it.toString().endsWith(".app") }
+
+			val spec =
+				if (bundle != null)
+					KNOWN.firstNotNullOfOrNull { known ->
+						known.bundles
+							.filter { it.id == application.id }
+							.map { bundle.resolve(it.tool) }
+							.firstOrNull(exists)
+							?.let { known.spec(listOf(it.toString())) }
+					}
+				else
+					application.command.firstOrNull()?.let { program ->
+						knownOf(listOf(program))?.takeIf { it.command.size == 1 }?.spec(listOf(program))
+					}
+
+			return (Actions.openerOf(spec, NAMED) as? Reading.Right)?.value
 		}
 
 		/** What the editor [spec] starts is called: as prism knows it, or by its program's name. */

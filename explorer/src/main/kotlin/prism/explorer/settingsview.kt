@@ -1281,7 +1281,8 @@ private fun EditorSections(
 			if (shown is EditorPreview.Application)
 				CardItem {
 					Text(
-						"The file is opened with its default application, which isn't told the line.",
+						"The file is opened with its default application, which is told the line where " +
+							"it's an editor prism knows.",
 						style = type.muted,
 						modifier = Modifier.testTag("text-editor-application"),
 					)
