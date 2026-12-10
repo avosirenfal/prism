@@ -363,8 +363,12 @@ that starts with the editor's program (`kate -b %U`, `/usr/share/code/code %F`);
 `open` starts and cannot be told a line, by the bundle's identifier, and it is started by the program inside the
 bundle that takes a line (`Contents/Resources/app/bin/code`, of Visual Studio Code), where the bundle has it: so
 without that program having been put on the `PATH`. The bundles known are those of Visual Studio Code and those
-built as it is (VSCodium, Cursor), Zed, Sublime Text, BBEdit, TextMate, MacVim, Emacs and JetBrains' editors.
+built as it is (VSCodium, Cursor), Zed, Sublime Text, BBEdit, TextMate, MacVim, Emacs, Xcode and JetBrains' editors.
 TextEdit, a Mac's own for plain text, takes no line.
+
+The editors prism knows are each platform's own: Kate, gedit and the other editors of a Linux desktop are not
+listed on a Mac, nor BBEdit, TextMate, MacVim and Xcode on Linux; those that run in a terminal, and those made for
+both, are listed on each. So `xed` is Linux Mint's editor on Linux, and what opens a file in Xcode on a Mac.
 
 A command that opens a line names the file as `{path}`, the line as `{line}`, and where in the line what was found
 begins as `{column}`; both are counted from 1, and a line that was not found by the search (one clicked in the file
@@ -384,13 +388,13 @@ The editors prism knows (`Editor.KNOWN`, `browser/text.kt`), and what each is gi
 | VS Code, VSCodium, Cursor | `--goto file:12:5` | a window of its own |
 | gedit, Emacs | `+12:5 file` | a window of its own |
 | GNOME Text Editor, Mousepad, Pluma, Xed, BBEdit | `+12 file` | a window of its own |
-| GVim | `+call cursor(12,5) file` | a window of its own |
+| GVim, MacVim | `+call cursor(12,5) file` | a window of its own |
 | TextMate | `--line 12:5 file` | a window of its own |
+| Xcode (`xed`) | `--line 12 file` | a window of its own |
 
 nano is not told the column: one older than 2.2 takes `+12,5` for the name of a file.
 
-An editor that runs in the terminal is given to the terminal as any command is, and a terminal that would drop the
-`+12` is given it another way (docs/explorer.md, "Open terminal here").
+An editor that runs in the terminal is given to the terminal as any command is.
 
 ### Choosing the editor
 

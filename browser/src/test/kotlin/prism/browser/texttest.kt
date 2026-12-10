@@ -586,25 +586,15 @@ class TextTest {
 			source = source,
 		)
 
-		fun words(
-			application: prism.desktop.Application,
-			exists: (Path) -> Boolean = { false },
-		) = Editor
-			.told(application, exists)
-			?.launch(
-				"the editor",
-				Filling(
-					listOf(Thing.file(Path.of("/f/a.txt"))).toPersistentList(),
-					null,
-					mapOf(
-						"line" to "12",
-						"column" to "5",
-						"text" to "",
-						"query" to "",
-					).toPersistentMap(),
-				),
-				Path.of("/f"),
-			)?.let {
+		val filling =
+			Filling(
+				listOf(Thing.file(Path.of("/f/a.txt"))).toPersistentList(),
+				null,
+				mapOf("line" to "12", "column" to "5", "text" to "", "query" to "").toPersistentMap(),
+			)
+
+		fun words(application: prism.desktop.Application, exists: (Path) -> Boolean = { false }) =
+			Editor.told(application, exists)?.launch("the editor", filling, Path.of("/f"))?.let {
 				it.job.invocations
 					.single()
 					.words to it.terminal
@@ -641,6 +631,32 @@ class TextTest {
 			words(code) { it == tool },
 		)
 		assertEquals(null, words(code))
+
+		// Each platform has its own editors, so two can share a program's name: `xed` is Linux Mint's editor, and
+		// what opens a file in Xcode.
+		val mac = Editor.known(prism.platform.Os.MacOS)
+		val linux = Editor.known(prism.platform.Os.Linux)
+		val xcode = Path.of("/Applications/Xcode.app")
+		val xed = xcode.resolve("Contents/Developer/usr/bin/xed")
+
+		assertEquals(listOf("Xcode"), mac.filter { it.program == "xed" }.map { it.label })
+		assertEquals(listOf("Xed"), linux.filter { it.program == "xed" }.map { it.label })
+		assertEquals(emptyList<String>(), mac.filter { it.program == "kate" }.map { it.label })
+		assertEquals("nano", mac.first().program)
+		assertEquals(
+			listOf("--line", "12", "/f/a.txt"),
+			Editor
+				.told(
+					application("com.apple.dt.Xcode", "/usr/bin/open", "-a", "$xcode", source = xcode),
+					{ it == xed },
+					mac,
+				)!!
+				.launch("the editor", filling, Path.of("/f"))!!
+				.job.invocations
+				.single()
+				.words
+				.drop(1),
+		)
 		assertEquals(
 			null,
 			words(

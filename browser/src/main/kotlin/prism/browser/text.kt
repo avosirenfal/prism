@@ -23,6 +23,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import prism.index.given
 import prism.index.search
+import prism.platform.Os
 import prism.desktop.Application as DesktopApplication
 
 /*
@@ -324,6 +325,8 @@ data class KnownEditor(
 	val words: PersistentList<String>,
 	val windowed: Boolean,
 	val bundles: PersistentList<EditorBundle> = persistentListOf(),
+	/** The platforms it is an editor of: every one, unless it is said to be only some's. */
+	val on: PersistentSet<Os> = Os.entries.toPersistentSet(),
 ) {
 	val program: String get() = command.first()
 
@@ -413,17 +416,23 @@ sealed interface Editor {
 				)
 			}
 
+		/** These, which are editors of [os] alone. */
+		private fun List<KnownEditor>.on(os: Os) =
+			map { it.copy(on = setOf(os).toPersistentSet()) }
+
 		// Where the program of an editor built as VS Code is, and of a JetBrains one, in its bundle.
 		private fun code(program: String) = "Contents/Resources/app/bin/$program"
 
 		private fun jetbrains(program: String) = "Contents/MacOS/$program"
 
 		/**
-		 * The editors prism knows, in the order the one found is looked for: nano first, which is on nearly every
-		 * machine and asks nothing of whoever meets it; then the others that run in a terminal; then those with a
-		 * window of their own. Each is told the line the way it takes it, and the column where it takes one.
+		 * The editors prism knows, of every platform, in the order the one found is looked for: nano first, which is
+		 * on nearly every machine and asks nothing of whoever meets it; then the others that run in a terminal; then
+		 * those with a window of their own. Each is told the line the way it takes it, and the column where it takes
+		 * one. One that is only a Linux desktop's, or only a Mac's, says so: two can then share a program's name
+		 * (`xed` is Linux Mint's editor, and Xcode's opener).
 		 */
-		val KNOWN: List<KnownEditor> =
+		private val ALL: List<KnownEditor> =
 			listOf(
 				// The column is left unsaid: a nano older than 2.2 takes `+12,3` for a file to open.
 				terminal("nano", "nano", "+$LINE", PATH),
@@ -435,9 +444,9 @@ sealed interface Editor {
 				terminal("vi", "vi", "+$LINE", PATH),
 				terminal("Kakoune", "kak", "+$LINE:$COLUMN", PATH),
 				terminal("Emacs -nw", "emacs -nw", "+$LINE:$COLUMN", PATH),
-				windowed("Kate", "kate", "--line", LINE, "--column", COLUMN, PATH),
-				windowed("KWrite", "kwrite", "--line", LINE, "--column", COLUMN, PATH),
-				windowed("Zed", "zeditor", "$PATH:$LINE:$COLUMN"),
+				windowed("Kate", "kate", "--line", LINE, "--column", COLUMN, PATH).on(Os.Linux),
+				windowed("KWrite", "kwrite", "--line", LINE, "--column", COLUMN, PATH).on(Os.Linux),
+				windowed("Zed", "zeditor", "$PATH:$LINE:$COLUMN").on(Os.Linux),
 				windowed(
 					"Zed",
 					"zed",
@@ -462,26 +471,34 @@ sealed interface Editor {
 					"com.sublimetext.4" to "Contents/SharedSupport/bin/subl",
 					"com.sublimetext.3" to "Contents/SharedSupport/bin/subl",
 				),
-				windowed("GNOME Text Editor", "gnome-text-editor", "+$LINE", PATH),
-				windowed("gedit", "gedit", "+$LINE:$COLUMN", PATH),
-				windowed("Geany", "geany", "--line", LINE, "--column", COLUMN, PATH),
-				windowed("Mousepad", "mousepad", "+$LINE", PATH),
-				windowed("Pluma", "pluma", "+$LINE", PATH),
-				windowed("Xed", "xed", "+$LINE", PATH),
+				windowed("GNOME Text Editor", "gnome-text-editor", "+$LINE", PATH).on(Os.Linux),
+				windowed("gedit", "gedit", "+$LINE:$COLUMN", PATH).on(Os.Linux),
+				windowed("Geany", "geany", "--line", LINE, "--column", COLUMN, PATH).on(Os.Linux),
+				windowed("Mousepad", "mousepad", "+$LINE", PATH).on(Os.Linux),
+				windowed("Pluma", "pluma", "+$LINE", PATH).on(Os.Linux),
+				windowed("Xed", "xed", "+$LINE", PATH).on(Os.Linux),
 				windowed(
 					"Emacs",
 					"emacs",
 					"+$LINE:$COLUMN",
 					PATH,
 				).bundled("org.gnu.Emacs" to "Contents/MacOS/Emacs"),
-				windowed("GVim", "gvim", "+call cursor($LINE,$COLUMN)", PATH)
-					.bundled("org.vim.MacVim" to "Contents/bin/mvim"),
-				windowed("TextMate", "mate", "--line", "$LINE:$COLUMN", PATH).bundled(
-					"com.macromates.TextMate" to "Contents/MacOS/mate",
-					"com.macromates.TextMate" to "Contents/Resources/mate",
-				),
+				windowed("GVim", "gvim", "+call cursor($LINE,$COLUMN)", PATH).on(Os.Linux),
+				windowed("MacVim", "mvim", "+call cursor($LINE,$COLUMN)", PATH)
+					.bundled("org.vim.MacVim" to "Contents/bin/mvim")
+					.on(Os.MacOS),
+				windowed("TextMate", "mate", "--line", "$LINE:$COLUMN", PATH)
+					.bundled(
+						"com.macromates.TextMate" to "Contents/MacOS/mate",
+						"com.macromates.TextMate" to "Contents/Resources/mate",
+					).on(Os.MacOS),
 				windowed("BBEdit", "bbedit", "+$LINE", PATH)
-					.bundled("com.barebones.bbedit" to "Contents/Helpers/bbedit_tool"),
+					.bundled("com.barebones.bbedit" to "Contents/Helpers/bbedit_tool")
+					.on(Os.MacOS),
+				// Xcode's own opener, which takes a line and no column.
+				windowed("Xcode", "xed", "--line", LINE, PATH)
+					.bundled("com.apple.dt.Xcode" to "Contents/Developer/usr/bin/xed")
+					.on(Os.MacOS),
 				listOf(
 					Triple("IntelliJ IDEA", "idea", listOf("intellij", "intellij.ce")),
 					Triple("PyCharm", "pycharm", listOf("pycharm", "pycharm.ce")),
@@ -497,12 +514,21 @@ sealed interface Editor {
 				},
 			).flatten()
 
-		/** The editor prism knows that [command] starts (a path to its program, or its name, and what words follow). */
-		private fun knownOf(command: List<String>): KnownEditor? {
+		/** The editors prism knows that are [os]'s, in the order the one found is looked for. */
+		fun known(os: Os = Os.current): List<KnownEditor> = ALL.filter { os in it.on }
+
+		/** The editors of the platform prism is running on. */
+		val KNOWN: List<KnownEditor> = known()
+
+		/** The one of [known] that [command] starts (a path to its program, or its name, and what words follow). */
+		private fun knownOf(
+			command: List<String>,
+			known: List<KnownEditor> = KNOWN,
+		): KnownEditor? {
 			val named = listOf(command.first().substringAfterLast('/')) + command.drop(1)
 
 			// The one whose own words these begin with, the longest first: `emacs -nw` before `emacs`.
-			return KNOWN
+			return known
 				.sortedByDescending { it.command.size }
 				.firstOrNull { named.take(it.command.size) == it.command }
 		}
@@ -511,23 +537,30 @@ sealed interface Editor {
 		 * [application], a file's own, as what opens a file at a line: where it is an editor prism knows, which is
 		 * then told the line as it takes it. On a Mac that is a bundle prism knows by its identifier, started by the
 		 * program in it that takes a line, where that [exists]; elsewhere, an application whose command starts with
-		 * the editor's program. None for any other, which opens a file only as it opens any.
+		 * the editor's program. None for any other, which opens a file only as it opens any. The editors are [known],
+		 * the platform's.
 		 */
-		fun told(application: DesktopApplication, exists: (Path) -> Boolean): Opener? {
+		fun told(
+			application: DesktopApplication,
+			exists: (Path) -> Boolean,
+			known: List<KnownEditor> = KNOWN,
+		): Opener? {
 			val bundle = application.source?.takeIf { it.toString().endsWith(".app") }
 
 			val spec =
 				if (bundle != null)
-					KNOWN.firstNotNullOfOrNull { known ->
-						known.bundles
+					known.firstNotNullOfOrNull { editor ->
+						editor.bundles
 							.filter { it.id == application.id }
 							.map { bundle.resolve(it.tool) }
 							.firstOrNull(exists)
-							?.let { known.spec(listOf(it.toString())) }
+							?.let { editor.spec(listOf(it.toString())) }
 					}
 				else
 					application.command.firstOrNull()?.let { program ->
-						knownOf(listOf(program))?.takeIf { it.command.size == 1 }?.spec(listOf(program))
+						knownOf(listOf(program), known)
+							?.takeIf { it.command.size == 1 }
+							?.spec(listOf(program))
 					}
 
 			return (Actions.openerOf(spec, NAMED) as? Reading.Right)?.value
