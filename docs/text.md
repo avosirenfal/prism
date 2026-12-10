@@ -15,7 +15,7 @@ files…", "Strings in files…", "Search in these lines…" and "List files…"
 ## One search, followed through
 
 Say the window shows the results of `proj@ *.kt`: every Kotlin file under the `proj` alias. The user presses
-Ctrl+Shift+G, types `class`, moves down a few lines and double-clicks one. This is the search that ships, written out
+Ctrl+Shift+G, types `class`, moves down a few lines and opens one in the editor from its menu. This is the search that ships, written out
 with one program (as it ships, it names `grep` as a second way, for a machine without ripgrep):
 
 ```json
@@ -69,9 +69,9 @@ of no run the window knows, and are dropped (a `TextRun` is equal only to itself
 printed it; otherwise prism reads the file as plain text. Either way prism scrolls it to the line, and marks what
 matched in it, since it knows both from the line found. Moving among the lines of one file asks for nothing more.
 
-**A double click hands over to the editor.** `BrowserEvent.TextOpened` becomes `Effect.Launch`: the user's editor,
-given the file and the line. Prism does not edit. No key opens a line: a double click does, or "Open in editor" in
-its menu.
+**"Open in editor" hands over to the editor.** `BrowserEvent.TextOpened` becomes `Effect.Launch`: the user's editor,
+given the file and the line. Prism does not edit. No key opens a line, and neither does a double click: "Open in
+editor" in its menu does, in the list and in the file shown beside it.
 
 ## What is looked in
 
@@ -466,7 +466,7 @@ the same, and says why it cannot be.
 | F5 | anywhere | every step run again |
 | Escape, Alt+Left | anywhere | back to what the window showed; Alt+Right comes back to what was found, which is kept |
 
-A click puts the cursor on a row. A double click opens a line, and folds a file.
+A click puts the cursor on a row. A double click folds a file, and does nothing more to a line.
 
 Over the list are how many files and lines it lists, and three buttons: one folds every file or unfolds them, one
 adds a step that narrows the files by a query of their names, and one shows the files as a listing.

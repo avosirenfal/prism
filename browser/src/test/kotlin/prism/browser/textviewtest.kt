@@ -207,7 +207,7 @@ class TextViewTest {
 				hasTestTag("text-preview-name") and hasText(first.path.fileName.toString()),
 			).assertExists()
 
-			// Enter opens nothing, from the field or from the list: a line is opened by a double click.
+			// Enter opens nothing, from the field or from the list: a line is opened from its menu.
 			press(Key.Enter)
 			waitForIdle()
 			assertEquals(null, session.state.value.notice)

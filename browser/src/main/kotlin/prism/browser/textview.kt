@@ -699,12 +699,11 @@ private fun TextList(
 										onEvent(BrowserEvent.TextPointed(row.id))
 									},
 								) {
-									onEvent(
-										when (row) {
-											is TextRow.File -> BrowserEvent.TextFolded(row.id.path)
-											is TextRow.Line -> BrowserEvent.TextOpened(row.id)
-										},
-									)
+									// A file folds. A line does nothing more: its menu opens it in the editor.
+									when (row) {
+										is TextRow.File -> onEvent(BrowserEvent.TextFolded(row.id.path))
+										is TextRow.Line -> Unit
+									}
 								}.contextMenu(
 									menus,
 									opening = {
