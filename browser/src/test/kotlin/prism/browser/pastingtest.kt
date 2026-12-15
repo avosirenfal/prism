@@ -556,14 +556,17 @@ class PastingTest {
 			Services(JvmDisk(trash = FreedesktopTrash(bin)), clipboard = MemoryFileClipboard())
 
 		step(
-			step(asked, BrowserEvent.AnswerTyped("since.png")),
+			step(asked, BrowserEvent.AnswerTyped("since.png")).settled(services),
 			BrowserEvent.Confirmed,
 		).settled(other)
 		assertArrayEquals(cutOut, home.resolve("since.png").readBytes())
 
 		val saved =
 			step(
-				step(asked, BrowserEvent.PasteFormatChosen(PasteFormat.AsOffered(PasteKind.Bmp, "image/bmp"))),
+				step(
+					asked,
+					BrowserEvent.PasteFormatChosen(PasteFormat.AsOffered(PasteKind.Bmp, "image/bmp")),
+				).settled(services),
 				BrowserEvent.Confirmed,
 			).settled(emptied)
 
