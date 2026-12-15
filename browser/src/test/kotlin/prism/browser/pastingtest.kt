@@ -381,7 +381,7 @@ class PastingTest {
 	}
 
 	@Test
-	fun theFileIsSavedAsTheClipboardHoldsItAsItIsSavedAndAnUndoTrashesIt() {
+	fun theFileIsSavedUnderTheNameTypedNeverOverAnotherAndAnUndoTrashesIt() {
 		home.resolve("old.txt").writeText("old")
 
 		val clipboard =
@@ -484,24 +484,20 @@ class PastingTest {
 		val reading = CountDownLatch(1)
 		val closed = CountDownLatch(1)
 		val held = MemoryClipReader(mapOf("image/png" to cutOut))
+		val disk = JvmDisk(trash = FreedesktopTrash(bin))
 
-		// A clipboard whose picture is still being written as the window is closed.
+		// A disk whose file is still to be written as the window is closed.
 		val slow =
-			object : ClipReader by held {
-				override fun read(type: String): ByteArray? {
+			object : Disk by disk {
+				override fun write(path: Path, bytes: ByteArray): ChangeResult {
 					reading.countDown()
 					closed.await()
 
-					return held.read(type)
+					return disk.write(path, bytes)
 				}
 			}
 
-		val services =
-			Services(
-				JvmDisk(trash = FreedesktopTrash(bin)),
-				clipboard = MemoryFileClipboard(slow),
-				unfinished = Unfinished(),
-			)
+		val services = Services(slow, unfinished = Unfinished())
 
 		val window = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 		val asked =
@@ -525,9 +521,14 @@ class PastingTest {
 		).settled(JvmDisk())
 
 	@Test
-	fun whatWasReadIsSavedAsItIsNowAndAPictureByteForByte() {
+	fun whatWasHeldAsTheNoticeOpenedIsSavedByteForByteWhateverIsCopiedSince() {
+		val bitmap = ByteArray(64) { it.toByte() }
+
 		// A picture with something see-through in it, which is saved as the PNG it is.
-		val clipboard = MemoryFileClipboard(MemoryClipReader(mapOf("image/png" to cutOut)))
+		val clipboard =
+			MemoryFileClipboard(
+				MemoryClipReader(linkedMapOf("image/png" to cutOut, "image/bmp" to bitmap)),
+			)
 		val services = Services(JvmDisk(trash = FreedesktopTrash(bin)), clipboard = clipboard)
 
 		val shown =
@@ -543,18 +544,36 @@ class PastingTest {
 		step(asked, BrowserEvent.Confirmed).settled(services)
 		assertArrayEquals(cutOut, home.resolve("Pasted image.png").readBytes())
 
-		// What is no longer on the clipboard as it is saved is not saved, and that is said.
+		// Something else copied while the notice is open, or nothing on the clipboard any more: what is saved is
+		// what the notice showed, in whichever format is chosen, the one first offered or another.
+		val other =
+			Services(
+				JvmDisk(trash = FreedesktopTrash(bin)),
+				clipboard = MemoryFileClipboard(MemoryClipReader(mapOf("image/png" to png))),
+			)
+
 		val emptied =
 			Services(JvmDisk(trash = FreedesktopTrash(bin)), clipboard = MemoryFileClipboard())
 
-		val failed =
+		step(
+			step(asked, BrowserEvent.AnswerTyped("since.png")),
+			BrowserEvent.Confirmed,
+		).settled(other)
+		assertArrayEquals(cutOut, home.resolve("since.png").readBytes())
+
+		val saved =
 			step(
-				step(shown, BrowserEvent.PastedAsFile()).settled(services),
+				step(asked, BrowserEvent.PasteFormatChosen(PasteFormat.AsOffered(PasteKind.Bmp, "image/bmp"))),
 				BrowserEvent.Confirmed,
 			).settled(emptied)
 
-		assertEquals("Couldn't save “Pasted image.png”", (failed.notice as Notice.Failed).doing)
-		assertArrayEquals(cutOut, home.resolve("Pasted image.png").readBytes())
+		assertNull(saved.notice)
+		assertArrayEquals(bitmap, home.resolve("Pasted image.bmp").readBytes())
+		// Written, its bytes are the file's: what is kept to undo it holds none of them.
+		assertEquals(
+			ClipContents.EMPTY,
+			(saved.changes.undo.last().done as Change.Pasted).held,
+		)
 
 		// Nothing to paste is said too.
 		assertEquals(
