@@ -1279,12 +1279,14 @@ sealed interface Change {
 	) : Change
 
 	/**
-	 * What is on the clipboard written to a new file at [path], as [format] makes it; never over something there.
-	 * The clipboard is read as it is written: what undoes it is trashing the file it made.
+	 * What was on the clipboard as it was asked to be pasted ([held]: of it, what [format] is made from) written to a
+	 * new file at [path], as [format] makes it; never over something there. The clipboard is not read again: what it
+	 * holds as the file is written is not what is written. What undoes it is trashing the file it made.
 	 */
 	data class Pasted(
 		val path: Path,
 		val format: PasteFormat,
+		val held: ClipContents,
 	) : Change
 
 	/** [sources] copied into [into], a name taken by something there given a free one ("a (copy).txt"). */

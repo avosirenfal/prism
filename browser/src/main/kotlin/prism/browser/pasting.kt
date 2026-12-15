@@ -49,10 +49,10 @@ import prism.window.SystemClipboard
  *   the text is JSON; then plain text; then Markdown where it would say nothing the text does not; then the HTML
  *   itself, RTF, CSV and PDF, as they were offered.
  *
- * The clipboard is read twice. As the dialog opens, its types are read, and what is small and tells most (its text,
- * its HTML, the picture to show) is read too ([ClipContents]), to choose the format and the name, and to show what
- * will be written. As the file is saved, what the format is made from is read again ([PasteFormat.made]), so that a
- * picture that is not chosen is never read at all.
+ * The clipboard is read once, as the dialog opens: its types, and everything any of the formats is made from
+ * ([ClipContents]). That is held while the dialog is shown: the format and the name are chosen from it, what will be
+ * written is shown from it, and the file saved is made from it ([PasteFormat.made]). So what is saved is what was
+ * shown, whatever is copied while the dialog is open; let go unsaved, what was held is let go with it.
  */
 
 /** The clipboard, read type by type: the desktop's, or one held in memory (a test's). */
@@ -225,7 +225,7 @@ sealed interface PasteFormat {
 		override val kind: PasteKind get() = saved.kind
 	}
 
-	/** What is written: made from what [reader] holds now; null where it no longer holds what this is made from. */
+	/** What is written: made from what [reader] holds; null where it holds nothing this is made from, or part of it. */
 	fun made(reader: ClipReader): ByteArray? =
 		when (this) {
 			is AsOffered -> reader.read(type)?.takeIf { kind != PasteKind.Png || isWholePng(it) }
@@ -249,10 +249,11 @@ sealed interface PasteFormat {
 }
 
 /**
- * What the clipboard held as it was read to be pasted as a file: the types it offered, what of it was read then (its
- * HTML and text types, and one picture, to show), and its text. It answers for what it read as the clipboard would,
- * so a format is made from it as from the clipboard itself ([PasteFormat.made]), to show. [opaque] is whether the
- * picture read has nothing see-through in it, looked at as it was read: what decides whether it is a JPEG first.
+ * What the clipboard held as it was read to be pasted as a file: the types it offered, what was read of them then
+ * (whatever a format is made from: one type of each kind of file), and its text. It answers for what it read as the
+ * clipboard would, so a format is made from it as from the clipboard itself ([PasteFormat.made]), to show and to
+ * save: the clipboard is not read again. [opaque] is whether the picture shown has nothing see-through in it, looked
+ * at as it was read: what decides whether it is a JPEG first.
  */
 @Immutable
 data class ClipContents(
@@ -274,6 +275,18 @@ data class ClipContents(
 	/** The type offered of [kind], as it was written; null where it is not offered. */
 	fun offered(kind: PasteKind): String? = types.firstOrNull { essenceOf(it) in kind.types }
 
+	/** Of this, only what [format] is made from: what is held on to once the format is chosen and the file is saved. */
+	fun holding(format: PasteFormat): ClipContents {
+		fun only(type: String) = copy(read = read.filterKeys { it == type }.toPersistentMap(), text = null)
+
+		return when (format) {
+			is PasteFormat.AsOffered -> only(format.type)
+			is PasteFormat.AsJpeg -> only(format.type)
+			is PasteFormat.FromHtml -> only(format.type)
+			is PasteFormat.FromText -> copy(read = persistentMapOf())
+		}
+	}
+
 	/** What the HTML offered means, as Markdown's blocks; null where none is offered. */
 	val document: Document? by lazy {
 		types
@@ -286,35 +299,26 @@ data class ClipContents(
 	}
 
 	companion object {
-		/** What [reader] holds, read as "Paste as file" reads it before anything is chosen. */
+		/**
+		 * What [reader] holds, read as "Paste as file" reads it as it is asked for: all a format could be made from,
+		 * since whichever is chosen is made from this and not from what the clipboard holds by then.
+		 */
 		fun of(reader: ClipReader): ClipContents {
-			val types = reader.types().distinct()
-			val essences = types.associateBy(::essenceOf)
-
-			val small =
-				listOf(
-					HTML,
-					*PasteKind.Markdown.types.toTypedArray(),
-					*PasteKind.Json.types.toTypedArray(),
-					"text/csv",
-				)
-
-			val shown =
-				PasteKind.SHOWN.firstNotNullOfOrNull { kind ->
-					kind.types.firstNotNullOfOrNull(essences::get)
-				}
+			val offered = ClipContents(reader.types().distinct().toPersistentList(), persistentMapOf(), null)
 
 			val read =
-				(small.mapNotNull(essences::get) + listOfNotNull(shown))
+				PasteKind.entries
+					.mapNotNull(offered::offered)
 					.mapNotNull { type -> reader.read(type)?.let { type to it } }
 					.toMap()
 
-			return ClipContents(
-				types.toPersistentList(),
-				read.mapValues { Bytes(it.value) }.toPersistentMap(),
-				reader.text(),
-				opaque = shown?.let(read::get)?.let(::isOpaque) ?: false,
-			)
+			val held =
+				offered.copy(
+					read = read.mapValues { Bytes(it.value) }.toPersistentMap(),
+					text = reader.text(),
+				)
+
+			return held.copy(opaque = held.shown?.let(read::get)?.let(::isOpaque) ?: false)
 		}
 
 		val EMPTY = ClipContents(persistentListOf(), persistentMapOf(), null)

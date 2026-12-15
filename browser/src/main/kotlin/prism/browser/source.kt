@@ -373,13 +373,13 @@ class SystemWorld(
 }
 
 /**
- * What is on the clipboard written as [change] asks, read now: what it holds may have changed since it was read to
- * choose the format, and what is written is what it holds as it is written.
+ * What was on the clipboard written as [change] asks, from what was read of it as the paste was asked for: what the
+ * clipboard holds now may be something else, and is not read.
  */
 private fun Services.pasted(change: Change.Pasted): ChangeResult =
-	change.format.made(clipboard.reader)?.let { disk.write(change.path, it) }
+	change.format.made(change.held)?.let { disk.write(change.path, it) }
 		?: ChangeResult.Failed(
-			"The clipboard no longer holds what “${change.path.fileName}” was to be made from " +
+			"The clipboard did not give what “${change.path.fileName}” was to be made from " +
 				"(${change.format.kind.label.lowercase()}), or gave only part of it.",
 		)
 

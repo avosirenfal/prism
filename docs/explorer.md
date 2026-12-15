@@ -683,11 +683,13 @@ as a JPEG, HTML written as Markdown or as plain text, or the clipboard's text, a
   Markdown where it would say nothing more (an editor's code, copied as one coloured block, is plain text first); then
   the HTML itself, RTF, CSV and PDF, as offered.
 
-The clipboard is read as the notice opens: its types, and what is small and tells most (the HTML, Markdown, JSON and CSV
-offered, the text, and one picture Skia decodes, to show). The format and the name are chosen from that, and what would
-be written is shown from it. It is read again as the file is saved (`Change.Pasted`, made by `Services`, not the disk,
-since the disk does not read the clipboard), so that a picture in a type not chosen is never read, and what is saved is
-what the clipboard holds then: where it no longer holds that type, the notice says so and nothing is written. The file
+The clipboard is read once, as the notice opens: its types, its text, and everything a format could be made from (one
+type of each kind of file offered: `ClipContents.of`). That is held while the notice is shown. The format and the name
+are chosen from it, what would be written is shown from it, and the file is made from it (`Change.Pasted`, which carries
+what the format chosen is made from, and is made by `Services`, not the disk). So what is saved is what was shown,
+whatever is copied while the notice is open, and the notice let go lets go of what was held. A program that offers a
+picture in every type it can write (GTK) has each of them read, which is the cost of that. Once the file is written,
+the undo history keeps the paste without its bytes. The file
 is made new, never over what is there. It is written beside under a hidden name and given its own name once whole, so nothing
 that watches the folder (a thumbnailer, a sync) reads half of it. Begun, a paste is finished though its window is
 closed meanwhile, as a copy, a move or a deletion is: a prism with no window left stays until they are done. Text offered as UTF-16 (as Firefox has offered HTML) is read as such, by its

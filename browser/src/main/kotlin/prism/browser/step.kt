@@ -677,7 +677,13 @@ private fun noticed(state: BrowserState, notice: Notice, event: BrowserEvent): S
 					if (notice.problem == null)
 						state
 							.copy(notice = null)
-							.making(Change.Pasted(notice.folder.resolve(notice.name), notice.formats.chosen))
+							.making(
+								Change.Pasted(
+									notice.folder.resolve(notice.name),
+									notice.formats.chosen,
+									notice.contents.holding(notice.formats.chosen),
+								),
+							)
 					else
 						Step(state)
 			}
@@ -2574,12 +2580,22 @@ fun erasedOf(erasing: Erasing): String =
 		Erasing.Everything -> "everything in the trash"
 	}
 
+/**
+ * [change] as it is kept once done, to say what an undo undoes: a paste without what it wrote, which is in the file
+ * now, and which nothing makes again (what redoes a paste undone puts its file back from the trash).
+ */
+private fun Change.remembered(): Change =
+	when (this) {
+		is Change.Pasted -> copy(held = ClipContents.EMPTY)
+		else -> this
+	}
+
 /** The changes after [change] is done for [doing]: what takes it back, [by], kept to undo, or, for an undo, to redo. */
 private fun Changes.after(change: Change, by: Change, doing: Doing): Changes =
 	when (doing) {
 		Doing.New ->
 			Changes(
-				undo = undo.plusElement(Undoable(change, by)).toPersistentList(),
+				undo = undo.plusElement(Undoable(change.remembered(), by)).toPersistentList(),
 				redo = persistentListOf(),
 			)
 		is Doing.Redo ->
