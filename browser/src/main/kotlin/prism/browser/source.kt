@@ -622,6 +622,13 @@ fun Finder?.findingOf(search: Effect.Search): Finding =
 /** The file system through the JVM, with [trash], the user's trashes. */
 class JvmDisk(
 	private val trash: Trash = Trash.ofUser(),
+	/**
+	 * How an entry is renamed from one path to another, which the system refuses between volumes
+	 * ([AtomicMoveNotSupportedException]): the system's own, unless a test has no second volume to move to.
+	 */
+	private val rename: (Path, Path) -> Path = { from, to ->
+		Files.move(from, to, StandardCopyOption.ATOMIC_MOVE)
+	},
 ) : Disk {
 	override fun read(folder: Path): Listing.Read = listingOf(folder)
 
@@ -642,15 +649,15 @@ class JvmDisk(
 			is Change.Trash -> trashed(change.paths)
 			// What undoes copies is trashing them, which can be undone in turn.
 			is Change.Copy ->
-				Hauling(change.sources, watch).each(Change::Trash) { source ->
+				Hauling(change.sources, watch, rename).each(Change::Trash) { source ->
 					refuseInto(source, change.into)
 					change.into.resolve(freeName(change.into, source.fileName.toString())).takeIf {
 						copied(source, it)
 					}
 				}
 			is Change.Move ->
-				Hauling(change.sources.filter { it.parent != change.into }, watch)
-					.each(Change::Relocate) { source ->
+				Hauling(change.sources.filter { it.parent != change.into }, watch, rename)
+					.each(::relocating) { source ->
 						refuseInto(source, change.into)
 						moved(
 							source,
@@ -660,7 +667,7 @@ class JvmDisk(
 			is Change.Relocate -> {
 				val to = change.moves.associate { it.from to it.to }
 
-				Hauling(change.moves.map { it.from }, watch).each(Change::Relocate) {
+				Hauling(change.moves.map { it.from }, watch, rename).each(::relocating) {
 					moved(it, to.getValue(it))
 				}
 			}
@@ -861,6 +868,7 @@ fun freeLinkName(folder: Path, name: String): String =
 private class Hauling(
 	private val sources: List<Path>,
 	private val watch: Watch,
+	private val rename: (Path, Path) -> Path,
 ) {
 	private val stopped = AtomicBoolean(false)
 
@@ -935,17 +943,17 @@ private class Hauling(
 	 * [source] moved to [target], never over something there: renamed, or, where they are on different volumes,
 	 * copied and then removed. Where it went, or nothing where it was stopped, and is where it was.
 	 */
-	fun moved(source: Path, target: Path): Moved? {
+	fun moved(source: Path, target: Path): Hauled? {
 		// A rename goes over a file that is there without a word.
 		if (Files.exists(target, LinkOption.NOFOLLOW_LINKS))
 			throw FileAlreadyExistsException(target.toString())
 
 		return try {
-			Moved(Files.move(source, target, StandardCopyOption.ATOMIC_MOVE), source)
+			Hauled(Moved(rename(source, target), source), carried = 0)
 		} catch (apart: AtomicMoveNotSupportedException) {
 			if (copied(source, target)) {
 				erased(source)
-				Moved(target, source)
+				Hauled(Moved(target, source), sizes.getValue(source))
 			} else {
 				null
 			}
@@ -1104,6 +1112,16 @@ private class Hauling(
 	}
 }
 
+/** An entry moved, as what takes it back says it: and how many bytes were [carried] to another volume to move it. */
+private data class Hauled(
+	val moved: Moved,
+	val carried: Long,
+)
+
+/** What takes [hauled] back: each moved to where it was, and how much that copies. */
+private fun relocating(hauled: List<Hauled>): Change.Relocate =
+	Change.Relocate(hauled.map { it.moved }.toPersistentList(), hauled.sumOf { it.carried })
+
 /** How many bytes the files at and under [path] hold; what cannot be read, or is gone, counts for nothing. */
 private fun measured(path: Path): Long {
 	val bytes = AtomicLong(0)
@@ -1132,7 +1150,8 @@ private fun measured(path: Path): Long {
 
 /**
  * [target] given what [source] has that a copy of it keeps, as `mv` to another volume keeps it: its owner and group
- * (where prism may give them), its permissions, its extended attributes and its dates. What the volume it is on has
+ * (where prism may give them), its permissions, its extended attributes (on a Mac, its resource fork and what
+ * Finder keeps of it are among them) and its dates, with when it was made where the system lets that be set (macOS). What the volume it is on has
  * no way to keep (a FAT drive has no owners) is left as the volume made it.
  */
 private fun attributed(source: Path, target: Path) {
@@ -1159,15 +1178,7 @@ private fun attributed(source: Path, target: Path) {
 			)
 		}
 	}
-	kept {
-		Files.setAttribute(
-			target,
-			"unix:mode",
-			(Files.getAttribute(source, "unix:mode", LinkOption.NOFOLLOW_LINKS) as Int) and
-				PERMISSION_BITS,
-			LinkOption.NOFOLLOW_LINKS,
-		)
-	}
+	// Its extended attributes before its permissions, which may be that it is not written to.
 	kept {
 		val from =
 			Files.getFileAttributeView(
@@ -1192,6 +1203,15 @@ private fun attributed(source: Path, target: Path) {
 			}
 	}
 	kept {
+		Files.setAttribute(
+			target,
+			"unix:mode",
+			(Files.getAttribute(source, "unix:mode", LinkOption.NOFOLLOW_LINKS) as Int) and
+				PERMISSION_BITS,
+			LinkOption.NOFOLLOW_LINKS,
+		)
+	}
+	kept {
 		val read =
 			Files.readAttributes(
 				source,
@@ -1204,7 +1224,7 @@ private fun attributed(source: Path, target: Path) {
 				target,
 				BasicFileAttributeView::class.java,
 				LinkOption.NOFOLLOW_LINKS,
-			).setTimes(read.lastModifiedTime(), read.lastAccessTime(), null)
+			).setTimes(read.lastModifiedTime(), read.lastAccessTime(), read.creationTime())
 	}
 }
 

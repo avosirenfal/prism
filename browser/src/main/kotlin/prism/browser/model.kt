@@ -1323,6 +1323,18 @@ sealed interface Notice {
 		val text: String,
 	) : Notice
 
+	/**
+	 * A move to another volume to be taken back ([again]: or made again, having been taken back) once the user says
+	 * yes: [undoable] is what was asked for, and it copies a great deal back, which a key pressed in passing should not.
+	 */
+	data class ConfirmRevert(
+		val undoable: Undoable,
+		val again: Boolean,
+	) : Notice {
+		/** What is moved, and how much of it is copied to do so. */
+		val moving: Change.Relocate get() = undoable.by as Change.Relocate
+	}
+
 	/** An action to be done once the user says yes: what it is called, and what it asks. */
 	data class ConfirmAction(
 		val label: String,

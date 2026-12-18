@@ -3141,17 +3141,27 @@ class InteractionTest {
 	}
 
 	@Test
-	fun filesOnTheClipboardHaveNoIconOnThem_WhereTheUserHasNotAskedForOne() {
+	fun filesOnTheClipboardHaveAnIconOnThem_UnlessTheUserHasTurnedItOff() {
 		val clipboard = MemoryFileClipboard()
 
+		fun ComposeUiTest.marked() =
+			onAllNodes(hasTestTag("clipped:cut:todo.txt")).fetchSemanticsNodes().size
+
 		clipboard.put(FileClip(persistentListOf(work.resolve("todo.txt")), cut = true))
+		// As the preferences are at first.
 		picking(Choosing.Exploring(), clipboard = clipboard) { session ->
 			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.clip != null }
 			waitForIdle()
-			assertEquals(
-				0,
-				onAllNodes(hasTestTag("clipped:cut:todo.txt")).fetchSemanticsNodes().size,
-			)
+			assertEquals(1, marked())
+		}
+		picking(
+			Choosing.Exploring(),
+			clipboard = clipboard,
+			marks = ClipMarks(cutIcon = false, copyIcon = false),
+		) { session ->
+			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.clip != null }
+			waitForIdle()
+			assertEquals(0, marked())
 		}
 	}
 

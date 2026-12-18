@@ -344,7 +344,7 @@ class SettingsViewTest {
 		}
 
 	@Test
-	fun theDisplayPageSaysHowFilesOnTheClipboardAreMarked_FadedWhereCutAtFirst() =
+	fun theDisplayPageSaysHowFilesOnTheClipboardAreMarked_EveryMarkOnAtFirst() =
 		// Tall enough that the page's every section is in the window, to be pressed.
 		runDesktopComposeUiTest(1024, 2400) {
 			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Display))
@@ -355,9 +355,9 @@ class SettingsViewTest {
 				}
 			}
 
-			// As other file managers have it: a file cut fades, and nothing is drawn on one.
+			// A file cut fades, as other file managers have it, and one cut or copied has an icon on it.
 			assertEquals(
-				ClipMarks(cutFades = true, cutIcon = false, copyIcon = false),
+				ClipMarks(cutFades = true, cutIcon = true, copyIcon = true),
 				settings.clipMarks,
 			)
 
@@ -366,7 +366,7 @@ class SettingsViewTest {
 				waitForIdle()
 			}
 			assertEquals(
-				ClipMarks(cutFades = false, cutIcon = true, copyIcon = true),
+				ClipMarks(cutFades = false, cutIcon = false, copyIcon = false),
 				settings.clipMarks,
 			)
 			assertEquals(settings.clipMarks, settings.over(Preferences.DEFAULT).clipMarks)

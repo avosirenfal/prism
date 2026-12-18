@@ -306,32 +306,8 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 				),
 			)
 		is BrowserEvent.Measured -> Step(state.copy(whole = event.whole))
-		BrowserEvent.Undone ->
-			state.changes.undo.lastOrNull()?.let {
-				state
-					.copy(
-						changes =
-							state.changes.copy(
-								undo =
-									state.changes.undo
-										.dropLast(1)
-										.toPersistentList(),
-							),
-					).making(it.by, Doing.Undo(it.done))
-			} ?: Step(state)
-		BrowserEvent.Redone ->
-			state.changes.redo.lastOrNull()?.let {
-				state
-					.copy(
-						changes =
-							state.changes.copy(
-								redo =
-									state.changes.redo
-										.dropLast(1)
-										.toPersistentList(),
-							),
-					).making(it.by, Doing.Redo(it.done))
-			} ?: Step(state)
+		BrowserEvent.Undone -> state.reverting(again = false, sure = false)
+		BrowserEvent.Redone -> state.reverting(again = true, sure = false)
 		is BrowserEvent.StartedRenaming -> Step(state.renaming(event.row))
 		is BrowserEvent.RenameTyped ->
 			Step(
@@ -668,6 +644,8 @@ private fun noticed(state: BrowserState, notice: Notice, event: BrowserEvent): S
 						state.copy(notice = null).aliasing(notice.name, notice.query)
 					else
 						Step(state)
+				is Notice.ConfirmRevert ->
+					state.copy(notice = null).reverting(notice.again, sure = true)
 				is Notice.ConfirmAction ->
 					state.pending?.let { state.copy(notice = null).doing(it.copy(confirmed = true)) }
 						?: Step(state.copy(notice = null))
@@ -2512,6 +2490,27 @@ private fun BrowserState.renamed(): Step {
 			}
 	}
 }
+
+/**
+ * The last change taken back, or, [again], the last taken back made again. One that would copy more than
+ * [CONFIRMED_OVER] to another volume (a large move to one, undone) is asked about first, unless the user is [sure]: it
+ * takes as long as the move did, and Ctrl+Z is easily pressed.
+ */
+private fun BrowserState.reverting(again: Boolean, sure: Boolean): Step {
+	val kept = if (again) changes.redo else changes.undo
+	val last = kept.lastOrNull() ?: return Step(this)
+	val rest = kept.dropLast(1).toPersistentList()
+
+	return if (!sure && ((last.by as? Change.Relocate)?.carried ?: 0) > CONFIRMED_OVER)
+		Step(copy(notice = Notice.ConfirmRevert(last, again)))
+	else if (again)
+		copy(changes = changes.copy(redo = rest)).making(last.by, Doing.Redo(last.done))
+	else
+		copy(changes = changes.copy(undo = rest)).making(last.by, Doing.Undo(last.done))
+}
+
+/** How many bytes a move taken back may copy to another volume without being asked about first: 100 MB. */
+const val CONFIRMED_OVER = 100L * 1024 * 1024
 
 /** [change] asked of the disk, for [doing]: shown as under way until it is made, where it is one that may take long. */
 private fun BrowserState.making(change: Change, doing: Doing = Doing.New): Step =

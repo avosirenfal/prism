@@ -666,13 +666,25 @@ What the disk does (`Hauling`, browser/source.kt), for a move, a move undone, an
 - **What is carried is counted first** ("Counting…"), every source of the change together, so that what is said is a
   share of all of it and not of one entry.
 - **A copy keeps what the file had:** its owner and group where prism may give them, its permissions, its extended
-  attributes, its dates (a folder's too, set once it is full); a link is copied as the link it is.
+  attributes, its dates (a folder's too, set once it is full); a link is copied as the link it is. On macOS the
+  extended attributes are where a file's resource fork, its tags and what Finder keeps of it are, and when it was made
+  is kept too. Its access control list and its flags (locked, hidden) are not: not done yet.
 - **Each entry is either where it was or where it was going.** One whose copy fails, or is stopped, has what was
   copied of it removed again, and stays where it was; one already across stays across.
 
 Cancel (or Escape) stops it between one piece of a file and the next (eight megabytes at most). Nothing is then said
 to have failed; what had gone across before is taken back by an undo, as the whole move would have been
 (`ChangeResult.Partly`). The same is so of a move that fails part of the way (a full disk), and why is said.
+
+Counting is a walk of what is carried that reads each entry's size and no file: about half a million entries a second
+once the system has them in memory, and as fast as the drive gives up its folders where it has not (a fifth of that
+on the first read of an SSD's; a disk that spins, far less).
+
+What takes a move back says how much was copied to make it (`Change.Relocate.carried`; nothing, for a rename). Undone
+(Ctrl+Z), or made again once undone, a move that copied more than 100 MB to another volume is asked about first
+("Undo moving “Album”?", `Notice.ConfirmRevert`, `CONFIRMED_OVER`): it copies as much back, and takes as long. Until
+it is answered nothing is done, and the move is still there to undo. A rename, a small move and a copy (which is
+undone by the trash) are taken back at once.
 
 The move is not the window's. It is begun for whichever window asked, and finished though that window is closed,
 and though every window is: a prism with no window left stays until it is done (`Unfinished`). Closing a window stops

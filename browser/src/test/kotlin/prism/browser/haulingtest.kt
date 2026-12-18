@@ -1,5 +1,6 @@
 package prism.browser
 
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
@@ -28,7 +29,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import prism.desktop.erased
@@ -55,17 +55,38 @@ class HaulingTest {
 		made.filter { it.exists() }.forEach(::erased)
 	}
 
-	/** A folder on another volume than [work]'s; the test is skipped where there is none. */
-	private fun elsewhere(): Path {
+	@TempDir
+	lateinit var beside: Path
+
+	/** Somewhere a move from [work] is carried to, and the disk that moves there. */
+	private data class Far(
+		val folder: Path,
+		val disk: Disk,
+	)
+
+	/**
+	 * Another volume than [work]'s, where the machine has one to write to (shared memory, on most Linux machines),
+	 * moved to by the disk as it is; and, where it has none (a Mac), a folder beside it, moved to by a disk whose
+	 * renames are refused as the system refuses one between volumes.
+	 */
+	private fun far(): Far {
 		val shared = Path.of("/dev/shm")
 
-		assumeTrue(
-			Files.isDirectory(shared) && Files.isWritable(shared) &&
-				Files.getAttribute(shared, "unix:dev") != Files.getAttribute(work, "unix:dev"),
+		return if (
+			Files.isDirectory(shared) &&
+			Files.isWritable(shared) &&
+			Files.getAttribute(shared, "unix:dev") != Files.getAttribute(work, "unix:dev")
 		)
-
-		return Files.createTempDirectory(shared, "prism-hauling").also(made::add)
+			Far(Files.createTempDirectory(shared, "prism-hauling").also(made::add), disk)
+		else
+			Far(beside, apart())
 	}
+
+	/** A disk every rename of which is refused, as between volumes: what it moves, it carries. */
+	private fun apart(): Disk =
+		JvmDisk(FreedesktopTrash(bin)) { from, to ->
+			throw AtomicMoveNotSupportedException(from.toString(), to.toString(), "Not one volume")
+		}
 
 	/** Who watches a change: what it was told, and [then] done at each thing told, with how to stop it. */
 	private class Watching(
@@ -109,14 +130,15 @@ class HaulingTest {
 
 	@Test
 	fun aFolderWithFilesInItIsMovedToAnotherVolumeAsItWasAndMovedBackByItsUndo() {
-		val far = elsewhere()
+		val (far, disk) = far()
 		val album = album()
 		val watching = Watching()
 		val moved = disk.make(Change.Move(listOf(album).toPersistentList(), far), watching)
 		val there = far.resolve("Album")
 
+		// What takes it back says how much it would copy to do so.
 		assertEquals(
-			ChangeResult.Done(Change.Relocate(listOf(Moved(there, album)).toPersistentList())),
+			ChangeResult.Done(Change.Relocate(listOf(Moved(there, album)).toPersistentList(), 6)),
 			moved,
 		)
 		assertFalse(album.exists())
@@ -148,11 +170,29 @@ class HaulingTest {
 
 		// The undo is a move to another volume as well.
 		assertEquals(
-			ChangeResult.Done(Change.Relocate(listOf(Moved(album, there)).toPersistentList())),
+			ChangeResult.Done(Change.Relocate(listOf(Moved(album, there)).toPersistentList(), 6)),
 			disk.make((moved as ChangeResult.Done).undo),
 		)
 		assertEquals("two", album.resolve("deep/er/two.txt").readText())
 		assertFalse(there.exists())
+	}
+
+	@Test
+	fun whereverARenameIsRefusedAsBetweenVolumesTheEntryIsCarriedInstead() {
+		val album = album()
+		val there = beside.resolve("Album")
+
+		assertEquals(
+			ChangeResult.Done(Change.Relocate(listOf(Moved(there, album)).toPersistentList(), 6)),
+			apart().make(Change.Move(listOf(album).toPersistentList(), beside)),
+		)
+		assertFalse(album.exists())
+		assertEquals("two", there.resolve("deep/er/two.txt").readText())
+		assertEquals(Path.of("one.txt"), Files.readSymbolicLink(there.resolve("link")))
+		assertEquals(
+			1_000_000_000_000,
+			Files.getLastModifiedTime(there.resolve("one.txt")).toMillis(),
+		)
 	}
 
 	@Test
@@ -189,7 +229,7 @@ class HaulingTest {
 
 	@Test
 	fun aMoveStoppedPartOfTheWayLeavesEachEntryWhereItWasOrWhereItWasGoing() {
-		val far = elsewhere()
+		val (far, disk) = far()
 		val first = work.resolve("first").createDirectories()
 		val second = work.resolve("second").createDirectories()
 
@@ -206,7 +246,10 @@ class HaulingTest {
 
 		assertEquals(
 			ChangeResult.Partly(
-				Change.Relocate(listOf(Moved(far.resolve("first"), first)).toPersistentList()),
+				Change.Relocate(
+					listOf(Moved(far.resolve("first"), first)).toPersistentList(),
+					1000,
+				),
 				null,
 			),
 			disk.make(Change.Move(listOf(first, second).toPersistentList(), far), watching),
@@ -340,6 +383,75 @@ class HaulingTest {
 		assertEquals(persistentListOf<Work>(), failed.running)
 		assertEquals("No space left on device", (failed.notice as Notice.Failed).why)
 		assertTrue(failed.changes.undo.isEmpty())
+	}
+
+	@Test
+	fun aLargeMoveToAnotherVolumeIsUndoneAndRedoneOnlyOnceTheUserSaysSo() {
+		val album = work.resolve("Album")
+		val into = work.resolve("Into").createDirectories()
+		val move = Change.Move(listOf(album).toPersistentList(), into)
+
+		fun back(carried: Long) =
+			Change.Relocate(
+				listOf(Moved(into.resolve("Album"), album)).toPersistentList(),
+				carried,
+			)
+
+		fun having(undoable: Undoable, again: Boolean = false): BrowserState =
+			explorerOf(into).let {
+				it.copy(
+					changes =
+						if (again)
+							Changes(redo = persistentListOf(undoable))
+						else
+							Changes(undo = persistentListOf(undoable)),
+				)
+			}
+
+		// A rename, and a small move to another volume, are taken back at once.
+		for (carried in listOf(0L, CONFIRMED_OVER)) {
+			val small = Undoable(move, back(carried))
+			val undone = step(having(small), BrowserEvent.Undone)
+
+			assertNull(undone.state.notice)
+			assertEquals(
+				listOf<Effect>(Effect.Make(small.by, Doing.Undo(move))),
+				undone.effects,
+			)
+		}
+
+		// A large one is asked about, and nothing is done, nor forgotten, until it is answered.
+		val large = Undoable(move, back(CONFIRMED_OVER + 1))
+		val asked = step(having(large), BrowserEvent.Undone)
+
+		assertEquals(Notice.ConfirmRevert(large, again = false), asked.state.notice)
+		assertEquals(emptyList<Effect>(), asked.effects)
+		assertEquals(listOf(large), asked.state.changes.undo)
+
+		val refused = step(asked.state, BrowserEvent.Dismissed)
+
+		assertNull(refused.state.notice)
+		assertEquals(emptyList<Effect>(), refused.effects)
+		assertEquals(listOf(large), refused.state.changes.undo)
+
+		val agreed = step(asked.state, BrowserEvent.Confirmed)
+
+		assertNull(agreed.state.notice)
+		assertEquals(listOf<Effect>(Effect.Make(large.by, Doing.Undo(move))), agreed.effects)
+		assertTrue(
+			agreed.state.changes.undo
+				.isEmpty(),
+		)
+
+		// Taken back, making it again is as large a move, and asked about as well.
+		val again = step(having(large, again = true), BrowserEvent.Redone)
+
+		assertEquals(Notice.ConfirmRevert(large, again = true), again.state.notice)
+		assertEquals(emptyList<Effect>(), again.effects)
+		assertEquals(
+			listOf<Effect>(Effect.Make(large.by, Doing.Redo(move))),
+			step(again.state, BrowserEvent.Confirmed).effects,
+		)
 	}
 
 	@Test

@@ -4040,6 +4040,25 @@ private fun wordsOf(notice: Notice): Words =
 		is Notice.Asking -> Words(notice.prompt, "", "OK", "Cancel")
 		is Notice.NamingAlias -> Words("Save as alias", "", "Save", "Cancel")
 		is Notice.ConfirmAction -> Words(notice.label, notice.question, notice.label, "Cancel")
+		is Notice.ConfirmRevert -> {
+			val what = countOf(notice.moving.moves.map { it.from })
+			val size = sizeOf(notice.moving.carried)
+
+			if (notice.again)
+				Words(
+					"Redo moving $what?",
+					"This copies $size to another volume again, which may take a while.",
+					"Redo move",
+					"Cancel",
+				)
+			else
+				Words(
+					"Undo moving $what?",
+					"This copies $size back to the volume it came from, which may take a while.",
+					"Undo move",
+					"Cancel",
+				)
+		}
 		is Notice.PastingFile -> Words("Paste as file", "", "Save", "Cancel")
 	}
 

@@ -1362,9 +1362,14 @@ sealed interface Change {
 		val into: Path,
 	) : Change
 
-	/** Each of [moves] moved exactly where it says, never over something there: what undoes a move. */
+	/**
+	 * Each of [moves] moved exactly where it says, never over something there: what undoes a move. Where the move it
+	 * undoes copied files to another volume, [carried] is how many bytes of them: what making this copies back, which
+	 * is asked about first where it is a great deal.
+	 */
 	data class Relocate(
 		val moves: PersistentList<Moved>,
+		val carried: Long = 0,
 	) : Change
 }
 
