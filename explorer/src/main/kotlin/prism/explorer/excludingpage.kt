@@ -58,6 +58,7 @@ import prism.browser.LocalPalette
 import prism.browser.LocalType
 import prism.browser.Notice
 import prism.browser.Palette
+import prism.browser.ProgressBar
 import prism.browser.PushButton
 import prism.browser.QueryColouring
 import prism.browser.Segmented
@@ -235,21 +236,7 @@ private fun Rebuilding(
 						Text(it, style = type.muted, modifier = Modifier.testTag("index-state-detail"))
 					}
 					if (reading != null)
-						Box(
-							Modifier
-								.fillMaxWidth()
-								.height(PROGRESS_HEIGHT)
-								.clip(RoundedCornerShape(PROGRESS_HEIGHT))
-								.background(palette.border)
-								.testTag("index-progress"),
-						) {
-							Box(
-								Modifier
-									.fillMaxWidth(reading.fraction ?: 0f)
-									.fillMaxHeight()
-									.background(palette.accent),
-							)
-						}
+						ProgressBar(reading.fraction ?: 0f, Modifier.testTag("index-progress"))
 					IndexFileLine(source.file, home, onShowFile)
 				}
 				Row(
@@ -485,8 +472,6 @@ private fun Upkeeping(upkeep: IndexUpkeep, onUpkeep: (IndexUpkeep) -> Unit) {
 		}
 	}
 }
-
-private val PROGRESS_HEIGHT = 4.dp
 
 /** The field a rule is typed into, what it is to do, and what adds it; under them, how it reads, or why it does not. */
 @Composable

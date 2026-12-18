@@ -895,6 +895,12 @@ sealed interface Answer : Input {
 		val line: String,
 	) : Answer
 
+	/** How far [task] has come. */
+	data class Progressed(
+		val task: Task,
+		val progress: Progress,
+	) : Answer
+
 	/** A folder made for [pending]'s command to work in, which is its `{temp}`. */
 	data class ScratchMade(
 		val folder: Path,
@@ -1092,14 +1098,63 @@ sealed interface Task {
 	) : Task {
 		override val label: String get() = "Loading ${placed.title}"
 	}
+
+	/**
+	 * Files being moved or copied, which takes as long as there is to carry where they go to another volume. Unlike a
+	 * command, it is not the window's: begun, it goes on though the window is closed, and ends only when stopped.
+	 */
+	data class Carrying(
+		val change: Change,
+		override val label: String,
+	) : Task
+
+	companion object {
+		/** The task making [change] is, where it is one that is shown and can be stopped: a move, or a copy. */
+		fun carrying(change: Change): Carrying? =
+			when (change) {
+				is Change.Move -> "Moving ${countOf(change.sources)}"
+				is Change.Relocate -> "Moving ${countOf(change.moves.map { it.from })}"
+				is Change.Copy -> "Copying ${countOf(change.sources)}"
+				is Change.Rename, is Change.Trash, is Change.PutBack, is Change.MakeFolder,
+				is Change.RemoveFolder, is Change.MakeFile, is Change.RemoveFile, is Change.Pasted,
+				is Change.Link,
+				-> null
+			}?.let { Carrying(change, it) }
+	}
 }
 
-/** A task under way: what it has written so far (its last lines), and whether the user has asked for it to stop. */
+/** How far files being carried to another volume have come. */
+@Immutable
+sealed interface Progress {
+	/** What there is to carry is being counted. */
+	data object Measuring : Progress
+
+	/** [done] bytes of [of] are where they are going, and the file called [name] is being carried now. */
+	data class Carried(
+		val done: Long,
+		val of: Long,
+		val name: String,
+	) : Progress {
+		/** The share of it done, from none to all. */
+		val fraction: Float
+			get() =
+				if (of <= 0)
+					1f
+				else
+					(done.toDouble() / of).toFloat().coerceIn(0f, 1f)
+	}
+}
+
+/**
+ * A task under way: what it has written so far (its last lines), how far it has come, where it says, and whether the
+ * user has asked for it to stop.
+ */
 @Immutable
 data class Work(
 	val task: Task,
 	val said: PersistentList<String> = persistentListOf(),
 	val stopping: Boolean = false,
+	val progress: Progress? = null,
 ) {
 	/** This, having written [line]: the latest lines are kept, which are what a person waiting reads. */
 	fun saying(line: String): Work =
@@ -1354,6 +1409,16 @@ sealed interface ChangeResult {
 	/** Not done, or not all of it: why, as the system said. */
 	data class Failed(
 		val why: String,
+	) : ChangeResult
+
+	/**
+	 * Ended before all of it was done: stopped by the user, where [why] is null, or failed, for [why]. Each entry is
+	 * either where it was or where it was going, whole, and never part of it in both: [undo] takes back those that
+	 * went, where any did.
+	 */
+	data class Partly(
+		val undo: Change?,
+		val why: String?,
 	) : ChangeResult
 
 	/**

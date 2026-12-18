@@ -1,16 +1,21 @@
 package prism.browser
 
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.file.AccessDeniedException
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.ClosedWatchServiceException
 import java.nio.file.DirectoryIteratorException
 import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileSystems
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.StandardWatchEventKinds.ENTRY_CREATE
@@ -18,12 +23,18 @@ import java.nio.file.StandardWatchEventKinds.ENTRY_DELETE
 import java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY
 import java.nio.file.WatchKey
 import java.nio.file.WatchService
+import java.nio.file.attribute.BasicFileAttributeView
 import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileAttribute
+import java.nio.file.attribute.PosixFilePermissions
+import java.nio.file.attribute.UserDefinedFileAttributeView
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.Path
 import kotlin.io.path.exists
@@ -103,6 +114,13 @@ interface Disk {
 
 	/** [change] made, and what came of it. A paste ([Change.Pasted]) is not the disk's alone: it is [write]'s. */
 	fun make(change: Change): ChangeResult
+
+	/**
+	 * As [make], watched: a disk that carries files a piece at a time tells [watch] how to stop it and how far it has
+	 * come. Stopped, it leaves each entry where it was or where it was going, and answers with what it did
+	 * ([ChangeResult.Partly]). A disk that makes a change all at once has nothing to tell.
+	 */
+	fun make(change: Change, watch: Watch): ChangeResult = make(change)
 
 	/**
 	 * A new file made at [path], holding [bytes]: never over what is there, and there whole or not at all, so that
@@ -451,7 +469,9 @@ fun Services.answer(
 				asking.change,
 				when (val change = asking.change) {
 					is Change.Pasted -> pasted(change)
-					else -> disk.make(change)
+					else ->
+						Task.carrying(change)?.let { disk.make(change, watching(it)) }
+							?: disk.make(change)
 				},
 				asking.doing,
 			)
@@ -610,68 +630,75 @@ class JvmDisk(
 
 	override fun look(paths: List<Path>): Map<Path, Found> = paths.associateWith(::foundAt)
 
+	override fun make(change: Change): ChangeResult = make(change, Watch.NONE)
+
 	/**
 	 * [change] made, answered with what undoes it. An entry trashed is put back from where the trash keeps it; trashing
-	 * several stops at the first that fails, and what was trashed before it is still put back by the undo.
+	 * several stops at the first that fails, and what was trashed before it is still put back by the undo. Entries
+	 * moved or copied go one after another ([Hauling]), until one fails or [watch] stops them.
 	 */
-	override fun make(change: Change): ChangeResult =
-		if (change is Change.Trash)
-			trashed(change.paths)
-		else
-			attempted {
-				when (change) {
-					// Never over what is there: the JVM refuses to move onto an existing entry without being told to.
-					is Change.Rename -> Change.Rename(Files.move(change.from, change.to), change.from)
-					is Change.MakeFolder -> Change.RemoveFolder(Files.createDirectory(change.path))
-					// Only an empty folder: what is in it would be lost, and an undo should lose nothing.
-					is Change.RemoveFolder -> Change.MakeFolder(change.path.also(Files::delete))
-					// Answered apart, below: a trash is not every path's to go to.
-					is Change.Trash -> error("trashed apart")
-					is Change.PutBack ->
-						Change.Trash(
-							change.entries.map(trash::putBack).toPersistentList(),
-						)
-					is Change.MakeFile -> Change.RemoveFile(Files.createFile(change.path))
-					// Answered apart, by write: what is written is the clipboard's, which the disk does not read.
-					is Change.Pasted -> error("written apart")
-					// Only an empty file: what was written into it since would be lost.
-					is Change.RemoveFile -> {
-						if (Files.size(change.path) != 0L)
-							throw IOException("“${change.path.fileName}” is no longer empty.")
-						Files.delete(change.path)
-						Change.MakeFile(change.path)
+	override fun make(change: Change, watch: Watch): ChangeResult =
+		when (change) {
+			is Change.Trash -> trashed(change.paths)
+			// What undoes copies is trashing them, which can be undone in turn.
+			is Change.Copy ->
+				Hauling(change.sources, watch).each(Change::Trash) { source ->
+					refuseInto(source, change.into)
+					change.into.resolve(freeName(change.into, source.fileName.toString())).takeIf {
+						copied(source, it)
 					}
-					// What undoes copies is trashing them, which can be undone in turn; links likewise.
-					is Change.Copy ->
-						Change.Trash(
-							change.sources
-								.map {
-									copied(it, change.into)
-								}.toPersistentList(),
+				}
+			is Change.Move ->
+				Hauling(change.sources.filter { it.parent != change.into }, watch)
+					.each(Change::Relocate) { source ->
+						refuseInto(source, change.into)
+						moved(
+							source,
+							change.into.resolve(freeName(change.into, source.fileName.toString())),
 						)
-					is Change.Link ->
-						Change.Trash(
-							change.sources
-								.map {
-									linked(it, change.into)
-								}.toPersistentList(),
-						)
-					is Change.Move ->
-						Change.Relocate(
-							change.sources
-								.filter { it.parent != change.into }
-								.map { Moved(moved(it, change.into), it) }
-								.toPersistentList(),
-						)
-					is Change.Relocate ->
-						Change.Relocate(
-							change.moves
-								.map {
-									Moved(Files.move(it.from, it.to), it.from)
-								}.toPersistentList(),
-						)
+					}
+			is Change.Relocate -> {
+				val to = change.moves.associate { it.from to it.to }
+
+				Hauling(change.moves.map { it.from }, watch).each(Change::Relocate) {
+					moved(it, to.getValue(it))
 				}
 			}
+			is Change.Rename, is Change.MakeFolder, is Change.RemoveFolder, is Change.PutBack,
+			is Change.MakeFile, is Change.Pasted, is Change.RemoveFile, is Change.Link,
+			->
+				attempted {
+					when (change) {
+						// Never over what is there: the JVM refuses to move onto an existing entry without being told to.
+						is Change.Rename -> Change.Rename(Files.move(change.from, change.to), change.from)
+						is Change.MakeFolder -> Change.RemoveFolder(Files.createDirectory(change.path))
+						// Only an empty folder: what is in it would be lost, and an undo should lose nothing.
+						is Change.RemoveFolder -> Change.MakeFolder(change.path.also(Files::delete))
+						is Change.PutBack ->
+							Change.Trash(
+								change.entries.map(trash::putBack).toPersistentList(),
+							)
+						is Change.MakeFile -> Change.RemoveFile(Files.createFile(change.path))
+						// Answered apart, by write: what is written is the clipboard's, which the disk does not read.
+						is Change.Pasted -> error("written apart")
+						// Only an empty file: what was written into it since would be lost.
+						is Change.RemoveFile -> {
+							if (Files.size(change.path) != 0L)
+								throw IOException("“${change.path.fileName}” is no longer empty.")
+							Files.delete(change.path)
+							Change.MakeFile(change.path)
+						}
+						// What undoes links is trashing them, as it is of copies.
+						is Change.Link ->
+							Change.Trash(
+								change.sources
+									.map {
+										linked(it, change.into)
+									}.toPersistentList(),
+							)
+					}
+				}
+		}
 
 	/**
 	 * [paths] moved each to its drive's trash, in turn, until one fails; those on a drive with no trash left as they
@@ -749,38 +776,12 @@ class JvmDisk(
 			Listing.Unreadable(failed.message ?: failed.toString())
 		}
 
-	/** [source] copied into [into], with all it holds, under a name free there; where it went. */
-	private fun copied(source: Path, into: Path): Path {
-		refuseInto(source, into)
-
-		val target = into.resolve(freeName(into, source.fileName.toString()))
-
-		Files.walk(source).use { entries ->
-			for (entry in entries)
-				Files.copy(
-					entry,
-					target.resolve(source.relativize(entry).toString()),
-					StandardCopyOption.COPY_ATTRIBUTES,
-					LinkOption.NOFOLLOW_LINKS,
-				)
-		}
-
-		return target
-	}
-
 	/** A link to [source] made in [into], under a name free there; where it was made. */
 	private fun linked(source: Path, into: Path): Path =
 		Files.createSymbolicLink(
 			into.resolve(freeLinkName(into, source.fileName.toString())),
 			source.toAbsolutePath(),
 		)
-
-	/** [source] moved into [into] under a name free there; where it went. */
-	private fun moved(source: Path, into: Path): Path {
-		refuseInto(source, into)
-
-		return Files.move(source, into.resolve(freeName(into, source.fileName.toString())))
-	}
 
 	/** A folder cannot go inside itself. */
 	private fun refuseInto(source: Path, into: Path) {
@@ -850,6 +851,365 @@ fun freeLinkName(folder: Path, name: String): String =
 		sequenceOf(name, "Link to $name") +
 			generateSequence(2) { it + 1 }.map { "Link to $name ($it)" }
 	).first { !Files.exists(folder.resolve(it), LinkOption.NOFOLLOW_LINKS) }
+
+/**
+ * [sources] moved or copied one after another, as `mv` and `cp` would: each is all where it was or all where it was
+ * going, whatever ends the work. An entry moved is renamed where that can be done, which takes no time, and otherwise
+ * (to another volume) copied whole and then removed from where it was. What is copied is counted first, so that
+ * [watch] is told how much of all of it is done; and [watch] can stop it, between one piece of a file and the next.
+ */
+private class Hauling(
+	private val sources: List<Path>,
+	private val watch: Watch,
+) {
+	private val stopped = AtomicBoolean(false)
+
+	// How large each source is, read once anything is to be copied: one moved by then is gone, and counts for nothing.
+	private val sizes: Map<Path, Long> by lazy {
+		watch.progressed(Progress.Measuring)
+		sources.associateWith(::measured)
+	}
+
+	// How much of it all is before each source.
+	private val before: Map<Path, Long> by lazy {
+		sources
+			.zip(
+				sources.runningFold(0L) { sum, source -> sum + sizes.getValue(source) },
+			).toMap()
+	}
+
+	private val told = AtomicLong(System.nanoTime() - TOLD_EVERY)
+
+	init {
+		watch.started { stopped.set(true) }
+	}
+
+	/** How it stands: what [went] so far, and why it [ended], where it has. */
+	private data class Going<T>(
+		val went: PersistentList<T> = persistentListOf(),
+		val ended: Ended? = null,
+	)
+
+	private sealed interface Ended {
+		data object Stopped : Ended
+
+		data class Failed(
+			val why: String,
+		) : Ended
+	}
+
+	/**
+	 * Each source given to [one] in turn, which answers with what it made of it, or with nothing where it was stopped;
+	 * until one fails, or it is stopped. What takes back those that went is [undo]'s.
+	 */
+	fun <T : Any> each(
+		undo: (PersistentList<T>) -> Change,
+		one: Hauling.(Path) -> T?,
+	): ChangeResult {
+		val gone =
+			sources.fold(Going<T>()) { going, source ->
+				when {
+					going.ended != null -> going
+					stopped.get() -> going.copy(ended = Ended.Stopped)
+					else ->
+						when (val made = tried { one(source) }) {
+							is Tried.Failed -> going.copy(ended = Ended.Failed(made.why))
+							is Tried.Did ->
+								made.value?.let { going.copy(went = (going.went + it).toPersistentList()) }
+									?: going.copy(ended = Ended.Stopped)
+						}
+				}
+			}
+
+		return when (val ended = gone.ended) {
+			null -> ChangeResult.Done(undo(gone.went))
+			else ->
+				ChangeResult.Partly(
+					gone.went.takeIf { it.isNotEmpty() }?.let(undo),
+					(ended as? Ended.Failed)?.why,
+				)
+		}
+	}
+
+	/**
+	 * [source] moved to [target], never over something there: renamed, or, where they are on different volumes,
+	 * copied and then removed. Where it went, or nothing where it was stopped, and is where it was.
+	 */
+	fun moved(source: Path, target: Path): Moved? {
+		// A rename goes over a file that is there without a word.
+		if (Files.exists(target, LinkOption.NOFOLLOW_LINKS))
+			throw FileAlreadyExistsException(target.toString())
+
+		return try {
+			Moved(Files.move(source, target, StandardCopyOption.ATOMIC_MOVE), source)
+		} catch (apart: AtomicMoveNotSupportedException) {
+			if (copied(source, target)) {
+				erased(source)
+				Moved(target, source)
+			} else {
+				null
+			}
+		}
+	}
+
+	/**
+	 * [source] copied to [target], with all it holds, a link as the link it is: whether it was, to its end. Stopped, or
+	 * failed, what was copied of it is removed again.
+	 */
+	fun copied(source: Path, target: Path): Boolean {
+		val start = before.getValue(source)
+		val all = sizes.values.sum()
+		val done = AtomicLong(0)
+
+		fun at(entry: Path): Path = target.resolve(source.relativize(entry).toString())
+
+		fun tell(entry: Path, bytes: Long, now: Boolean = false) {
+			val so = done.addAndGet(bytes)
+			val time = System.nanoTime()
+			val last = told.get()
+
+			if ((now || time - last >= TOLD_EVERY) && told.compareAndSet(last, time))
+				watch.progressed(
+					Progress.Carried(start + so, all, entry.fileName?.toString() ?: entry.toString()),
+				)
+		}
+
+		fun going(): FileVisitResult =
+			if (stopped.get())
+				FileVisitResult.TERMINATE
+			else
+				FileVisitResult.CONTINUE
+
+		try {
+			Files.walkFileTree(
+				source,
+				object : SimpleFileVisitor<Path>() {
+					override fun preVisitDirectory(
+						dir: Path,
+						read: BasicFileAttributes,
+					): FileVisitResult {
+						if (stopped.get())
+							return FileVisitResult.TERMINATE
+
+						Files.createDirectory(at(dir))
+						// Each source is told of as it is begun, however lately the last was.
+						if (dir == source)
+							tell(dir, 0, now = true)
+
+						return FileVisitResult.CONTINUE
+					}
+
+					override fun visitFile(file: Path, read: BasicFileAttributes): FileVisitResult {
+						if (stopped.get())
+							return FileVisitResult.TERMINATE
+
+						tell(file, 0, now = file == source)
+						if (read.isRegularFile)
+							poured(file, at(file)) { tell(file, it) }
+						else
+							Files.copy(
+								file,
+								at(file),
+								StandardCopyOption.COPY_ATTRIBUTES,
+								LinkOption.NOFOLLOW_LINKS,
+							)
+
+						return going()
+					}
+
+					// A folder is given what its source had once it is full: before, it could not be written into
+					// where its source cannot, and each entry made in it would change its date.
+					override fun postVisitDirectory(dir: Path, failed: IOException?): FileVisitResult {
+						if (failed != null)
+							throw failed
+						attributed(dir, at(dir))
+
+						return going()
+					}
+				},
+			)
+		} catch (failed: IOException) {
+			// But where it failed for something being at the target already, which is not this copy's to remove.
+			if ((failed as? FileAlreadyExistsException)?.file != target.toString())
+				cleared(target, failed)
+			throw failed
+		}
+
+		if (stopped.get())
+			cleared(target, null)
+
+		return !stopped.get()
+	}
+
+	/**
+	 * [file]'s bytes written to a new file at [to], a piece at a time, [carried] told of each, until it is all there or
+	 * the work is stopped; then given what [file] had. Nobody else reads it while it is being written.
+	 */
+	private fun poured(file: Path, to: Path, carried: (Long) -> Unit) {
+		FileChannel.open(file, StandardOpenOption.READ).use { from ->
+			FileChannel
+				.open(
+					to,
+					setOf(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
+					*OWNERS_ALONE,
+				).use { into ->
+					val size = from.size()
+
+					tailrec fun pour(at: Long) {
+						if (at >= size || stopped.get())
+							return
+
+						val went = from.transferTo(at, minOf(PIECE, size - at), into)
+
+						// A file cut short while it is read has no more to give.
+						if (went <= 0)
+							return
+						carried(went)
+						pour(at + went)
+					}
+
+					pour(0)
+				}
+		}
+		if (!stopped.get())
+			attributed(file, to)
+	}
+
+	/** What was copied to [target] removed again, the copy having ended early; [because] is why, where it failed. */
+	private fun cleared(target: Path, because: IOException?) {
+		try {
+			if (Files.exists(target, LinkOption.NOFOLLOW_LINKS))
+				erased(target)
+		} catch (left: IOException) {
+			// What ended the copy is what is said; that part of it is left behind is said with it.
+			because?.addSuppressed(left) ?: throw left
+		}
+	}
+
+	private companion object {
+		/** How much of a file is carried at once: what a stop waits for, at most. */
+		const val PIECE = 8L * 1024 * 1024
+
+		/** How often, in nanoseconds, whoever watches is told how far it has come. */
+		const val TOLD_EVERY = 50_000_000L
+
+		/** A file being written is its owner's alone until it is given what its source had. */
+		val OWNERS_ALONE: Array<FileAttribute<*>> =
+			if ("posix" in FileSystems.getDefault().supportedFileAttributeViews())
+				arrayOf(
+					PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
+				)
+			else
+				emptyArray()
+	}
+}
+
+/** How many bytes the files at and under [path] hold; what cannot be read, or is gone, counts for nothing. */
+private fun measured(path: Path): Long {
+	val bytes = AtomicLong(0)
+
+	try {
+		Files.walkFileTree(
+			path,
+			object : SimpleFileVisitor<Path>() {
+				override fun visitFile(file: Path, read: BasicFileAttributes): FileVisitResult {
+					if (read.isRegularFile)
+						bytes.addAndGet(read.size())
+
+					return FileVisitResult.CONTINUE
+				}
+
+				override fun visitFileFailed(file: Path, failed: IOException): FileVisitResult =
+					FileVisitResult.CONTINUE
+			},
+		)
+	} catch (unread: IOException) {
+		// Counted as far as it could be.
+	}
+
+	return bytes.get()
+}
+
+/**
+ * [target] given what [source] has that a copy of it keeps, as `mv` to another volume keeps it: its owner and group
+ * (where prism may give them), its permissions, its extended attributes and its dates. What the volume it is on has
+ * no way to keep (a FAT drive has no owners) is left as the volume made it.
+ */
+private fun attributed(source: Path, target: Path) {
+	fun kept(work: () -> Unit) {
+		try {
+			work()
+		} catch (refused: IOException) {
+			// Not this volume's to keep.
+		} catch (unknown: UnsupportedOperationException) {
+			// Not this platform's.
+		} catch (unknown: IllegalArgumentException) {
+			// Not this platform's.
+		}
+	}
+
+	// The owner before the permissions: changing it clears the bits that run a program as its owner.
+	listOf("unix:uid", "unix:gid").forEach { name ->
+		kept {
+			Files.setAttribute(
+				target,
+				name,
+				Files.getAttribute(source, name, LinkOption.NOFOLLOW_LINKS),
+				LinkOption.NOFOLLOW_LINKS,
+			)
+		}
+	}
+	kept {
+		Files.setAttribute(
+			target,
+			"unix:mode",
+			(Files.getAttribute(source, "unix:mode", LinkOption.NOFOLLOW_LINKS) as Int) and
+				PERMISSION_BITS,
+			LinkOption.NOFOLLOW_LINKS,
+		)
+	}
+	kept {
+		val from =
+			Files.getFileAttributeView(
+				source,
+				UserDefinedFileAttributeView::class.java,
+				LinkOption.NOFOLLOW_LINKS,
+			)
+
+		val to =
+			Files.getFileAttributeView(
+				target,
+				UserDefinedFileAttributeView::class.java,
+				LinkOption.NOFOLLOW_LINKS,
+			)
+
+		if (from != null && to != null)
+			from.list().forEach { name ->
+				val value = ByteBuffer.allocate(from.size(name))
+
+				from.read(name, value)
+				to.write(name, value.flip())
+			}
+	}
+	kept {
+		val read =
+			Files.readAttributes(
+				source,
+				BasicFileAttributes::class.java,
+				LinkOption.NOFOLLOW_LINKS,
+			)
+
+		Files
+			.getFileAttributeView(
+				target,
+				BasicFileAttributeView::class.java,
+				LinkOption.NOFOLLOW_LINKS,
+			).setTimes(read.lastModifiedTime(), read.lastAccessTime(), null)
+	}
+}
+
+/** The bits of a file's mode that are its permissions, and not what kind of file it is. */
+private const val PERMISSION_BITS = 0xFFF
 
 /** What came of work on the disk: what it gave, or why it was not done, in the words a person reads. */
 @Value

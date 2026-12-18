@@ -319,6 +319,8 @@ class LauncherSession(
 		return when (val result = disk.make(Change.Trash(listOf(path).toPersistentList()))) {
 			is ChangeResult.Done -> LauncherNotice.Done("Moved “$name” to the trash.")
 			is ChangeResult.Failed -> failed(result.why)
+			// Not what a trash answers with: only a move or a copy is ended part of the way.
+			is ChangeResult.Partly -> failed(result.why ?: "It was stopped.")
 			is ChangeResult.Trashed ->
 				when {
 					result.failed != null -> failed(result.failed.orEmpty())

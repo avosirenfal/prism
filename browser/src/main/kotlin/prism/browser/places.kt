@@ -323,6 +323,9 @@ interface Watch {
 	/** A line it wrote: to standard error where [error], and otherwise to its output. */
 	fun said(line: String, error: Boolean) = Unit
 
+	/** How far it has come, where it is something that can say. */
+	fun progressed(progress: Progress) = Unit
+
 	companion object {
 		/** Nobody watching. */
 		val NONE = object : Watch {}

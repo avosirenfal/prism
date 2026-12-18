@@ -328,7 +328,10 @@ class Session(
 			try {
 				awaitCancellation()
 			} finally {
-				stops.guarded { running.values.toList() }.forEach { it() }
+				// But for files being moved or copied, which are finished though the window is gone.
+				stops
+					.guarded { running.filterKeys { it !is Task.Carrying }.values.toList() }
+					.forEach { it() }
 				temps.forEach(services.temps::remove)
 				// The folders it went to that are not written yet, written.
 				services.recents.flush(clock())
@@ -610,6 +613,10 @@ class Session(
 				if (error || task is Task.Running)
 					inputs.trySend(Answer.Said(task, line))
 			}
+
+			override fun progressed(progress: Progress) {
+				inputs.trySend(Answer.Progressed(task, progress))
+			}
 		}
 
 	/**
@@ -643,6 +650,7 @@ class Session(
 			when (asking) {
 				is Effect.Run -> Task.Running(asking.job)
 				is Effect.ListPlace -> Task.Listing(asking.placed)
+				is Effect.Make -> Task.carrying(asking.change)
 				else -> null
 			}?.let {
 				stops.guarded {

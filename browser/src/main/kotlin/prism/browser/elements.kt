@@ -1331,6 +1331,25 @@ fun <T> Tabs(
 	}
 }
 
+/** Something under way whose end is in sight: a track, filled as far as [fraction] of it is done. */
+@Composable
+fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
+	val palette = LocalPalette.current
+
+	Box(
+		modifier
+			.fillMaxWidth()
+			.height(PROGRESS_HEIGHT)
+			.clip(RoundedCornerShape(PROGRESS_HEIGHT))
+			.background(palette.border)
+			.semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) },
+	) {
+		Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(palette.accent))
+	}
+}
+
+private val PROGRESS_HEIGHT = 4.dp
+
 /** Whether what moves for its own sake (a spinner) moves: not where the view is drawn to be looked at once, or tested. */
 val LocalMotion = staticCompositionLocalOf { true }
 

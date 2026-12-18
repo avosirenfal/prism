@@ -651,6 +651,33 @@ prism's own with no key held, a move within a volume and a copy across one. A mo
 application's to make; prism reads its folder again afterwards, and deletes nothing itself. docs/platform.md follows a
 drag through, and says what each platform does with it.
 
+## Moving and copying, to another volume too
+
+A folder is cut on one partition (Ctrl+X) and pasted on another (Ctrl+V). It goes as `mv` would take it: the folder
+and all it holds are copied to where they were pasted, and then removed from where they were. While that goes on, a
+modal over the window says what is moved ("Moving “Album”…"), how much of it is across ("1.2 GB of 3.4 GB", over a
+bar), and which file is being carried now; it goes when the move ends. A move that is done at once (within a volume,
+which is a rename) shows nothing, since the modal waits a moment before it is drawn, as it does for a command.
+
+What the disk does (`Hauling`, browser/source.kt), for a move, a move undone, and a copy:
+
+- **A move is tried as a rename first.** Where the system says the two are on different volumes, and only then, the
+  entry is carried: copied whole, then removed. Nothing is decided from the paths.
+- **What is carried is counted first** ("Counting…"), every source of the change together, so that what is said is a
+  share of all of it and not of one entry.
+- **A copy keeps what the file had:** its owner and group where prism may give them, its permissions, its extended
+  attributes, its dates (a folder's too, set once it is full); a link is copied as the link it is.
+- **Each entry is either where it was or where it was going.** One whose copy fails, or is stopped, has what was
+  copied of it removed again, and stays where it was; one already across stays across.
+
+Cancel (or Escape) stops it between one piece of a file and the next (eight megabytes at most). Nothing is then said
+to have failed; what had gone across before is taken back by an undo, as the whole move would have been
+(`ChangeResult.Partly`). The same is so of a move that fails part of the way (a full disk), and why is said.
+
+The move is not the window's. It is begun for whichever window asked, and finished though that window is closed,
+and though every window is: a prism with no window left stays until it is done (`Unfinished`). Closing a window stops
+the commands it was waiting on, and not this. With no window, nothing shows it, and nothing can stop it.
+
 ## Paste as file
 
 A screenshot is taken, and Ctrl+Shift+V is pressed in a folder. A notice asks for a name: "Pasted image.jpg", with

@@ -1559,6 +1559,7 @@ private fun answered(state: BrowserState, answer: Answer): Step =
 		is Answer.Listed -> state.listed(answer.placed, answer.listing)
 		is Answer.Ran -> state.ran(answer.job, answer.failure)
 		is Answer.Said -> state.said(answer.task, answer.line)
+		is Answer.Progressed -> state.progressed(answer.task, answer.progress)
 		// The folder shown changed on disk: what is chosen and where the cursor is are kept as they are. Told which
 		// of its entries changed, those alone are read again; told only that something did, all of it is.
 		is Answer.Touched ->
@@ -1740,7 +1741,8 @@ private fun BrowserState.broke(asking: Effect.Asking, fault: Fault): Step {
 		// Nothing is known to be there, then: the index's matches are what there is to go to.
 		is Effect.Locate -> Step(this)
 		// A change half done is a change: what is shown is read again, and nothing is kept to undo.
-		is Effect.Make, is Effect.Erase -> reread().said()
+		is Effect.Make -> rested(asking.change).reread().said()
+		is Effect.Erase -> reread().said()
 		// What was last read of the machine's storage stays, which is what it is.
 		Effect.ReadStorage ->
 			if (system != null)
@@ -2511,9 +2513,19 @@ private fun BrowserState.renamed(): Step {
 	}
 }
 
-/** [change] asked of the disk, for [doing]. */
+/** [change] asked of the disk, for [doing]: shown as under way until it is made, where it is one that may take long. */
 private fun BrowserState.making(change: Change, doing: Doing = Doing.New): Step =
-	Step(this, listOf(Effect.Make(change, doing)).toPersistentList())
+	Step(
+		Task.carrying(change)?.let { copy(running = (running + Work(it)).toPersistentList()) }
+			?: this,
+		listOf(Effect.Make(change, doing)).toPersistentList(),
+	)
+
+/** This, with [change] no longer under way. */
+private fun BrowserState.rested(change: Change): BrowserState =
+	Task.carrying(change)?.let { task ->
+		copy(running = running.filterNot { it.task == task }.toPersistentList())
+	} ?: this
 
 /**
  * What came of a change. Whatever it was, the folder is read again, since a change half done is a change. Done, what
@@ -2523,6 +2535,12 @@ private fun BrowserState.making(change: Change, doing: Doing = Doing.New): Step 
  * is said, with why.
  */
 private fun BrowserState.changed(
+	change: Change,
+	result: ChangeResult,
+	doing: Doing,
+): Step = rested(change).changedTo(change, result, doing)
+
+private fun BrowserState.changedTo(
 	change: Change,
 	result: ChangeResult,
 	doing: Doing,
@@ -2539,6 +2557,24 @@ private fun BrowserState.changed(
 					it.effects,
 				)
 			}
+		// What went before it ended is taken back by an undo, as all of it would have been. Stopped by the user, it
+		// did not fail: they know why it ended.
+		is ChangeResult.Partly -> {
+			val went =
+				result.undo?.let {
+					copy(changes = changes.after(change, it, doing))
+						.reread(landingAfter(change, doing, it))
+				} ?: reread()
+
+			Step(
+				went.state.copy(
+					notice =
+						result.why?.let { Notice.Failed(failingOf(change, doing), it) }
+							?: went.state.notice,
+				),
+				went.effects,
+			)
+		}
 		// What had a trash went to it, and is put back by an undo; what had none is asked about, unless a move failed,
 		// which is said instead: the rest was not tried, and Delete again asks of all of it.
 		is ChangeResult.Trashed -> {

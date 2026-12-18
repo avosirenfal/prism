@@ -381,6 +381,21 @@ internal fun BrowserState.said(task: Task, line: String): Step =
 		),
 	)
 
+/** How far [task] has come, kept with it, for whoever waits on it to see. */
+internal fun BrowserState.progressed(task: Task, progress: Progress): Step =
+	Step(
+		copy(
+			running =
+				running
+					.map {
+						if (it.task == task)
+							it.copy(progress = progress)
+						else
+							it
+					}.toPersistentList(),
+		),
+	)
+
 /** The folder of the place shown at [within] gone to, the folder left behind it in the history. */
 internal fun BrowserState.wentWithin(
 	within: List<String>,

@@ -37,6 +37,7 @@ import prism.browser.LocalType
 import prism.browser.Modal
 import prism.browser.ModalWidth
 import prism.browser.Notice
+import prism.browser.ProgressBar
 import prism.browser.PushButton
 import prism.browser.Radius
 import prism.browser.Section
@@ -456,20 +457,7 @@ internal fun RelocatingModal(relocating: Relocating?, onRelocate: (Relocate) -> 
 					style = type.body,
 					modifier = Modifier.testTag("relocating-progress"),
 				)
-				Box(
-					Modifier
-						.fillMaxWidth()
-						.height(BAR_HEIGHT)
-						.clip(RoundedCornerShape(BAR_HEIGHT))
-						.background(palette.border),
-				) {
-					Box(
-						Modifier
-							.fillMaxWidth(at?.fraction ?: 0f)
-							.fillMaxHeight()
-							.background(palette.accent),
-					)
-				}
+				ProgressBar(at?.fraction ?: 0f)
 				Text(
 					if (relocating.removing)
 						"Stopping leaves the rest where they are."
@@ -481,5 +469,3 @@ internal fun RelocatingModal(relocating: Relocating?, onRelocate: (Relocate) -> 
 			}
 	}
 }
-
-private val BAR_HEIGHT = 4.dp

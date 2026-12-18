@@ -4085,6 +4085,27 @@ private fun WorkLayer(work: Work, onEvent: (BrowserEvent) -> Unit) {
 			)
 		},
 	) {
+		// How far files being carried have come: how much of it all, and which is being carried now.
+		when (val progress = work.progress) {
+			null -> Unit
+			Progress.Measuring ->
+				Text("Counting…", style = type.body, modifier = Modifier.testTag("work-progress"))
+			is Progress.Carried -> {
+				Text(
+					"${sizeOf(progress.done)} of ${sizeOf(progress.of)}",
+					style = type.body,
+					modifier = Modifier.testTag("work-progress"),
+				)
+				ProgressBar(progress.fraction, Modifier.testTag("work-bar"))
+				Text(
+					progress.name,
+					style = type.muted,
+					maxLines = 1,
+					overflow = TextOverflow.MiddleEllipsis,
+					modifier = Modifier.testTag("work-on"),
+				)
+			}
+		}
 		// The last lines it wrote, the latest last, in the room they are given.
 		if (work.said.isNotEmpty())
 			Text(
