@@ -100,10 +100,8 @@ object IndexFile {
 					"The daemon writes it anew as it starts; without one, `prism index --fresh` does",
 			)
 
-		// The index as its changes are made to it, frame after frame: one working copy for them all, since a file can
-		// hold thousands of frames after its snapshot, and an index made anew for each is the whole of it gone over
-		// each time.
-		var changing = Index.EMPTY.changing()
+		// The index as its changes are made to it, frame after frame.
+		var index = Index.EMPTY
 		var at = HEADER
 		var changes = 0L
 
@@ -116,11 +114,11 @@ object IndexFile {
 			try {
 				when (frame.kind) {
 					SNAPSHOT -> {
-						changing = snapshotOf(In(frame.payload)).changing()
+						index = snapshotOf(In(frame.payload))
 						changes = 0
 					}
 					else -> {
-						changesOf(In(frame.payload)).forEach(changing::make)
+						index = index.with(changesOf(In(frame.payload)))
 						changes += frame.length
 					}
 				}
@@ -132,7 +130,7 @@ object IndexFile {
 			at += frame.length
 		}
 
-		return IndexRead.Read(changing.index(), at.toLong(), changes, torn = at < bytes.size)
+		return IndexRead.Read(index, at.toLong(), changes, torn = at < bytes.size)
 	}
 
 	/**

@@ -313,6 +313,7 @@ private class Plan(
 			return Walk(
 				block,
 				hidden,
+				index.placed[placed].passages,
 				checks,
 				ranker,
 				first,
@@ -1069,6 +1070,8 @@ private class Apart(
 private class Walk(
 	val block: Block,
 	private val hidden: Ranges,
+	/** The entries that are walked through and never found ([Index.Placed.passages]); null for a block with none. */
+	private val passages: BitSet?,
 	private val checks: Array<Check>,
 	private val ranker: Ranker,
 	/** Where the first of what is found by score and name are kept: this walk's for as long as it runs. */
@@ -1207,7 +1210,11 @@ private class Walk(
 				val at = entry - start
 
 				if (chunk.nameLength(at) > 0) {
-					if ((!marked || likely[at ushr 6] ushr at and 1L != 0L) && passes(at)) {
+					// A passage is a folder held in another block, which is where it is found: here it is only gone into.
+					if ((passages == null || !passages.get(entry)) &&
+						(!marked || likely[at ushr 6] ushr at and 1L != 0L) &&
+						passes(at)
+					) {
 						val score = ranker.score(chunk, at, depth + 1, hiddenAt[depth])
 
 						first.offer(score, entry, folded, chunk.nameAt[at], chunk.nameAt[at + 1])

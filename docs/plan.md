@@ -147,9 +147,20 @@ would: held in memory alone, so a prism other than the one that is running can b
 running daemon and its file left as they are.
 
 An index is a value: a change makes a new one, sharing what did not change. Blocks are never changed, so taking
-entries out hides them (each block keeps the ranges it no longer holds), and putting a tree in places a block of its
-own beside the others. Compacting makes one block of each root again. A search reads the blocks as they are, so it
-finds the same before and after.
+entries out hides them (each block keeps the ranges it no longer holds), and putting a tree in keeps it as a block of
+its own (a graft), by where it is: the grafts are a tree of the folders they are in (`index/grafts.kt`), so a change
+costs what the depth of its place does, however much the index holds and however many changes came before.
+
+A search is as slow as there are blocks to walk, so it is not given the grafts one by one. It walks two blocks a root:
+the root's own, and one made of every graft under that root, the first time a search asks after a change. That block
+holds the folders the grafts are in as well (passages), so that each entry is as deep in it, and under the same names,
+as it would be in one block of everything: a path sought, a folder left out of searches, and where the home folder is
+say of it what they would there. A passage is walked through and never found, since the root's own block is where the
+folder is held. Compacting makes one block of each root again, and a search finds the same before and after. An index
+is compacted once an eighth of it is hidden or in grafts, or the grafts hold more than 32,768 entries: the block of
+them takes about a millisecond for every thousand to make, and the first search after each change waits for it,
+and for what the rules leave out of it and where what was used is in it to be worked out again (80 ms in all at that
+many, of a search that takes 15 after).
 
 The file is one snapshot, written whole once an hour and as the daemon closes (docs/format.md says it byte by byte;
 it once had frames of changes appended after the snapshot, which are still read). It holds each block as the chunks

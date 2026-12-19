@@ -127,7 +127,7 @@ internal class Ranker private constructor(
 	private val used: Points,
 	/** The points for each entry in a folder used, by the folder's entry. */
 	private val inUsed: Points,
-	/** The points for the root's own folder, which is outside the block: a graft's. */
+	/** The points for the root's own folder, which is outside the block: a tree's that is not `/`. */
 	private val rootInUsed: Int,
 	/** The entries under the home folder: from the first up to the one after the last. */
 	private val home: IntRange,

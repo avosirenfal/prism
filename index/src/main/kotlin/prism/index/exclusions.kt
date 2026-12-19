@@ -1,7 +1,6 @@
 package prism.index
 
 import java.nio.file.Path
-import java.util.WeakHashMap
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
@@ -276,31 +275,28 @@ data class Seeking(
 
 /**
  * What a search leaves out of what it finds: the entries [seeking] finds, each with all under it. Which those are in
- * a block is worked out once a block, the first time a search walks it, and kept for as long as the block is: a block
- * never changes, and the big ones stay for as long as the index does.
+ * a block is worked out once a block, the first time a search walks it, and kept with the block for as long as it and
+ * these both are ([Block.hiddenBy]): a block never changes, and the big ones stay for as long as the index does.
  */
 class Hiding(
 	private val seeking: Seeking,
 ) {
 	/** What is hidden of one block: its entries the rules name, in order, and the folders above its root they name. */
-	private class Of(
+	internal class Of(
 		val entries: IntArray,
 		/** Where what is under each of [entries] ends: read once, for every search to pass over what is hidden by. */
 		val ends: IntArray,
 		val above: PersistentList<Where>,
 	)
 
-	private val known = Guarded(WeakHashMap<Block, Of>())
-
 	val none: Boolean get() = seeking.none
 
 	private fun of(block: Block): Of =
-		known.guarded { this[block] }
-			?: seeking
-				.found(block)
-				.let { found ->
-					Of(found, IntArray(found.size) { block.endOf(found[it]) }, above(block))
-				}.also { known.guarded { put(block, it) } }
+		block.hiddenBy(this) {
+			seeking.found(block).let { found ->
+				Of(found, IntArray(found.size) { block.endOf(found[it]) }, above(block))
+			}
+		}
 
 	private fun above(block: Block): PersistentList<Where> =
 		block.root.parent

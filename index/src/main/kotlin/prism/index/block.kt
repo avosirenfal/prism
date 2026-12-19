@@ -138,15 +138,56 @@ class Block private constructor(
 	 */
 	internal fun used(usage: Usage): List<UsedAt> =
 		lastUsed.get()?.takeIf { it.first === usage }?.second
-			?: usage.places
-				.filterKeys { it.within(root) }
-				.mapNotNull { (where, used) ->
-					locate(where, Ranges.NONE)?.let { UsedAt(it, kindOf(it) == Kind.Directory, used) }
-				}.also { lastUsed.set(usage to it) }
+			?: located(usage.ordered).also { lastUsed.set(usage to it) }
+
+	/**
+	 * Where this block holds each of [places], which are in the order of their paths. Each is looked for from the
+	 * deepest folder it shares with the one before it, which was found already: looked for from the root each time,
+	 * every one reads the root's chunk and then its own, and a block keeps few chunks read ([Chunks.holding]), so
+	 * ten thousand places were as many chunks read again (half a second, of a block of forty thousand entries).
+	 */
+	private fun located(places: List<Usage.Place>): List<UsedAt> {
+		val top = root.levels.size
+		// The place before: each level's name below the root, and the entry at each, the root's own first.
+		var names: List<ByteArray> = emptyList()
+		var entries: List<Int?> = listOf(0)
+
+		return places.filter { it.where.within(root) }.mapNotNull { place ->
+			val levels = place.levels.subList(top, place.levels.size)
+
+			val shared =
+				levels.indices
+					.takeWhile {
+						it < names.size &&
+							names[it].contentEquals(
+								levels[it],
+							)
+					}.size
+
+			entries =
+				entries.take(shared) +
+				levels.drop(shared).runningFold(entries[shared]) { at, name ->
+					at?.let { childNamed(it, name, Ranges.NONE) }
+				}
+			names = levels
+			entries.last()?.let { UsedAt(it, kindOf(it) == Kind.Directory, place.used) }
+		}
+	}
 
 	private val lastUsed =
 		java.util.concurrent.atomic
 			.AtomicReference<Pair<Usage, List<UsedAt>>?>()
+
+	/**
+	 * What each set of rules leaves out of this block, as it worked it out: kept here, by the rules, so that it is
+	 * this block's and no other's that happens to hold the same (two blocks are equal that do, and telling whether
+	 * they are reads both whole), and is let go of with the block, or with the rules.
+	 */
+	private val hiddenBy = prism.shared.Guarded(java.util.WeakHashMap<Hiding, Hiding.Of>())
+
+	/** What [rules] leave out of this block: what [found] says, the first time it is asked. */
+	internal fun hiddenBy(rules: Hiding, found: () -> Hiding.Of): Hiding.Of =
+		hiddenBy.guarded { this[rules] } ?: found().also { hiddenBy.guarded { put(rules, it) } }
 
 	internal fun entryOf(entry: Int): Entry =
 		holding(entry).let { chunk ->
@@ -525,53 +566,4 @@ internal class Ranges private constructor(
 			else
 				Ranges(bounds)
 	}
-}
-
-/**
- * The ranges of a block as they are added to, many times over: what [Ranges] holds, kept so that one more costs no
- * more however many there are. An index has a great many changes made to it at once as its file is read, each of
- * which takes a tree out of the block it was in; a set of ranges made anew for each is the whole set copied each time.
- *
- * It is changed, and is its maker's alone: what is read of it elsewhere is the [Ranges] it comes to ([ranges]).
- */
-internal class Hides(
-	from: Ranges,
-) : Gone {
-	/** What these were as they began, while nothing has been added: given back as it is, where nothing is. */
-	private var untouched: Ranges? = from
-
-	/** Each range's first entry, and the entry after its last. */
-	private val ends = java.util.TreeMap<Int, Int>()
-
-	init {
-		for (range in 0 until from.count)
-			ends[from.start(range)] = from.end(range)
-	}
-
-	override operator fun contains(entry: Int): Boolean =
-		ends.floorEntry(entry)?.let { it.value > entry } == true
-
-	/** The entries from [from] up to [to] added, merged with the ranges they meet. */
-	fun hide(from: Int, to: Int) {
-		// The range that starts before and reaches it, and every range that starts in it or at its end: one, with it.
-		val before = ends.floorEntry(from)?.takeIf { it.value >= from }
-		val met = ends.subMap(from, true, to, true)
-		val reach = maxOf(to, before?.value ?: to, met.values.maxOrNull() ?: to)
-
-		met.clear()
-		ends[before?.key ?: from] = reach
-		untouched = null
-	}
-
-	/** These, as ranges that are no longer added to. */
-	fun ranges(): Ranges =
-		untouched
-			?: Ranges.of(
-				IntArray(ends.size * 2).also { bounds ->
-					ends.entries.forEachIndexed { at, range ->
-						bounds[at * 2] = range.key
-						bounds[at * 2 + 1] = range.value
-					}
-				},
-			)
 }

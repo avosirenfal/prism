@@ -96,7 +96,7 @@ class FileTest {
 	}
 
 	@Test
-	fun anIndexLeftInManySmallBlocksIsCompactedThoughTheyHoldLittleOfIt() {
+	fun anIndexWithMuchPutInSinceItWasCompactIsCompactedThoughThatIsLittleOfIt() {
 		val disk =
 			Device(
 				prism.platform.Dev(259, 1),
@@ -111,10 +111,10 @@ class FileTest {
 					val top = builder.add(-1, ByteArray(0), Kind.Directory, disk, 1)
 					val docs = builder.add(top, "docs".encodeToByteArray(), Kind.Directory, disk, 2)
 
-					for (file in 0 until 40_000)
+					for (file in 0 until 400_000)
 						builder.add(
 							docs,
-							"f%05d".format(file).encodeToByteArray(),
+							"f%06d".format(file).encodeToByteArray(),
 							Kind.File,
 							disk,
 							10L + file,
@@ -130,23 +130,23 @@ class FileTest {
 				listOf(
 					Change.Present(
 						BlockBuilder(where)
-							.also { it.add(-1, where.name, Kind.File, disk, 100_000L + file) }
+							.also { it.add(-1, where.name, Kind.File, disk, 1_000_000L + file) }
 							.built(),
 					),
 				),
 			)
 		}
 
-		// A file made is a block of its own, beside the root's, until there are too many of them.
-		for (file in 0 until IndexStore.SCATTERED)
+		// A file made is kept beside the root's block, until what is kept so has come to too much.
+		for (file in 0 until IndexStore.GRAFTED)
 			make(file)
-		assertEquals(IndexStore.SCATTERED, store.index.scattered)
+		assertEquals(IndexStore.GRAFTED, store.index.grafted)
 		assertTrue(store.index.loose * 8L < store.index.size)
 
-		make(IndexStore.SCATTERED)
-		assertEquals(0, store.index.scattered)
+		make(IndexStore.GRAFTED)
+		assertEquals(0, store.index.grafted)
 		assertEquals(0, store.index.loose)
-		assertEquals(40_002 + IndexStore.SCATTERED + 1, store.index.size)
+		assertEquals(400_002 + IndexStore.GRAFTED + 1, store.index.size)
 		assertTrue(store.index.find(Where.of(Path.of("/docs/new00007"))) != null)
 	}
 

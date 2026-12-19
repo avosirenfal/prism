@@ -177,10 +177,20 @@ internal class Chunks private constructor(
 			else
 				holding((low - 1) * EACH)
 		val names = within.original
+		// Only what is under the folder is looked at, and of that only its children, one after another in the order
+		// of their names, up to the first named after what is sought: not the whole chunk, which a name that is not
+		// there would otherwise cost.
+		val to = minOf(within.count, end - within.first)
+		var at = maxOf(0, folder + 1 - within.first)
 
-		for (at in 0 until within.count)
-			if (within.parent[at] == folder &&
-				java.util.Arrays.equals(
+		while (at < to) {
+			if (within.parent[at] != folder) {
+				at++
+				continue
+			}
+
+			val order =
+				java.util.Arrays.compareUnsigned(
 					names,
 					within.nameAt[at],
 					within.nameAt[at + 1],
@@ -188,8 +198,13 @@ internal class Chunks private constructor(
 					0,
 					name.size,
 				)
-			)
-				return within.first + at
+
+			when {
+				order == 0 -> return within.first + at
+				order > 0 -> return null
+				else -> at = within.end[at] - within.first
+			}
+		}
 
 		return null
 	}

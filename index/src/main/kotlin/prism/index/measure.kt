@@ -211,8 +211,7 @@ private fun blocks(index: Index, laid: List<Weighed>, entries: Long): Section =
 		"blocks",
 		"roots" to count(index.roots.size),
 		"blocks" to count(index.placed.size),
-		"blocks that are no root's (grafts)" to
-			count(index.placed.count { it.block.root !in index.roots }),
+		"entries put in since it was compact (grafts)" to count(index.grafted),
 		"entries in blocks" to count(entries),
 		"entries hidden" to share(index.placed.sumOf { it.hidden.entries.toLong() }, entries),
 		"ranges hiding them" to count(index.placed.sumOf { it.hidden.count }),

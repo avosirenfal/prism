@@ -331,8 +331,8 @@ class RankTest {
 			"c/z.txt",
 		)
 
-		// An index much changed is many blocks, and most of them find nothing of what is searched for: here the
-		// root's block finds three, and three grafts after it none.
+		// An index changed is more blocks than one, and not every one finds something of what is searched for: here
+		// the root's block finds three, and the block of what was put in since none.
 		val index =
 			listOf("a", "b", "c").fold(indexed()) { index, folder ->
 				index.with(indexer().reread(where(folder))!!)

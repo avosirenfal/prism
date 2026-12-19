@@ -42,6 +42,24 @@ class Usage private constructor(
 
 	val size: Int get() = places.size
 
+	/** A place used: where, as each level's name from the top, and how much. */
+	internal class Place(
+		val where: Where,
+		val levels: List<ByteArray>,
+		val used: Used,
+	)
+
+	/**
+	 * Every place used, in the order of their paths: the order a block is asked where each is in ([Block.used]). A
+	 * place after another in this order is mostly in the same folder, or one near it, so each is looked for from the
+	 * folder the one before it was found in, and not from the top again.
+	 */
+	internal val ordered: List<Place> by lazy {
+		places.entries
+			.sortedBy { it.key.key }
+			.map { (where, used) -> Place(where, where.levels, used) }
+	}
+
 	/** How much [where] has been used, as of [now]: about how many times lately; 0 for a place never used. */
 	fun weightOf(where: Where, now: Instant): Double = uses.weightOf(where, now)
 
