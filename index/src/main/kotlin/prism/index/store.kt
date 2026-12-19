@@ -70,14 +70,17 @@ class IndexStore private constructor(
 	/**
 	 * The index with [changes] made, in memory; on disk at the next [write]. Where the changes made since it was last
 	 * compact have left an eighth of what it holds to be done away with, it is compacted, so that a search does not go
-	 * over what is no longer there for an hour.
+	 * over what is no longer there for an hour. And so it is where they have left more than [SCATTERED] blocks beside
+	 * the roots' own, however little those hold: while another program makes files by the thousand, each is a block,
+	 * and a search and the next change are each slower by every one (at 37,000 of them, a search of 2.4 million entries
+	 * took 170 ms where it takes 25, and a change 6 ms where it takes a fraction of one).
 	 */
 	fun make(changes: List<Change>) {
 		writing.guarded {
 			val made = index.with(changes)
 
 			index =
-				if (made.loose * 8L > made.size)
+				if (made.loose * 8L > made.size || made.scattered > SCATTERED)
 					made.compacted()
 				else
 					made
@@ -103,6 +106,14 @@ class IndexStore private constructor(
 	}
 
 	companion object {
+		/**
+		 * How many blocks beside the roots' own the index is left with before it is compacted. Compacting reads the
+		 * whole index (2.4 seconds, of 2.4 million entries), and what each block costs every change until then adds up
+		 * to as much at about this many: fewer, and a storm of changes is spent compacting; more, and it is spent
+		 * looking through blocks.
+		 */
+		const val SCATTERED = 4096
+
 		/** The store whose file is [file]: what the file holds, or an empty index where there is no file it can read. */
 		fun open(file: Path): IndexStore =
 			when (val read = IndexFile.read(file)) {

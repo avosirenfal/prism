@@ -213,6 +213,14 @@ class LiveIndex private constructor(
 	 */
 	private var roots: Set<Where> by Published(roots)
 
+	/**
+	 * The scans in flight, and what has changed while each read. Set as a change is made ([changing]); read without
+	 * waiting for one by whoever asks how far a reading has got, which a window asks twice a second: a change is made
+	 * with the disk read for it under the lock, and on a disk busy with something else that is as long as the disk
+	 * takes, which a window must not wait through.
+	 */
+	private var scans: Map<Int, Scan> by Published(emptyMap())
+
 	private val scanIds = AtomicInteger()
 
 	/**
@@ -231,9 +239,6 @@ class LiveIndex private constructor(
 		 * a mount, so that a mount whose file system cannot be asked for a moment is not taken for another's.
 		 */
 		var known: Map<Mount, Volume> = emptyMap()
-
-		/** The scans in flight, and what has changed while each read. */
-		var scans: Map<Int, Scan> = emptyMap()
 
 		/**
 		 * Which file system is mounted at each place, of those that say which they are; the later, of two at one place.
@@ -333,10 +338,8 @@ class LiveIndex private constructor(
 	 */
 	val indexing: Indexing?
 		get() =
-			changing.guarded {
-				scans.values.filter { it.whole }.minOfOrNull { it.from }?.let {
-					Indexing(listed.sum() - it, store.index.size.toLong())
-				}
+			scans.values.filter { it.whole }.minOfOrNull { it.from }?.let {
+				Indexing(listed.sum() - it, store.index.size.toLong())
 			}
 
 	/** Completes once the roots read as the index opened are made. */
@@ -346,10 +349,8 @@ class LiveIndex private constructor(
 	/** What is being read now: places scanned again, roots, and places read for searches alone. */
 	val reading: Set<Where>
 		get() =
-			changing.guarded {
-				scans.values.flatMap { it.places }.toSet() +
-					adHoc.values.filter { it.index == null }.map { it.place }
-			}
+			scans.values.flatMap { it.places }.toSet() +
+				adHoc.values.filter { it.index == null }.map { it.place }
 
 	/** The file systems that are not mounted whose trees are kept, to be put back when they are. */
 	val kept: List<Kept> get() = away.kept

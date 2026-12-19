@@ -170,10 +170,11 @@ private fun EveryWindow(explorer: Explorer, palette: Palette, alwaysDecorated: B
 	InTheDock(windows.toPersistentList())
 
 	// How far a reading of the whole index has got, looked at twice a second: said in every window that searches it
-	// and on the Indexing page, and nothing at all while there is none.
+	// and on the Indexing page, and nothing at all while there is none. Asked away from the windows' thread, which
+	// this runs on: whatever a finder does to answer, no window waits for it.
 	val reading by produceState<IndexReading?>(null, explorer) {
 		while (true) {
-			value = explorer.finder?.reading()
+			value = withContext(Dispatchers.Default) { explorer.finder?.reading() }
 			delay(INDEX_LOOKED_AT)
 		}
 	}

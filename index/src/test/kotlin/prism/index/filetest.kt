@@ -96,6 +96,61 @@ class FileTest {
 	}
 
 	@Test
+	fun anIndexLeftInManySmallBlocksIsCompactedThoughTheyHoldLittleOfIt() {
+		val disk =
+			Device(
+				prism.platform.Dev(259, 1),
+				prism.platform.KernelDev(prism.platform.Dev(259, 1)),
+				"ext4",
+			)
+
+		// Large enough that the files made below are never an eighth of it.
+		val held =
+			BlockBuilder(Where.ROOT)
+				.also { builder ->
+					val top = builder.add(-1, ByteArray(0), Kind.Directory, disk, 1)
+					val docs = builder.add(top, "docs".encodeToByteArray(), Kind.Directory, disk, 2)
+
+					for (file in 0 until 40_000)
+						builder.add(
+							docs,
+							"f%05d".format(file).encodeToByteArray(),
+							Kind.File,
+							disk,
+							10L + file,
+						)
+				}.built()
+
+		val store = IndexStore.inMemory(Index.of(setOf(Where.ROOT), listOf(held)))
+
+		fun make(file: Int) {
+			val where = Where.of(Path.of("/docs/new%05d".format(file)))
+
+			store.make(
+				listOf(
+					Change.Present(
+						BlockBuilder(where)
+							.also { it.add(-1, where.name, Kind.File, disk, 100_000L + file) }
+							.built(),
+					),
+				),
+			)
+		}
+
+		// A file made is a block of its own, beside the root's, until there are too many of them.
+		for (file in 0 until IndexStore.SCATTERED)
+			make(file)
+		assertEquals(IndexStore.SCATTERED, store.index.scattered)
+		assertTrue(store.index.loose * 8L < store.index.size)
+
+		make(IndexStore.SCATTERED)
+		assertEquals(0, store.index.scattered)
+		assertEquals(0, store.index.loose)
+		assertEquals(40_002 + IndexStore.SCATTERED + 1, store.index.size)
+		assertTrue(store.index.find(Where.of(Path.of("/docs/new00007"))) != null)
+	}
+
+	@Test
 	fun theSnapshotIsCompressed() {
 		val names = (1..500).map { "img_%04d.jpg".format(it) }
 

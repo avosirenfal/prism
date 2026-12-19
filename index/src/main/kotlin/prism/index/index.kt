@@ -84,6 +84,13 @@ class Index private constructor(
 			placed.sumOf { it.hidden.entries } +
 				placed.filter { it.block.root !in roots }.sumOf { it.block.size }
 
+	/**
+	 * How many blocks are held beyond one a root: one for each tree put in since the index was last compact (a file
+	 * made is a tree of one entry). A search goes through every block, and a change looks through them all, so each
+	 * costs a little for every one of these, however small they are.
+	 */
+	val scattered: Int get() = placed.count { it.block.root !in roots }
+
 	/** The index with [change] made. */
 	fun with(change: Change): Index = with(listOf(change))
 
