@@ -9,6 +9,8 @@ dependencies {
 	api("dev.primelibs:platform")
 	api("dev.primelibs:values")
 	api("dev.primelibs:window")
+	// What every window of settings is (its pages down the left, Apply and Close), and the pages every program has.
+	api("dev.primelibs:settings")
 	testImplementation("dev.primelibs:stored")
 	api(project(":browser"))
 	// The launcher's window is one of the explorer's, opened and closed as the rest are.

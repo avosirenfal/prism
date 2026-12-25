@@ -427,14 +427,6 @@ private fun LauncherSettingsWindow(
 	raised: Int,
 	onClose: () -> Unit,
 ) {
-	val chords =
-		remember {
-			MutableSharedFlow<Chord>(
-				extraBufferCapacity = 8,
-				onBufferOverflow = BufferOverflow.DROP_OLDEST,
-			)
-		}
-
 	var settings by remember {
 		mutableStateOf(LauncherSettings(explorer.preferences.preferences.value))
 	}
@@ -454,26 +446,23 @@ private fun LauncherSettingsWindow(
 		}
 	}
 
-	Box(Modifier.fillMaxSize().mouseChords { chords.tryEmit(it) }) {
-		LauncherSettingsView(
-			settings,
-			applications.toPersistentList(),
-			onChange = {
-				edits = edits.changed(settings, it)
-				settings = it
-			},
-			onApply = {
-				explorer.preferences.update(settings::over)
-				settings = settings.applied(explorer.preferences.preferences.value)
-				edits = Edits()
-			},
-			onClose = onClose,
-			mouseChords = chords,
-			keys = remember(applied) { browserBindings(applied) },
-			onUndo = { stepped(edits.undo(settings)) },
-			onRedo = { stepped(edits.redo(settings)) },
-		)
-	}
+	LauncherSettingsView(
+		settings,
+		applications.toPersistentList(),
+		onChange = {
+			edits = edits.changed(settings, it)
+			settings = it
+		},
+		onApply = {
+			explorer.preferences.update(settings::over)
+			settings = settings.applied(explorer.preferences.preferences.value)
+			edits = Edits()
+		},
+		onClose = onClose,
+		keys = remember(applied) { browserBindings(applied) },
+		onUndo = { stepped(edits.undo(settings)) },
+		onRedo = { stepped(edits.redo(settings)) },
+	)
 }
 
 /** The preferences window's edits, kept while it is open, and saved over the preferences as they are by then. */
@@ -483,14 +472,6 @@ private fun SettingsWindow(
 	window: ExplorerWindow.Settings,
 	onClose: () -> Unit,
 ) {
-	val chords =
-		remember {
-			MutableSharedFlow<Chord>(
-				extraBufferCapacity = 8,
-				onBufferOverflow = BufferOverflow.DROP_OLDEST,
-			)
-		}
-
 	var settings by remember {
 		mutableStateOf(
 			Settings(explorer.preferences.preferences.value).let { opened ->
@@ -577,43 +558,40 @@ private fun SettingsWindow(
 				withContext(Dispatchers.IO) { Graphics.examine(native.rendering, native.drawnOn) }
 	}
 
-	Box(Modifier.fillMaxSize().mouseChords { chords.tryEmit(it) }) {
-		SettingsView(
-			settings,
-			onChange = {
-				edits = edits.changed(settings, it)
-				settings = it
-			},
-			// Applied, the window stays open, editing from what is applied.
-			onApply = {
-				explorer.preferences.update(settings::over)
-				settings = settings.applied(explorer.preferences.preferences.value)
-				edits = Edits()
-			},
-			onClose = onClose,
-			mouseChords = chords,
-			terminalPreview = { choice, command ->
-				explorer.desktop.launcher.terminalCommand(explorer.home, choice, command)
-			},
-			terminals = terminals,
-			graphics = graphics,
-			onCopy = ::toClipboard,
-			index = explorer.finder,
-			source = explorer.index,
-			// The index's file, chosen in a window of its folder.
-			onShowFile = { file ->
-				file.parent?.let { explorer.browse(it, file.fileName.toString()) }
-			},
-			thumbnails = facts,
-			relocating = relocating,
-			onRelocate = relocator::ask,
-			world = explorer.world,
-			onUndo = { stepped(edits.undo(settings)) },
-			onRedo = { stepped(edits.redo(settings)) },
-			sidebar = sidebar,
-			program = { key -> programs[key.id] ?: key.id },
-		)
-	}
+	SettingsView(
+		settings,
+		onChange = {
+			edits = edits.changed(settings, it)
+			settings = it
+		},
+		// Applied, the window stays open, editing from what is applied.
+		onApply = {
+			explorer.preferences.update(settings::over)
+			settings = settings.applied(explorer.preferences.preferences.value)
+			edits = Edits()
+		},
+		onClose = onClose,
+		terminalPreview = { choice, command ->
+			explorer.desktop.launcher.terminalCommand(explorer.home, choice, command)
+		},
+		terminals = terminals,
+		graphics = graphics,
+		onCopy = ::toClipboard,
+		index = explorer.finder,
+		source = explorer.index,
+		// The index's file, chosen in a window of its folder.
+		onShowFile = { file ->
+			file.parent?.let { explorer.browse(it, file.fileName.toString()) }
+		},
+		thumbnails = facts,
+		relocating = relocating,
+		onRelocate = relocator::ask,
+		world = explorer.world,
+		onUndo = { stepped(edits.undo(settings)) },
+		onRedo = { stepped(edits.redo(settings)) },
+		sidebar = sidebar,
+		program = { key -> programs[key.id] ?: key.id },
+	)
 }
 
 /** How large a window is drawn ([scale] times its usual size), and what is done with a size it is zoomed to. */

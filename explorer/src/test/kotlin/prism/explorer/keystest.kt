@@ -35,6 +35,9 @@ import org.junit.jupiter.api.Test
 import prime.keys.Bindable
 import prime.keys.Bindings
 import prime.keys.Chord
+import prime.keys.Finding
+import prime.keys.Rebinding
+import prime.keys.Slot
 import prime.ui.Palette
 import prime.ui.PrimeTheme
 import prime.ui.renderedPng
@@ -176,7 +179,7 @@ class KeysTest {
 
 	@Test
 	fun bindingsThatTakeNothingTypedRefuseAKeyThatTypesAndGoOnWaiting() {
-		val rebinding = Rebinding(launcherBindings(), takes = Taking.NothingTyped)
+		val rebinding = Rebinding(launcherBindings())
 		val waiting = rebinding.awaiting(first(LauncherAction.Settings))
 
 		for (typed in listOf("K", "Shift+K", "5", "Space", "Comma")) {

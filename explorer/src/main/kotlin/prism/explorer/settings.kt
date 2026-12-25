@@ -13,6 +13,9 @@ import prime.appearance.Theme
 import prime.keys.Bindable
 import prime.keys.Bindings
 import prime.keys.Chord
+import prime.keys.Finding
+import prime.keys.Rebinding
+import prime.keys.Took
 import prime.ui.Edits
 import prime.ui.Held
 import prime.ui.ScrollSpeed
@@ -69,231 +72,6 @@ enum class Page(
 	Aliases("Aliases"),
 	Actions("File actions"),
 	Searches("Text searches"),
-}
-
-/**
- * A chord's place in the bindings table: one of [action]'s chords, to be given another ([Bound]), or the place after
- * its last, for one more ([New]). A place is named by the chord that is in it, so there is none past an action's last
- * to name.
- */
-@Value
-sealed interface Slot {
-	val action: Bindable
-
-	/** The place [chord] is in, among [action]'s. */
-	data class Bound(
-		override val action: Bindable,
-		val chord: Chord,
-	) : Slot
-
-	/** The place for one more of [action]'s. */
-	data class New(
-		override val action: Bindable,
-	) : Slot
-}
-
-/**
- * That [chord] was given to one action, and taken from [from], which had it; and from the places of the sidebar [places]
- * names, as particular as the action and heard where it is.
- */
-data class Took(
-	val chord: Chord,
-	val from: PersistentList<Bindable>,
-	val places: PersistentList<String> = persistentListOf(),
-)
-
-/**
- * Which of the bindings page's actions are shown: those whose names or chords have [Words] in them (every one, for
- * none); those bound to a [Shortcut], pressed in the window that finds one, as JetBrains' "Find Shortcut" does; or
- * those whose chords are not their defaults ([Changed]).
- */
-sealed interface Finding {
-	data class Words(
-		val text: String,
-	) : Finding
-
-	/** Those bound to [chord]. */
-	data class Shortcut(
-		val chord: Chord,
-	) : Finding
-
-	/** Those the user has bound otherwise than they come. */
-	data object Changed : Finding
-
-	/** Whether [action], bound to [chords], is shown. */
-	fun shows(action: Bindable, chords: List<Chord>): Boolean =
-		when (this) {
-			// By its name, as shown or as the preferences file writes it ("ZoomIn" is "Larger"), by the group it is
-			// listed in ("view" shows the view's), or by its chords.
-			is Words ->
-				text.isBlank() ||
-					action.label.contains(text.trim(), ignoreCase = true) ||
-					action.key.contains(text.trim().replace(" ", ""), ignoreCase = true) ||
-					action.group.label.contains(text.trim(), ignoreCase = true) ||
-					chords.any { it.toString().contains(text.trim(), ignoreCase = true) }
-			is Shortcut -> chord in chords
-			Changed -> chords != action.defaults
-		}
-
-	companion object {
-		val ALL: Finding = Words("")
-	}
-}
-
-/** Which chords a set of bindings can be given. */
-enum class Taking {
-	/** Any: a key that types acts only where nothing is typed, which the browser's listing is. */
-	Any,
-
-	/** None that types a character: the keyboard is always in a field (the launcher's), which would have it first. */
-	NothingTyped,
-}
-
-/**
- * What the bindings page does with a chord pressed, and with it which actions it shows ([finding]): one of these,
- * and so never a chord awaited and a shortcut looked for at once, nor a chord refused with no place waiting for one.
- */
-@Value
-sealed interface Hearing {
-	val finding: Finding
-
-	/** Nothing: the keys are the page's own. [took] is what the last chord given was taken from, where it was. */
-	data class Idle(
-		override val finding: Finding = Finding.ALL,
-		val took: Took? = null,
-	) : Hearing
-
-	/**
-	 * A chord, for [slot]. One these bindings do not take ([Taking]) is [refused], the last pressed that was, and the
-	 * slot goes on waiting.
-	 */
-	data class Awaiting(
-		val slot: Slot,
-		override val finding: Finding,
-		val refused: Chord? = null,
-	) : Hearing
-
-	/**
-	 * A shortcut, in the window that finds one: what is shown is what the one pressed last does ([found]), and every
-	 * action until one is.
-	 */
-	data class Seeking(
-		val found: Chord? = null,
-	) : Hearing {
-		override val finding: Finding get() = found?.let(Finding::Shortcut) ?: Finding.ALL
-	}
-}
-
-/**
- * The bindings as the bindings page edits them: [bindings], and what the page listens for and shows ([hearing]). A
- * chord pressed while one is awaited is put there and taken from any other action that had it, since a chord does one
- * thing; pressed while the window that finds a shortcut is open, it is found.
- */
-data class Rebinding(
-	val bindings: Bindings,
-	val hearing: Hearing = Hearing.Idle(),
-	val takes: Taking = Taking.Any,
-) {
-	/** Which actions are shown. */
-	val finding: Finding get() = hearing.finding
-
-	/** Whether a chord pressed is taken, for a binding or for finding what has it: nothing else sees it then. */
-	val listening: Boolean get() = hearing !is Hearing.Idle
-
-	/** The slot a chord is awaited for, where one is. */
-	val awaited: Slot? get() = (hearing as? Hearing.Awaiting)?.slot
-
-	/** The chord pressed for the slot awaited that these do not take, where the last one was. */
-	val refused: Chord? get() = (hearing as? Hearing.Awaiting)?.refused
-
-	/** What the last chord given was taken from, where it was taken from anything. */
-	val took: Took? get() = (hearing as? Hearing.Idle)?.took
-
-	/** How many actions are bound otherwise than they come. */
-	val changed: Int get() = bindings.actions.count { bindings.of(it) != it.defaults }
-
-	/** These, with [bindings] and nothing listened for: what a change to the bindings leaves. */
-	private fun bound(bindings: Bindings, took: Took? = null): Rebinding =
-		copy(bindings = bindings, hearing = Hearing.Idle(finding, took))
-
-	/** These, awaiting a chord for [slot]. */
-	fun awaiting(slot: Slot): Rebinding = copy(hearing = Hearing.Awaiting(slot, finding))
-
-	/** These, with the window that finds a shortcut open: every action shown, until one is pressed. */
-	fun seeking(): Rebinding = copy(hearing = Hearing.Seeking())
-
-	/**
-	 * These, no longer awaiting a chord; the window that finds one closed, what it found still found (every action, where
-	 * it found nothing).
-	 */
-	fun cancelled(): Rebinding =
-		when (hearing) {
-			is Hearing.Idle -> this
-			is Hearing.Awaiting, is Hearing.Seeking -> copy(hearing = Hearing.Idle(finding))
-		}
-
-	/** These, finding as [finding] says, and listening for nothing. */
-	fun finding(finding: Finding): Rebinding = copy(hearing = Hearing.Idle(finding, took))
-
-	/** These, with [chord] in the slot awaited, if one is; or found, while the window that finds one is open. */
-	fun pressed(chord: Chord): Rebinding =
-		when (val hearing = hearing) {
-			is Hearing.Idle -> this
-			is Hearing.Seeking -> copy(hearing = Hearing.Seeking(chord))
-			is Hearing.Awaiting ->
-				if (takes == Taking.NothingTyped && chord.typesText)
-					copy(hearing = hearing.copy(refused = chord))
-				else
-					given(hearing.slot, chord)
-		}
-
-	/** Where [slot] is among its action's chords: after the last, for one more, and nowhere, for a chord not there. */
-	private fun indexOf(slot: Slot): Int? =
-		when (slot) {
-			is Slot.New -> bindings.of(slot.action).size
-			is Slot.Bound -> bindings.of(slot.action).indexOf(slot.chord).takeIf { it >= 0 }
-		}
-
-	/** These, with [chord] in [slot], taken from whatever had it; as they are, for a slot that is no longer there. */
-	private fun given(slot: Slot, chord: Chord): Rebinding {
-		val index = indexOf(slot) ?: return cancelled()
-		val from = bindings.clashes(slot.action, chord)
-
-		return bound(
-			bindings.bound(slot.action, index, chord),
-			Took(chord, from.toPersistentList()).takeIf { from.isNotEmpty() },
-		)
-	}
-
-	/** These, without the chord in [slot]. */
-	fun removed(slot: Slot.Bound): Rebinding =
-		bound(indexOf(slot)?.let { bindings.unbound(slot.action, it) } ?: bindings)
-
-	/** These, with [action]'s defaults back. Its default chords are taken from whatever has them meanwhile. */
-	fun reset(action: Bindable): Rebinding =
-		action.defaults
-			.fold(bound(bindings.with(action, emptyList()))) { rebinding, chord ->
-				rebinding.given(Slot.New(action), chord)
-			}.let { it.bound(it.bindings) }
-
-	/** Every default back. */
-	fun resetAll(): Rebinding = bound(bindings.defaults())
-
-	/** These, with [bindings] as they were bound elsewhere (in the window that binds a key), and nothing listened for. */
-	fun rebound(bindings: Bindings): Rebinding =
-		if (bindings ==
-			this.bindings
-		)
-			this
-		else
-			bound(bindings)
-
-	/** These, saying [took] of the last key given. */
-	fun taking(took: Took): Rebinding =
-		when (val hearing = hearing) {
-			is Hearing.Idle -> copy(hearing = hearing.copy(took = took))
-			else -> this
-		}
 }
 
 /** Whose keys the bindings page shows: an explorer's windows', a picker's, or the sidebar's places'. */
@@ -456,26 +234,11 @@ data class Settings(
 				keymap,
 			) { cleared, clash -> cleared.unbinding(clash.other, clash.its) }
 
+		val places = replaced.map { keymap.placeOf(it.other) }.distinct()
+
 		val took =
-			rebound.took?.let { took ->
-				took.copy(
-					places =
-						replaced
-							.map {
-								keymap.labelOf(it.other)
-							}.distinct()
-							.toPersistentList(),
-				)
-			}
-				?: Took(
-					replaced.first().its,
-					persistentListOf(),
-					replaced
-						.map {
-							keymap.labelOf(it.other)
-						}.distinct()
-						.toPersistentList(),
-				)
+			rebound.took?.let { it.copy(from = (it.from + places).toPersistentList()) }
+				?: Took(replaced.first().its, places.toPersistentList())
 
 		return moved.copy(quick = cleared.sidebar.quick).rebound(rebound.taking(took))
 	}

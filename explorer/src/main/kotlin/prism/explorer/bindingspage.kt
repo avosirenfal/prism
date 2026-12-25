@@ -55,9 +55,14 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import prime.keys.Bindable
 import prime.keys.Chord
+import prime.keys.Finding
+import prime.keys.Hearing
 import prime.keys.KeyGroup
 import prime.keys.Keyboard
 import prime.keys.ModifierKey
+import prime.keys.Rebinding
+import prime.keys.Slot
+import prime.keys.hearing
 import prime.keys.mouseChords
 import prime.ui.Act
 import prime.ui.ButtonRow
@@ -206,7 +211,7 @@ private fun ColumnScope.Bindings(
 	}
 	rebinding.took?.let { took ->
 		Text(
-			"${took.chord} was removed from ${namesOf(took.from.map { it.label } + took.places)}.",
+			"${took.chord} was removed from ${namesOf(took.from.map { it.label })}.",
 			style = type.body.copy(color = palette.accentText),
 			modifier = Modifier.testTag("bindings-took"),
 		)

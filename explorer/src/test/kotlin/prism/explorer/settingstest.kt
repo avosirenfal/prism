@@ -13,6 +13,11 @@ import org.junit.jupiter.api.Test
 import prime.keys.Bindable
 import prime.keys.Bindings
 import prime.keys.Chord
+import prime.keys.Finding
+import prime.keys.Hearing
+import prime.keys.Rebinding
+import prime.keys.Slot
+import prime.keys.Took
 import prime.ui.ScrollSpeed
 import prime.window.ScrollDirection
 import prism.browser.Action
@@ -406,7 +411,12 @@ class SettingsTest {
 				.single { it.spot == home }
 				.keys,
 		)
-		assertEquals(listOf("Home"), given.rebinding.took?.places)
+		assertEquals(
+			listOf("Home"),
+			given.rebinding.took
+				?.from
+				?.map { it.label },
+		)
 
 		val outweighed =
 			opened.rebound(

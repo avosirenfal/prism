@@ -143,20 +143,36 @@ sealed interface Bound {
 }
 
 /**
- * A place of the sidebar as a key opens it: [bound] (a pin, or a drive), as [item]. Heard unless a field types its key,
- * as a row of the sidebar is opened from anywhere in its window.
+ * A place of the sidebar ([bound]: a pin, or a drive) as something a key is bound to. Heard unless a field types its
+ * key, as a row of the sidebar is opened from anywhere in its window.
  */
-@Immutable
-data class OpenPlace(
-	val bound: Bound,
-	val item: SidebarItem,
-) : Bindable {
+sealed interface PlaceKey : Bindable {
+	val bound: Bound
+
 	override val key: String get() = "place:$bound"
-	override val label: String get() = item.label
 	override val group: KeyGroup get() = KeyGroups.Sidebar
 	override val defaults: List<Chord> get() = emptyList()
 	override val scope: Scope get() = Scope.Leftover
 }
+
+/** A place as a key opens it: as [item], the row of the sidebar that shows it. */
+@Immutable
+data class OpenPlace(
+	override val bound: Bound,
+	val item: SidebarItem,
+) : PlaceKey {
+	override val label: String get() = item.label
+}
+
+/**
+ * A place by what it is called ([label]), whether or not a sidebar here shows it: what a key is matched against,
+ * and what a key given to something else is said to have been taken from.
+ */
+@Immutable
+data class NamedPlace(
+	override val bound: Bound,
+	override val label: String,
+) : PlaceKey
 
 /**
  * What binding a key to one thing does to [other], which has it too ([its], as [other] has it), in the windows both are
@@ -338,7 +354,7 @@ class Keymap(
 	 */
 	fun clashes(bound: Bound, chord: Chord): List<Clash> {
 		val mine = windowsOf(bound) ?: return emptyList()
-		val me = bindableOf(bound)
+		val me = placeOf(bound)
 
 		return this.bounds
 			.filter { it != bound }
@@ -348,7 +364,7 @@ class Keymap(
 				val its =
 					keysOf(
 						other,
-					).firstOrNull { explorer.same(me, chord, bindableOf(other), it) }
+					).firstOrNull { explorer.same(me, chord, placeOf(other), it) }
 
 				val where = its?.let { mine and theirs }
 
@@ -416,11 +432,14 @@ class Keymap(
 		else
 			explorer
 
-	/** What [bound] is, as a key is matched against another's: an action, or a place opened, which moves nothing. */
-	private fun bindableOf(bound: Bound): Bindable =
+	/**
+	 * What [bound] is, as something a key is bound to: an action, or a place by its name, which moves nothing. What a
+	 * key is matched against another's as, and what one given elsewhere is said to have been taken from.
+	 */
+	fun placeOf(bound: Bound): Bindable =
 		when (bound) {
 			is Bound.Acting -> bound.action
-			else -> OpenPlace(bound, SidebarItem.Trash)
+			is Bound.Pinned, is Bound.Drive -> NamedPlace(bound, labelOf(bound))
 		}
 
 	/** What [bound] is called, as the windows that bind keys say: an action by its name, a place as the sidebar names it. */

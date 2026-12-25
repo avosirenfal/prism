@@ -67,8 +67,10 @@ import prime.keys.Bindable
 import prime.keys.Bindings
 import prime.keys.Chord
 import prime.keys.Keyboard
+import prime.keys.Rebinding
 import prime.keys.Scope
 import prime.keys.mouseChords
+import prime.settings.SettingsFrame
 import prime.ui.Act
 import prime.ui.ButtonRow
 import prime.ui.Card
@@ -167,7 +169,7 @@ import prime.ui.Page as PageLayout
 
 /**
  * The preferences window over [settings], each change reported to [onChange]: applied by [onApply], and left by
- * [onClose]. [mouseChords] are the mouse's buttons pressed over the window, which a binding waiting for a chord takes.
+ * [onClose] (the Close button: Escape stops what the window is doing, and never leaves it).
  * The Renderer page shows [graphics] (while it is looked at, null), and copies its report by [onCopy]. The Context
  * menus page decides the user's actions in [world], as the menus it shows would. The keys for undo and redo, wherever
  * nothing that has the keyboard takes them (a field's own typing), are [onUndo] and [onRedo]. An action or a text
@@ -181,7 +183,6 @@ fun SettingsView(
 	onChange: (Settings) -> Unit,
 	onApply: () -> Unit,
 	onClose: () -> Unit,
-	mouseChords: Flow<Chord> = emptyFlow(),
 	terminalPreview: (TerminalChoice, List<String>?) -> TerminalCommand = { _, _ ->
 		TerminalCommand.Failed("a terminal", "No desktop session is available.")
 	},
@@ -230,12 +231,14 @@ fun SettingsView(
 		changed = settings.changed,
 		onApply = onApply,
 		onClose = onClose,
-		mouseChords = mouseChords,
-		keys = bindings,
+		undo = bindings.of(Action.Undo).toPersistentList(),
+		redo = bindings.of(Action.Redo).toPersistentList(),
 		onUndo = onUndo,
 		onRedo = onRedo,
 		filter = filter,
 		blocked = settings.blocked,
+		// Leaving is the window's Close: Escape, pressed once too often to stop waiting for a key, loses nothing.
+		onEscape = null,
 		finds = settings.page in setOf(Page.Bindings, Page.Actions, Page.Searches),
 	) { page ->
 		when (page) {

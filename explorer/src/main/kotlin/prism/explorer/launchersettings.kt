@@ -34,6 +34,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import prime.appearance.Theme
 import prime.keys.Bindings
 import prime.keys.Chord
+import prime.keys.Rebinding
+import prime.settings.SettingsFrame
 import prime.ui.Card
 import prime.ui.Changer
 import prime.ui.Edits
@@ -48,6 +50,7 @@ import prime.ui.Stepper
 import prime.ui.Switch
 import prime.ui.rememberChanger
 import prime.ui.rememberPart
+import prism.browser.Action
 import prism.browser.DEFAULT_BINDINGS
 import prism.desktop.Application
 import prism.launcher.LocalIconImages
@@ -92,7 +95,7 @@ data class LauncherSettings(
 	/** Which palette every window is drawn in: the preferences' window's to change too. */
 	val theme: Theme = base.theme,
 	val rebinding: Rebinding =
-		Rebinding(launcherBindings(base.launcher), takes = Taking.NothingTyped),
+		Rebinding(launcherBindings(base.launcher)),
 	val page: LauncherPage = LauncherPage.General,
 	val finding: String = "",
 	val aliasing: AliasEdits = AliasEdits.of(base.aliases),
@@ -172,9 +175,8 @@ fun Edits<LauncherSettings>.changed(
 
 /**
  * The launcher's settings' window over [settings], each change reported to [onChange]: applied by [onApply], and left
- * by [onClose]. [applications] are those installed, to be listed by the launcher or left out. [mouseChords] are the
- * mouse's buttons pressed over the window, which a binding waiting for a chord takes; undo and redo, as [keys] bind
- * them, are [onUndo] and [onRedo].
+ * by [onClose]. [applications] are those installed, to be listed by the launcher or left out. Undo and redo, as
+ * [keys] bind them, are [onUndo] and [onRedo].
  */
 @Composable
 fun LauncherSettingsView(
@@ -183,7 +185,6 @@ fun LauncherSettingsView(
 	onChange: (LauncherSettings) -> Unit,
 	onApply: () -> Unit,
 	onClose: () -> Unit,
-	mouseChords: Flow<Chord> = emptyFlow(),
 	keys: Bindings = DEFAULT_BINDINGS,
 	onUndo: () -> Unit = {},
 	onRedo: () -> Unit = {},
@@ -203,12 +204,14 @@ fun LauncherSettingsView(
 		changed = settings.changed,
 		onApply = onApply,
 		onClose = onClose,
-		mouseChords = mouseChords,
-		keys = keys,
+		undo = keys.of(Action.Undo).toPersistentList(),
+		redo = keys.of(Action.Redo).toPersistentList(),
 		onUndo = onUndo,
 		onRedo = onRedo,
 		filter = filter,
 		blocked = settings.blocked,
+		// Leaving is the window's Close: Escape, pressed once too often to stop waiting for a key, loses nothing.
+		onEscape = null,
 	) { page ->
 		when (page) {
 			LauncherPage.General -> GeneralPage(settings, change)

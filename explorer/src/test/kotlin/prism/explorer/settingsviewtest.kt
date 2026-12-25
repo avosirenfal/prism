@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -35,7 +36,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import prime.keys.Chord
-import prime.keys.MouseButton
+import prime.keys.Finding
+import prime.keys.Hearing
 import prime.keys.Trigger
 import prime.ui.Palette
 import prime.ui.PrimeTheme
@@ -81,8 +83,6 @@ class SettingsViewTest {
 				Settings(Preferences.DEFAULT, page = Page.Bindings),
 			)
 
-			val mouse = MutableSharedFlow<Chord>(extraBufferCapacity = 1)
-
 			setContent {
 				PrimeTheme {
 					SettingsView(
@@ -90,7 +90,6 @@ class SettingsViewTest {
 						{ settings = it },
 						onApply = {},
 						onClose = {},
-						mouseChords = mouse,
 					)
 				}
 			}
@@ -106,7 +105,10 @@ class SettingsViewTest {
 			// Back given another chord, from the mouse's middle button.
 			onAllNodesWithTag("chord:+")[0].performClick()
 			waitForIdle()
-			mouse.tryEmit(Chord(Trigger.Mouse(MouseButton.Middle)))
+			onNodeWithTag("page:Display").performMouseInput {
+				press(MouseButton.Tertiary)
+				release(MouseButton.Tertiary)
+			}
 			waitForIdle()
 
 			assertEquals(
