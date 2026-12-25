@@ -77,6 +77,35 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.delay
+import prime.ui.ContextMenuHost
+import prime.ui.ContextMenus
+import prime.ui.Dims
+import prime.ui.Divider
+import prime.ui.EmptyState
+import prime.ui.Field
+import prime.ui.Glyph
+import prime.ui.GlyphIcon
+import prime.ui.InkedLine
+import prime.ui.LocalPalette
+import prime.ui.LocalType
+import prime.ui.LocalTypes
+import prime.ui.MenuButton
+import prime.ui.Palette
+import prime.ui.Radius
+import prime.ui.ScrollbarBelow
+import prime.ui.ScrollbarBeside
+import prime.ui.Space
+import prime.ui.Spinner
+import prime.ui.Tip
+import prime.ui.Toggles
+import prime.ui.ToolButton
+import prime.ui.Type
+import prime.ui.ansi
+import prime.ui.contextMenu
+import prime.ui.felt
+import prime.ui.rememberContextMenus
+import prime.ui.tabular
+import prime.ui.wheelScrolled
 import prism.index.query.QueryText
 
 /*
@@ -853,7 +882,7 @@ private fun FileRow(
 				Modifier.testTag("text-fold:$name"),
 			)
 		}
-		GlyphIcon(Glyph.File, palette.textMuted, type.icon, category = categoryOf(name))
+		KindIcon(Glyph.File, palette.textMuted, type.icon, category = categoryOf(name))
 		Spacer(Modifier.width(Space.xxs))
 		Text(name, style = type.strong, maxLines = 1, softWrap = false)
 		Text(
@@ -1017,7 +1046,7 @@ private fun TextPreview(
 				verticalAlignment = Alignment.CenterVertically,
 				horizontalArrangement = Arrangement.spacedBy(Space.s),
 			) {
-				GlyphIcon(
+				KindIcon(
 					Glyph.File,
 					palette.textMuted,
 					general.icon,

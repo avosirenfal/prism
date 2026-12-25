@@ -33,6 +33,8 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.LocalMotion
+import prime.ui.PrimeTheme
 import prism.desktop.freedesktop.FreedesktopTrash
 import prism.desktop.freedesktop.XdgPlaces
 import prism.preferences.ColumnId
@@ -478,7 +480,7 @@ class ChangedTest {
 					}
 
 				running[0] = session
-				BrowserTheme {
+				PrimeTheme {
 					CompositionLocalProvider(LocalMotion provides false) { SessionBrowser(session) }
 				}
 			}

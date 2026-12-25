@@ -83,6 +83,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.LocalMotion
+import prime.ui.LocalScrollSpeed
+import prime.ui.PrimeTheme
+import prime.ui.ScrollSpeed
 import prism.desktop.freedesktop.FreedesktopTrash
 import prism.desktop.freedesktop.XdgPlaces
 import prism.preferences.Builtin
@@ -99,7 +103,6 @@ import prism.preferences.PreferenceStore
 import prism.preferences.Preferences
 import prism.preferences.QuickAccess
 import prism.preferences.Reach
-import prism.preferences.ScrollSpeed
 import prism.preferences.ShownIn
 import prism.preferences.Sort
 import prism.preferences.Spot
@@ -213,7 +216,7 @@ class InteractionTest {
 				}
 
 			running[0] = session
-			BrowserTheme {
+			PrimeTheme {
 				// The keys as a window has them: the defaults, those of the actions that ship, and those its sidebar's
 				// places are given, as the preferences bind them.
 				HearingKeys(session, preferences) {

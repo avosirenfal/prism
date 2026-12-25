@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.PrimeTheme
 import prime.window.Video
 import prime.window.Window
 import prime.window.application
@@ -99,11 +100,11 @@ class DragTest {
 			application("prism-test") {
 				Window({
 				}, "archive", DpSize(500.dp, HEIGHT.dp), decorated = false, at = IntOffset(0, 0)) {
-					BrowserTheme { SessionBrowser(archive) }
+					PrimeTheme { SessionBrowser(archive) }
 				}
 				Window({
 				}, "folder", DpSize(760.dp, HEIGHT.dp), decorated = false, at = IntOffset(520, 0)) {
-					BrowserTheme { SessionBrowser(folder) }
+					PrimeTheme { SessionBrowser(folder) }
 					assumeTrue(window.video == Video.X11)
 					LaunchedEffect(Unit) {
 						try {

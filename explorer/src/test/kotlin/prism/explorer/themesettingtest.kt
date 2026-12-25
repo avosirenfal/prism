@@ -12,7 +12,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import prism.browser.BrowserTheme
+import prime.ui.PrimeTheme
 import prism.preferences.Preferences
 import prism.preferences.Theme
 
@@ -46,7 +46,7 @@ class ThemeSettingTest {
 			var settings by mutableStateOf(Settings(applied))
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(
 						settings,
 						{ settings = it },
@@ -76,7 +76,7 @@ class ThemeSettingTest {
 			var settings by mutableStateOf(LauncherSettings(applied))
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					LauncherSettingsView(
 						settings,
 						persistentListOf(),

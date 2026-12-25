@@ -48,6 +48,17 @@ import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prime.ui.Divider
+import prime.ui.Glyph
+import prime.ui.GlyphIcon
+import prime.ui.LocalPalette
+import prime.ui.LocalType
+import prime.ui.Palette
+import prime.ui.Radius
+import prime.ui.ResultText
+import prime.ui.ScrollArea
+import prime.ui.Space
+import prime.ui.ToolButton
 import prism.index.query.Alias
 import prism.index.query.AliasSource
 import prism.index.query.Aliases
@@ -351,7 +362,7 @@ class QueryColouring(
 							textDecoration = TextDecoration.Underline,
 							color =
 								when (problem.kind) {
-									Problem.Kind.Invalid -> palette.pdf
+									Problem.Kind.Invalid -> palette.kinds.pdf
 									Problem.Kind.Unfinished -> Color.Unspecified
 								},
 						),
@@ -371,14 +382,14 @@ class QueryColouring(
 	private fun colourOf(role: Role): Color =
 		when (role) {
 			Role.Word -> palette.text
-			Role.Negation, Role.Junk -> palette.pdf
+			Role.Negation, Role.Junk -> palette.kinds.pdf
 			Role.Anchor, Role.Flag, Role.Modifier, Role.Colon, Role.Depth -> palette.accent
-			Role.Alias -> palette.audio
-			Role.Wildcard, Role.Escape -> palette.archive
+			Role.Alias -> palette.kinds.audio
+			Role.Wildcard, Role.Escape -> palette.kinds.archive
 			Role.Quote -> palette.textMuted
 			Role.Slash, Role.Place -> palette.folder
-			Role.Regex, Role.RegexDelimiter -> palette.video
-			Role.Value -> palette.image
+			Role.Regex, Role.RegexDelimiter -> palette.kinds.video
+			Role.Value -> palette.kinds.image
 		}
 
 	override fun equals(other: Any?): Boolean =

@@ -13,8 +13,9 @@ import kotlin.math.roundToInt
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.ui.Palette
+import prime.ui.renderedPng
 import prime.window.Backdrop
-import prism.browser.Palette
 import prism.browser.renderedPng
 import prism.preferences.LauncherPreferences
 

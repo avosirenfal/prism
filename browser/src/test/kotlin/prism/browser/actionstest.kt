@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.ui.Menu
+import prime.ui.MenuEntry
 import prism.browser.Fixtures.home
 import prism.preferences.ActionsFile
 import prism.preferences.Look

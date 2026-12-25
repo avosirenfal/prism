@@ -31,22 +31,22 @@ import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import prime.ui.Card
+import prime.ui.Changer
+import prime.ui.Edits
+import prime.ui.Field
+import prime.ui.Glyph
+import prime.ui.LazyScrollArea
+import prime.ui.LocalType
+import prime.ui.Section
+import prime.ui.SettingRow
+import prime.ui.Space
+import prime.ui.Stepper
+import prime.ui.Switch
+import prime.ui.rememberChanger
+import prime.ui.rememberPart
 import prism.browser.Bindings
-import prism.browser.Card
-import prism.browser.Changer
 import prism.browser.Chord
-import prism.browser.Edits
-import prism.browser.Field
-import prism.browser.Glyph
-import prism.browser.LazyScrollArea
-import prism.browser.LocalType
-import prism.browser.Section
-import prism.browser.SettingRow
-import prism.browser.Space
-import prism.browser.Stepper
-import prism.browser.Switch
-import prism.browser.rememberChanger
-import prism.browser.rememberPart
 import prism.desktop.Application
 import prism.launcher.LocalIconImages
 import prism.launcher.launcherBindings
@@ -57,7 +57,7 @@ import prism.preferences.Theme
 import prism.preferences.least
 import prism.preferences.most
 import prism.preferences.plus
-import prism.browser.Page as PageLayout
+import prime.ui.Page as PageLayout
 
 /*
  * The launcher's settings, in a window of their own made as the preferences' is (settingsframe.kt): pages down the

@@ -39,6 +39,11 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
+import prime.ui.Glyph
+import prime.ui.LocalPalette
+import prime.ui.Palette
+import prime.ui.Radius
+import prime.ui.drawGlyph
 import prime.window.DragKeys
 import prime.window.DragOver
 import prime.window.DragPicture
@@ -164,7 +169,7 @@ fun dragPictureOf(
 
 		// The icon down and to the left of the badge's middle, which sits on its corner.
 		inset(0f, badge / 2, badge / 2, 0f) {
-			drawGlyph(carrying.glyph, palette.text, palette, carrying.category)
+			drawKind(carrying.glyph, palette.text, palette, carrying.category)
 		}
 
 		if (carrying.count > 1) {

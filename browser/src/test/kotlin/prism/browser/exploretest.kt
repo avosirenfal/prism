@@ -15,6 +15,9 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.Held
+import prime.ui.Menu
+import prime.ui.MenuEntry
 import prism.desktop.Application
 import prism.desktop.Applications
 import prism.desktop.CommandLine
@@ -33,7 +36,6 @@ import prism.preferences.AppKey
 import prism.preferences.Builtin
 import prism.preferences.Context
 import prism.preferences.Fold
-import prism.preferences.Held
 import prism.preferences.MemoryPreferences
 import prism.preferences.PickerKind
 import prism.preferences.Pin
@@ -262,7 +264,9 @@ class ExploreTest {
 
 		after(
 			inA,
-			BrowserEvent.CopiedFiles(listOf(inA.id("one.txt"), inA.id("two.txt")).toPersistentList()),
+			BrowserEvent.CopiedFiles(
+				listOf(inA.id("one.txt"), inA.id("two.txt")).toPersistentList(),
+			),
 		)
 
 		val pasted = after(explorer(root.resolve("b")), BrowserEvent.Pasted())

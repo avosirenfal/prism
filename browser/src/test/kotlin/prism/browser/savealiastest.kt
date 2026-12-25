@@ -8,6 +8,12 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.Menu
+import prime.ui.MenuAnchor
+import prime.ui.MenuEntry
+import prime.ui.MenuPopup
+import prime.ui.Palette
+import prime.ui.renderedPng
 import prism.desktop.freedesktop.XdgPlaces
 import prism.index.Index
 import prism.index.Indexer

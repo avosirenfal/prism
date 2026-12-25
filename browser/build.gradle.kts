@@ -46,11 +46,14 @@ dependencies {
 	api(libs.kotlinx.coroutines.core)
 	// The windows the browser is drawn in, and their clipboard and drag and drop: SDL's, native on every platform.
 	api("dev.primelibs:window")
+	api("dev.primelibs:ui")
 
 	// Compose's own test harness: the picker composed headless, and pressed and typed at as a user would.
 	@OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
 	testImplementation(compose.uiTest)
 	// The test fixtures count what is composed again (composed.kt), for this module's tests, the explorer's and the
 	// launcher's.
+	// What was composed is counted by the components' own counter, over prism's composables and theirs.
+	testFixturesApi(testFixtures("dev.primelibs:ui"))
 	testFixturesImplementation(compose.runtime)
 }

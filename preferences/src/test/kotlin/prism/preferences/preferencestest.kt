@@ -16,6 +16,11 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import prime.stored.Loaded
 import prime.stored.orElse
+import prime.ui.FontChoice
+import prime.ui.Moved
+import prime.ui.ScrollSpeed
+import prime.ui.TextPart
+import prime.ui.Typography
 import prime.window.ScrollDirection
 import prism.desktop.TerminalChoice
 
@@ -213,6 +218,35 @@ class PreferencesTest {
 	}
 
 	@Test
+	fun theListsFontAsOlderVersionsWroteItIsTheContents_AndTheFileIsWrittenAgainSayingSo() {
+		fun read(text: String) =
+			(PreferenceFormat.read(text.toByteArray()) as Loaded.Read).value.typography
+
+		val older = """{ "typography": { "listing": { "family": "Inter", "points": 12.5 } } }"""
+
+		assertEquals(FontChoice("Inter", 12.5f), read(older).content)
+		// What says both is a file written since, which an older prism then wrote to as well: the newer is kept.
+		assertEquals(
+			FontChoice("Noto Sans"),
+			read(
+				"""{ "typography": { "listing": { "family": "Inter" }, "content": { "family": "Noto Sans" } } }""",
+			).content,
+		)
+		// The older file lacks what is written now, and so is written again as it is opened, under the new name.
+		assertTrue(PreferenceFormat.lacksAny(older.toByteArray()))
+
+		Files.createDirectories(file.parent)
+		file.writeText(older)
+
+		val opened = PreferenceFile.open(file)
+		val written = file.readText()
+
+		assertEquals(FontChoice("Inter", 12.5f), opened.preferences.value.typography.content)
+		assertTrue("\"content\"" in written, written)
+		assertFalse("\"listing\"" in written, written)
+	}
+
+	@Test
 	fun aSettingTheFileDoesNotKnowIsLeftAlone() {
 		Files.createDirectories(file.parent)
 		file.writeText("{ \"terminal\": \"kitty\", \"from-the-future\": true }")
@@ -319,7 +353,7 @@ class PreferencesTest {
 			Filters(),
 			read.listings.filters(Role.Explorer, ListingKind.Results, Layout.List),
 		)
-		assertEquals("Inter", read.typography.familyOf(TextPart.Listing))
+		assertEquals("Inter", read.typography.familyOf(TextPart.Content))
 		assertEquals(Rows.Compact, read.rows)
 		assertEquals(DateFormat.Iso, read.dates)
 		assertEquals(1.25f, read.scales.sidebar)

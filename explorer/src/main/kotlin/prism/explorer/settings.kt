@@ -9,6 +9,10 @@ import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import prime.ui.Edits
+import prime.ui.Held
+import prime.ui.ScrollSpeed
+import prime.ui.Typography
 import prime.values.Value
 import prime.window.ScrollDirection
 import prism.browser.Action
@@ -18,13 +22,11 @@ import prism.browser.Bindings
 import prism.browser.Bound
 import prism.browser.Chord
 import prism.browser.Clash
-import prism.browser.Edits
 import prism.browser.Keymap
 import prism.browser.Sidebar
 import prism.desktop.TerminalChoice
 import prism.preferences.ClipMarks
 import prism.preferences.DateFormat
-import prism.preferences.Held
 import prism.preferences.IndexUpkeep
 import prism.preferences.JumpPause
 import prism.preferences.Layout
@@ -39,10 +41,8 @@ import prism.preferences.QuickAccess
 import prism.preferences.Role
 import prism.preferences.Rows
 import prism.preferences.Scales
-import prism.preferences.ScrollSpeed
 import prism.preferences.TerminalChoiceSerializer
 import prism.preferences.Theme
-import prism.preferences.Typography
 import prism.preferences.WhenSpec
 
 /*

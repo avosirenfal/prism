@@ -44,6 +44,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.LocalMotion
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.renderedPng
 import prism.preferences.AppKey
 import prism.preferences.Layout
 import prism.preferences.MemoryPreferences
@@ -876,7 +880,7 @@ class RelevantTest {
 				var state = shown(Choosing.SaveAs("c.pdf"), firefox, page = drawnPage())
 
 				setContent {
-					BrowserTheme(palette) {
+					PrimeTheme(palette) {
 						CompositionLocalProvider(LocalMotion provides false) {
 							FileBrowser(state) { events += it }
 						}
@@ -951,7 +955,7 @@ class RelevantTest {
 		// Anywhere else, neither is there.
 		runSkikoComposeUiTest(Size(2200f, 1440f), Density(2f)) {
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					CompositionLocalProvider(LocalMotion provides false) {
 						FileBrowser(
 							opened(Choosing.OneFile(), home, home, Fixtures.sidebar).settled(Fixtures.Memory),

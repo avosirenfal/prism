@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import prime.platform.Dev
 import prime.platform.KernelDev
-import prism.browser.BrowserTheme
+import prime.ui.PrimeTheme
 import prism.browser.Finder
 import prism.browser.IndexSource
 import prism.browser.LocalDateFormat
@@ -125,7 +125,7 @@ class IndexingPageTest {
 			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Indexing))
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(settings, { settings = it }, onApply = {}, onClose = {}, index = index)
 				}
 			}
@@ -180,7 +180,7 @@ class IndexingPageTest {
 			log.heard { inFolder(6, Act.FolderMade, home, "target".encodeToByteArray()) }
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(
 						Settings(Preferences.DEFAULT, page = Page.Indexing),
 						{},
@@ -275,7 +275,7 @@ class IndexingPageTest {
 			log.heard { inFolder(5, Act.FileMade, home, "a".encodeToByteArray()) }
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					CompositionLocalProvider(LocalDateFormat provides DateFormat.MonthFirst) {
 						SettingsView(
 							Settings(Preferences.DEFAULT, page = Page.Indexing),
@@ -312,7 +312,7 @@ class IndexingPageTest {
 			val shown = mutableListOf<Path>()
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(
 						Settings(Preferences.DEFAULT, page = Page.Indexing),
 						{},
@@ -349,7 +349,7 @@ class IndexingPageTest {
 			)
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					CompositionLocalProvider(LocalDateFormat provides DateFormat.Iso) {
 						SettingsView(
 							Settings(Preferences.DEFAULT, page = Page.Indexing),
@@ -404,7 +404,7 @@ class IndexingPageTest {
 	fun aDaemonKeepingItsIndexInMemorySaysSo() =
 		runComposeUiTest {
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(
 						Settings(Preferences.DEFAULT, page = Page.Indexing),
 						{},

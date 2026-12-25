@@ -41,6 +41,28 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
+import prime.ui.Card
+import prime.ui.CardItem
+import prime.ui.ContextMenuHost
+import prime.ui.ContextMenus
+import prime.ui.EmptyState
+import prime.ui.Glyph
+import prime.ui.GlyphIcon
+import prime.ui.Held
+import prime.ui.LocalPalette
+import prime.ui.LocalType
+import prime.ui.Menu
+import prime.ui.Palette
+import prime.ui.Radius
+import prime.ui.ScrollArea
+import prime.ui.Space
+import prime.ui.Tip
+import prime.ui.ToolButton
+import prime.ui.contextMenu
+import prime.ui.felt
+import prime.ui.menu
+import prime.ui.rememberContextMenus
+import prime.ui.tabular
 import prism.desktop.Boot
 import prism.desktop.Bus
 import prism.desktop.Drive
@@ -50,7 +72,6 @@ import prism.desktop.Reached
 import prism.desktop.Storage
 import prism.desktop.Store
 import prism.desktop.StoreKind
-import prism.preferences.Held
 import java.nio.file.Path as FilePath
 
 /*
@@ -90,7 +111,7 @@ private val KINDS = listOf(StoreKind.Internal, StoreKind.Removable, StoreKind.Ne
 
 /** The hues a store's file systems are told apart by, in order: one for each, around again past the last. */
 private fun Palette.hues(): List<Color> =
-	listOf(accent, video, image, audio, folder, archive)
+	listOf(accent, kinds.video, kinds.image, kinds.audio, folder, kinds.archive)
 
 /**
  * What a row of something mounted does: a click opens it ([open]); right-clicked, it offers what [menu] gives for its
@@ -114,7 +135,7 @@ private fun Palette.colorsOf(store: Store): List<Color> {
 		when {
 			it is Part.Volume && it.space != null -> hues[next++ % hues.size]
 			it is Part.Unallocated -> sunken
-			else -> writing
+			else -> kinds.writing
 		}
 	}
 }
@@ -661,7 +682,7 @@ private fun DrawScope.block(
 					)
 				else
 					drawRect(color, at, size)
-			} ?: drawRect(palette.writing.copy(alpha = 0.25f), at, size)
+			} ?: drawRect(palette.kinds.writing.copy(alpha = 0.25f), at, size)
 		is Part.Swap ->
 			if (split)
 				filled(

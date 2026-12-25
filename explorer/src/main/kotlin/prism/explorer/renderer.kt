@@ -10,6 +10,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.delay
+import prime.ui.Card
+import prime.ui.Emphasis
+import prime.ui.LocalType
+import prime.ui.Notice
+import prime.ui.PushButton
+import prime.ui.Section
+import prime.ui.Tone
 import prime.window.Access
 import prime.window.DevicesFound
 import prime.window.Drawing
@@ -22,14 +29,8 @@ import prime.window.OpenGl
 import prime.window.Summary
 import prime.window.Verdict
 import prime.window.Video
-import prism.browser.Card
-import prism.browser.Emphasis
-import prism.browser.LocalType
 import prism.browser.Notice
-import prism.browser.PushButton
-import prism.browser.Section
-import prism.browser.Tone
-import prism.browser.Page as PageLayout
+import prime.ui.Page as PageLayout
 
 /*
  * The Renderer page: what draws prism's windows, the GPU or the CPU, and why; then each graphics device the computer

@@ -69,28 +69,29 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import prime.ui.ActionMenuLayer
+import prime.ui.ActionMenuPanel
+import prime.ui.Divider
+import prime.ui.EmptyState
+import prime.ui.Glyph
+import prime.ui.GlyphIcon
+import prime.ui.LocalPalette
+import prime.ui.LocalType
+import prime.ui.MenuLine
+import prime.ui.Radius
+import prime.ui.ResultList
+import prime.ui.ResultText
+import prime.ui.Scaled
+import prime.ui.Space
+import prime.ui.Spinner
 import prime.window.Backdrop
 import prime.window.LocalNativeWindow
-import prism.browser.ActionMenuLayer
-import prism.browser.ActionMenuPanel
 import prism.browser.Bindings
 import prism.browser.Chord
-import prism.browser.Divider
-import prism.browser.EmptyState
-import prism.browser.Glyph
-import prism.browser.GlyphIcon
 import prism.browser.KeyHint
+import prism.browser.KindIcon
 import prism.browser.LocalIndexReading
-import prism.browser.LocalPalette
-import prism.browser.LocalType
-import prism.browser.MenuLine
 import prism.browser.QueryHelpPanel
-import prism.browser.Radius
-import prism.browser.ResultList
-import prism.browser.ResultText
-import prism.browser.Scaled
-import prism.browser.Space
-import prism.browser.Spinner
 import prism.browser.capsOf
 import prism.browser.glyph
 import prism.browser.times
@@ -708,7 +709,7 @@ private fun EntryIcon(entry: Entry, size: Dp) {
 					size,
 				)
 			is Entry.File ->
-				GlyphIcon(
+				KindIcon(
 					if (entry.isFolder) Glyph.Folder else Glyph.File,
 					palette.text,
 					size * 0.8f,

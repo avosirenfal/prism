@@ -34,6 +34,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.renderedPng
 import prism.desktop.freedesktop.XdgPlaces
 import prism.preferences.Layout
 import prism.thumbnails.Encoded
@@ -362,7 +365,7 @@ class ThumbnailTest {
 
 			setContent {
 				CompositionLocalProvider(LocalThumbnails provides thumbnails(cache)) {
-					BrowserTheme { FileBrowser(state) }
+					PrimeTheme { FileBrowser(state) }
 				}
 			}
 

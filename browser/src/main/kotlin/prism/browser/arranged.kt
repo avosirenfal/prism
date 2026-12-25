@@ -4,7 +4,10 @@ import androidx.compose.runtime.Immutable
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
 import prime.platform.Os
-import prism.preferences.Held
+import prime.ui.Held
+import prime.ui.Menu
+import prime.ui.MenuEntry
+import prime.ui.menu
 import prism.preferences.ListingKind
 import prism.preferences.MenuKey
 import prism.preferences.MenuOf

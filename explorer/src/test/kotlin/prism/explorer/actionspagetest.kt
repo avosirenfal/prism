@@ -38,9 +38,10 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import prism.browser.BrowserTheme
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.renderedPng
 import prism.browser.Commands
-import prism.browser.Palette
 import prism.browser.Ran
 import prism.browser.Thing
 import prism.browser.World
@@ -185,7 +186,7 @@ class ActionsPageTest {
 	) = setContent {
 		// Drawn small, so that a window's whole form is in sight, and under the pointer, without scrolling to it.
 		CompositionLocalProvider(LocalDensity provides Density(0.5f)) {
-			BrowserTheme {
+			PrimeTheme {
 				SettingsView(
 					edited.settings,
 					{ edited.settings = it },

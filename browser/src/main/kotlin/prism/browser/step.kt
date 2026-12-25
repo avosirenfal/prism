@@ -9,6 +9,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
+import prime.ui.ActionMenu
 import prism.desktop.Launched
 import prism.desktop.Trashed
 import prism.index.query.AliasName
@@ -973,7 +974,13 @@ private const val AHEAD = 160
 /** The cursor where [landing] says, if that row is shown. */
 internal fun BrowserState.landed(landing: Landing): BrowserState =
 	if (landing is Landing.Each)
-		Landing.each((listOf(landing.row) + landing.others).filter { it in rows })?.let(::landedOn) ?: this
+		Landing
+			.each(
+				(listOf(landing.row) + landing.others).filter {
+					it in rows
+				},
+			)?.let(::landedOn)
+			?: this
 	else if (landing.row !in rows)
 		this
 	else

@@ -25,37 +25,38 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toPersistentList
-import prism.browser.Act
-import prism.browser.ButtonRow
-import prism.browser.Card
-import prism.browser.CardItem
-import prism.browser.Changer
-import prism.browser.Emphasis
-import prism.browser.Field
-import prism.browser.LocalPalette
-import prism.browser.LocalType
-import prism.browser.Modal
-import prism.browser.ModalWidth
+import prime.ui.Act
+import prime.ui.ButtonRow
+import prime.ui.Card
+import prime.ui.CardItem
+import prime.ui.Changer
+import prime.ui.Emphasis
+import prime.ui.Field
+import prime.ui.LocalPalette
+import prime.ui.LocalType
+import prime.ui.Modal
+import prime.ui.ModalWidth
+import prime.ui.Notice
+import prime.ui.ProgressBar
+import prime.ui.PushButton
+import prime.ui.Radius
+import prime.ui.Section
+import prime.ui.Segmented
+import prime.ui.Select
+import prime.ui.SettingRow
+import prime.ui.Space
+import prime.ui.Spinner
+import prime.ui.Stepper
+import prime.ui.Switch
+import prime.ui.Tone
+import prime.ui.rememberChanger
 import prism.browser.Notice
-import prism.browser.ProgressBar
-import prism.browser.PushButton
-import prism.browser.Radius
-import prism.browser.Section
-import prism.browser.Segmented
-import prism.browser.Select
-import prism.browser.SettingRow
-import prism.browser.Space
-import prism.browser.Spinner
-import prism.browser.Stepper
-import prism.browser.Switch
-import prism.browser.Tone
-import prism.browser.rememberChanger
 import prism.browser.sizeOf
 import prism.thumbnails.Medium
 import prism.thumbnails.ThumbnailSettings
 import prism.thumbnails.ThumbnailSize
 import prism.thumbnails.Thumbnailer
-import prism.browser.Page as PageLayout
+import prime.ui.Page as PageLayout
 
 /*
  * The Thumbnails page of the preferences: where thumbnails are kept, how much is kept, how they are made, and the

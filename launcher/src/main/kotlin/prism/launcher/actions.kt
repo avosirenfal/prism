@@ -1,8 +1,8 @@
 package prism.launcher
 
 import androidx.compose.runtime.Immutable
+import prime.ui.ActionMenu
 import prime.window.OpenWindow
-import prism.browser.ActionMenu
 import prism.desktop.Application
 import prism.desktop.ApplicationAction
 

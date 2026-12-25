@@ -9,6 +9,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
+import prime.ui.InkedLine
+import prime.ui.inked
+import prime.ui.inkedLines
 
 /*
  * Where a text search meets the machine (docs/text.md): its command run, given the files to look in and read as it

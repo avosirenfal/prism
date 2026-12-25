@@ -34,34 +34,6 @@ class SaveTypesTest {
 	private val now: Instant = Instant.parse("2026-12-01T12:00:00Z")
 
 	@Test
-	fun whatIsTypedFindsTheClosestFirst_ByNameOrExtension() {
-		val options = listOf(sequence, tiff, png, jpeg, photoshop)
-
-		fun found(query: String) =
-			narrowed(options, query) {
-				listOf(it.label) + it.extensions
-			}.map { it.label }
-
-		// "png" is PNG's name and its extension; the sequence's name begins with it.
-		assertEquals(listOf("PNG", "PNG sequence"), found("png"))
-		// "jp" begins JPEG's name, and its extensions.
-		assertEquals(listOf("JPEG"), found("jp"))
-		// "tif" is an extension of TIFF's, and begins its name; "if" is only in it.
-		assertEquals(listOf("TIFF"), found("tif"))
-		assertEquals(listOf("TIFF"), found("if"))
-		// "p": what begins with it before what has it inside, each in the order offered.
-		assertEquals(listOf("PNG sequence", "PNG", "Photoshop", "JPEG"), found("p"))
-		// Nothing typed, every one, as offered; nothing named, none.
-		assertEquals(options.map { it.label }, found(""))
-		assertEquals(emptyList<String>(), found("gif"))
-
-		assertEquals(Match.Exact, matchOf("Png", listOf("PNG sequence", "png")))
-		assertEquals(Match.Start, matchOf("png", listOf("PNG sequence")))
-		assertEquals(Match.Inside, matchOf("seq", listOf("PNG sequence")))
-		assertNull(matchOf("gif", listOf("PNG")))
-	}
-
-	@Test
 	fun aFilterHasTheExtensionsItsPatternsAreOf() {
 		assertEquals(listOf("jpg", "jpeg", "jpe"), jpeg.extensions)
 		assertEquals(listOf("png"), filter("PNG", "*.PNG", "*.png").extensions)

@@ -28,8 +28,8 @@ import kotlinx.coroutines.cancel
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import prism.browser.BrowserTheme
-import prism.browser.Composed
+import prime.ui.Composed
+import prime.ui.PrimeTheme
 import prism.browser.JvmDisk
 import prism.browser.MemoryFileClipboard
 import prism.browser.Search
@@ -72,7 +72,7 @@ class RecompositionTest {
 			var settings by mutableStateOf(Settings(preferences, page = page))
 
 			setContent {
-				BrowserTheme { SettingsView(settings, { settings = it }, onApply = {}, onClose = {}) }
+				PrimeTheme { SettingsView(settings, { settings = it }, onApply = {}, onClose = {}) }
 			}
 			waitForIdle()
 			before()
@@ -210,7 +210,7 @@ class RecompositionTest {
 
 			try {
 				setContent {
-					BrowserTheme {
+					PrimeTheme {
 						OpenWithView(
 							Choice.Open(listOf(root.resolve("a.txt")).toPersistentList(), MimeType.TEXT),
 							explorer,

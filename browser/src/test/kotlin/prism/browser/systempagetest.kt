@@ -16,6 +16,9 @@ import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.renderedPng
 import prism.desktop.Boot
 import prism.desktop.Bus
 import prism.desktop.Drive
@@ -362,7 +365,7 @@ class SystemPageTest {
 			val events = ArrayList<BrowserEvent>()
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					FileBrowser(onSystem()) { events += it }
 				}
 			}
@@ -386,7 +389,7 @@ class SystemPageTest {
 			val events = ArrayList<BrowserEvent>()
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					FileBrowser(onSystem()) { events += it }
 				}
 			}
@@ -409,7 +412,7 @@ class SystemPageTest {
 	fun theNetworksTabSaysWhatDoesNotAnswer_AndWhatCanOnlyBeRead() =
 		runComposeUiTest {
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					FileBrowser(onSystem(BrowserEvent.ShowedStores(StoreKind.Network)))
 				}
 			}

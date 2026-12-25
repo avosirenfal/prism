@@ -11,8 +11,9 @@ import kotlin.io.path.writeBytes
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import prism.browser.BrowserTheme
-import prism.browser.Palette
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.renderedPng
 import prism.browser.Start
 import prism.browser.renderedPng
 
@@ -45,7 +46,7 @@ class FailedTest {
 			var closed = 0
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					FailedView(browsing, { again++ }, { copied = it }, { closed++ })
 				}
 			}
@@ -71,7 +72,7 @@ class FailedTest {
 	fun aWindowThatWasNotBrowsingHasNothingToOpenAgain() =
 		runComposeUiTest {
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					FailedView(browsing.copy(what = "Preferences", again = null), null, {}, {})
 				}
 			}

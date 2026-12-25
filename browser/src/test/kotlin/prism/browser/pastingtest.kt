@@ -26,6 +26,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.Palette
+import prime.ui.renderedPng
 import prism.desktop.freedesktop.FreedesktopTrash
 import prism.desktop.freedesktop.XdgPlaces
 
@@ -370,7 +372,7 @@ class PastingTest {
 	fun textIsReadInTheEncodingItIsIn() {
 		assertEquals("<p>é</p>", decodedText("<p>é</p>".toByteArray(Charsets.UTF_16LE)))
 		assertEquals("<p>é</p>", decodedText("<p>é</p>".toByteArray(Charsets.UTF_16LE)))
-		assertEquals("<p>é</p>", decodedText("﻿<p>é</p>".toByteArray(Charsets.UTF_16BE)))
+		assertEquals("<p>é</p>", decodedText("\uFEFF<p>é</p>".toByteArray(Charsets.UTF_16BE)))
 		assertEquals("<p>é</p>", decodedText("<p>é</p>\u0000".toByteArray(Charsets.UTF_8)))
 		assertEquals(
 			"é",
@@ -529,6 +531,7 @@ class PastingTest {
 			MemoryFileClipboard(
 				MemoryClipReader(linkedMapOf("image/png" to cutOut, "image/bmp" to bitmap)),
 			)
+
 		val services = Services(JvmDisk(trash = FreedesktopTrash(bin)), clipboard = clipboard)
 
 		val shown =
@@ -575,7 +578,11 @@ class PastingTest {
 		// Written, its bytes are the file's: what is kept to undo it holds none of them.
 		assertEquals(
 			ClipContents.EMPTY,
-			(saved.changes.undo.last().done as Change.Pasted).held,
+			(
+				saved.changes.undo
+					.last()
+					.done as Change.Pasted
+			).held,
 		)
 
 		// Nothing to paste is said too.

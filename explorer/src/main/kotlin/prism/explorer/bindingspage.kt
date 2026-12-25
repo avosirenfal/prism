@@ -53,31 +53,31 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
+import prime.ui.Act
+import prime.ui.ButtonRow
+import prime.ui.Card
+import prime.ui.Changer
+import prime.ui.Chip
+import prime.ui.Divider
+import prime.ui.Field
+import prime.ui.Glyph
+import prime.ui.GlyphIcon
+import prime.ui.LazyScrollArea
+import prime.ui.LocalPalette
+import prime.ui.LocalType
+import prime.ui.Radius
+import prime.ui.Space
+import prime.ui.Tip
+import prime.ui.ToolButton
+import prime.ui.rememberChanger
 import prime.window.WindowLocals
-import prism.browser.Act
 import prism.browser.Bindable
-import prism.browser.ButtonRow
-import prism.browser.Card
-import prism.browser.Changer
-import prism.browser.Chip
 import prism.browser.Chord
-import prism.browser.Divider
-import prism.browser.Field
-import prism.browser.Glyph
-import prism.browser.GlyphIcon
 import prism.browser.KeyGroup
 import prism.browser.Keyboard
-import prism.browser.LazyScrollArea
-import prism.browser.LocalPalette
-import prism.browser.LocalType
 import prism.browser.ModifierKey
-import prism.browser.Radius
-import prism.browser.Space
-import prism.browser.Tip
-import prism.browser.ToolButton
 import prism.browser.mouseChords
-import prism.browser.rememberChanger
-import prism.browser.Page as PageLayout
+import prime.ui.Page as PageLayout
 
 /*
  * The page that rebinds keys, of whatever window has keys to rebind: an explorer's, a picker's, the launcher's. Its

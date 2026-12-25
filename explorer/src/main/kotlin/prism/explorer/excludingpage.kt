@@ -46,30 +46,31 @@ import kotlin.time.Duration.Companion.minutes
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
 import prime.platform.Os
-import prism.browser.Card
-import prism.browser.Changer
-import prism.browser.Emphasis
-import prism.browser.Field
+import prime.ui.Card
+import prime.ui.Changer
+import prime.ui.Emphasis
+import prime.ui.Field
+import prime.ui.Glyph
+import prime.ui.LocalPalette
+import prime.ui.LocalType
+import prime.ui.Notice
+import prime.ui.Palette
+import prime.ui.ProgressBar
+import prime.ui.PushButton
+import prime.ui.Segmented
+import prime.ui.SettingRow
+import prime.ui.Space
+import prime.ui.Switch
+import prime.ui.Tone
+import prime.ui.ToolButton
+import prime.ui.rememberChanger
 import prism.browser.Finder
-import prism.browser.Glyph
 import prism.browser.IndexSource
 import prism.browser.LocalDateFormat
 import prism.browser.LocalIndexReading
-import prism.browser.LocalPalette
-import prism.browser.LocalType
 import prism.browser.Notice
-import prism.browser.Palette
-import prism.browser.ProgressBar
-import prism.browser.PushButton
 import prism.browser.QueryColouring
-import prism.browser.Segmented
-import prism.browser.SettingRow
-import prism.browser.Space
-import prism.browser.Switch
-import prism.browser.Tone
-import prism.browser.ToolButton
 import prism.browser.colouredQuery
-import prism.browser.rememberChanger
 import prism.index.Exclusions
 import prism.index.FeedKind
 import prism.index.Keeping
@@ -80,7 +81,7 @@ import prism.index.query.QueryText
 import prism.preferences.DateFormat
 import prism.preferences.Excluded
 import prism.preferences.IndexUpkeep
-import prism.browser.Page as PageLayout
+import prime.ui.Page as PageLayout
 
 /*
  * The page of what the index leaves out, in the preferences' window and in the launcher's settings alike. The user's

@@ -22,6 +22,8 @@ import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import prime.ui.Moved
+import prime.ui.moved
 import prime.values.PersistentListSerializer
 import prime.values.PersistentMapSerializer
 import prime.values.PersistentSetSerializer

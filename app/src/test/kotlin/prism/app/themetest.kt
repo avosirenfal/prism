@@ -17,8 +17,9 @@ import prime.dbus.Variant
 import prime.dbus.method
 import prime.dbus.orThrow
 import prime.platform.Os
+import prime.ui.Palette
+import prime.ui.renderedPng
 import prism.browser.Choosing
-import prism.browser.Palette
 import prism.browser.pickerOf
 import prism.browser.renderedPng
 import prism.portal.ColorScheme

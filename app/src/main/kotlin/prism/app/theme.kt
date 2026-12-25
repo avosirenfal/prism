@@ -24,7 +24,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import prime.cli.ParamType
 import prime.macos.prefersDark
 import prime.platform.Os
-import prism.browser.Palette
+import prime.ui.Palette
 import prism.portal.ColorScheme
 import prism.portal.sessionColorScheme
 import prism.preferences.PreferenceStore

@@ -35,6 +35,10 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.LocalMotion
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.renderedPng
 import prism.browser.Fixtures.home
 import prism.browser.Fixtures.picker
 import prism.desktop.freedesktop.XdgPlaces
@@ -308,7 +312,7 @@ class PickerTest {
 		for ((tone, palette) in listOf("light" to Palette.Light, "dark" to Palette.Dark))
 			runSkikoComposeUiTest(Size(2200f, 1520f), Density(2f)) {
 				setContent {
-					BrowserTheme(palette) {
+					PrimeTheme(palette) {
 						CompositionLocalProvider(
 							LocalMotion provides false,
 							LocalKeymap provides keymap,
@@ -360,7 +364,7 @@ class PickerTest {
 					)
 
 				setContent {
-					BrowserTheme(palette) {
+					PrimeTheme(palette) {
 						CompositionLocalProvider(LocalMotion provides false) { FileBrowser(state) }
 					}
 				}
@@ -406,7 +410,7 @@ class PickerTest {
 				onAllNodes(hasTestTag("quick:$name")).fetchSemanticsNodes().isNotEmpty()
 
 			setContent {
-				BrowserTheme(Palette.Light) {
+				PrimeTheme(Palette.Light) {
 					CompositionLocalProvider(LocalMotion provides false) {
 						FileBrowser(state) { event ->
 							if (event is BrowserEvent.Arranged)

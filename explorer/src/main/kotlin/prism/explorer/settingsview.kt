@@ -62,70 +62,76 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import prime.ui.Act
+import prime.ui.ButtonRow
+import prime.ui.Card
+import prime.ui.CardInsets
+import prime.ui.CardItem
+import prime.ui.Changer
+import prime.ui.CheckBox
+import prime.ui.Chip
+import prime.ui.ComboBox
+import prime.ui.Dims
+import prime.ui.Divider
+import prime.ui.EmptyState
+import prime.ui.Field
+import prime.ui.Glyph
+import prime.ui.GlyphIcon
+import prime.ui.Labelled
+import prime.ui.LazyScrollArea
+import prime.ui.ListHeading
+import prime.ui.ListRow
+import prime.ui.LocalPalette
+import prime.ui.LocalType
+import prime.ui.Moving
+import prime.ui.OptionGroup
+import prime.ui.Radio
+import prime.ui.Radius
+import prime.ui.ReorderableColumn
+import prime.ui.ScrollArea
+import prime.ui.ScrollSpeed
+import prime.ui.Section
+import prime.ui.Segmented
+import prime.ui.Select
+import prime.ui.SettingRow
+import prime.ui.Slider
+import prime.ui.Space
+import prime.ui.Stepper
+import prime.ui.Switch
+import prime.ui.Tabs
+import prime.ui.TextPart
+import prime.ui.Tone
+import prime.ui.ToolButton
+import prime.ui.Typography
+import prime.ui.rememberChanger
+import prime.ui.rememberPart
+import prime.ui.systemFontFamilies
+import prime.ui.tabular
 import prime.window.GraphicsReport
 import prime.window.ScrollDirection
 import prime.window.WindowLocals
-import prism.browser.Act
 import prism.browser.Action
 import prism.browser.Actions
 import prism.browser.BindLayer
 import prism.browser.Bindable
 import prism.browser.Bindings
 import prism.browser.Bound
-import prism.browser.ButtonRow
-import prism.browser.Card
-import prism.browser.CardItem
-import prism.browser.Changer
-import prism.browser.CheckBox
-import prism.browser.Chip
 import prism.browser.Chord
-import prism.browser.ComboBox
 import prism.browser.Commands
-import prism.browser.Dims
-import prism.browser.Divider
 import prism.browser.Editor
 import prism.browser.EditorOption
-import prism.browser.EmptyState
-import prism.browser.Field
 import prism.browser.Finder
-import prism.browser.Glyph
-import prism.browser.GlyphIcon
 import prism.browser.IndexSource
 import prism.browser.Keyboard
 import prism.browser.Keymap
-import prism.browser.Labelled
-import prism.browser.LazyScrollArea
-import prism.browser.ListHeading
-import prism.browser.ListRow
-import prism.browser.LocalPalette
-import prism.browser.LocalType
-import prism.browser.Moving
 import prism.browser.Notice
-import prism.browser.OptionGroup
 import prism.browser.ProcessCommands
-import prism.browser.Radio
-import prism.browser.Radius
-import prism.browser.ReorderableColumn
 import prism.browser.Scope
-import prism.browser.ScrollArea
-import prism.browser.Section
-import prism.browser.Segmented
-import prism.browser.Select
-import prism.browser.SettingRow
 import prism.browser.Sidebar
-import prism.browser.Slider
-import prism.browser.Space
-import prism.browser.Stepper
-import prism.browser.Switch
-import prism.browser.Tabs
-import prism.browser.Tone
-import prism.browser.ToolButton
 import prism.browser.World
+import prism.browser.clipCopy
+import prism.browser.clipCut
 import prism.browser.mouseChords
-import prism.browser.rememberChanger
-import prism.browser.rememberPart
-import prism.browser.systemFontFamilies
-import prism.browser.tabular
 import prism.desktop.SessionEnvironment
 import prism.desktop.TerminalChoice
 import prism.desktop.TerminalCommand
@@ -145,12 +151,9 @@ import prism.preferences.Look
 import prism.preferences.Order
 import prism.preferences.Role
 import prism.preferences.Rows
-import prism.preferences.ScrollSpeed
 import prism.preferences.Sort
-import prism.preferences.TextPart
 import prism.preferences.Theme
-import prism.preferences.Typography
-import prism.browser.Page as PageLayout
+import prime.ui.Page as PageLayout
 
 /*
  * The preferences window. Its edits are one value ([Settings]) that the window replaces with each change and applies
@@ -449,7 +452,7 @@ private fun glyphOf(page: Page): Glyph =
 private fun descriptionOf(part: TextPart): String =
 	when (part) {
 		TextPart.General -> "Toolbar, sidebar and dialogs"
-		TextPart.Listing -> "Rows and gallery tiles"
+		TextPart.Content -> "Rows and gallery tiles"
 		TextPart.Menus -> "Context menus and the window menu"
 	}
 
@@ -628,7 +631,7 @@ private fun DisplayPage(settings: Settings, change: Changer<Settings>) {
 								else
 									Color.Transparent,
 							).clickable(source, indication = null) { change { it.copy(dates = format) } }
-							.padding(prism.browser.CardInsets)
+							.padding(prime.ui.CardInsets)
 							.testTag("dates:${format.name}"),
 						verticalAlignment = Alignment.CenterVertically,
 						horizontalArrangement = Arrangement.spacedBy(Space.m),

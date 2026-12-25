@@ -78,6 +78,19 @@ import androidx.compose.ui.window.PopupProperties
 import java.time.Instant
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
+import prime.ui.CellText
+import prime.ui.Emphasis
+import prime.ui.Glyph
+import prime.ui.LocalPalette
+import prime.ui.LocalType
+import prime.ui.PushButton
+import prime.ui.Radius
+import prime.ui.Slider
+import prime.ui.Space
+import prime.ui.Tip
+import prime.ui.ToolButton
+import prime.ui.tabular
+import prime.ui.wheelScrolled
 import prime.window.WindowLocals
 import prism.preferences.ColumnId
 import prism.preferences.ColumnSetting
@@ -142,8 +155,8 @@ internal fun RecentSlot(
 				Modifier
 					.fillMaxWidth()
 					.padding(
-						start = indent + Dims.edge + Dims.cell,
-						end = Dims.edge + Dims.cell,
+						start = indent + ListingDims.edge + ListingDims.cell,
+						end = ListingDims.edge + ListingDims.cell,
 						top = Space.xs,
 						bottom = Space.xs,
 					).height(1.dp)
@@ -186,7 +199,7 @@ private val FOLD_ROOM = 6.dp
 internal fun recentIndent(zoom: Float): Dp = (FOLD_MARK + FOLD_GAP) * zoom
 
 /** Where a heading's ground starts, in from the list's room: so that its arrow stands where a row's icon would. */
-internal val LIST_HEADING_GROUND = Dims.edge + Dims.cell - FOLD_ROOM
+internal val LIST_HEADING_GROUND = ListingDims.edge + ListingDims.cell - FOLD_ROOM
 
 /**
  * Sections' [headings], one under the other: over a row, or, for the sections collapsed after the last row, in a
@@ -367,7 +380,7 @@ internal fun RowScope.RecentAgo(at: Instant, read: Instant, width: Dp, zoom: Flo
 	CellText(
 		agoOf(at, read),
 		LocalType.current.muted.times(zoom),
-		Modifier.width(width).padding(horizontal = Dims.cell),
+		Modifier.width(width).padding(horizontal = ListingDims.cell),
 		TextAlign.End,
 	)
 }

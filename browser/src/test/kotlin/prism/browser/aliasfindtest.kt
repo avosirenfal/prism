@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.Palette
+import prime.ui.renderedPng
 import prism.desktop.freedesktop.XdgPlaces
 import prism.index.Index
 import prism.index.Indexer
@@ -211,7 +213,7 @@ class AliasFindTest {
 		val known = colouredQuery("raws@ x", aliasesOf(mapOf("raws" to "ext:raw")), palette)
 
 		assertEquals(
-			listOf(palette.audio to (0 to 5), palette.text to (6 to 7)),
+			listOf(palette.kinds.audio to (0 to 5), palette.text to (6 to 7)),
 			known.spanStyles.map { it.item.color to (it.start to it.end) },
 		)
 
@@ -222,7 +224,10 @@ class AliasFindTest {
 					TextDecoration.Underline
 			}
 
-		assertEquals(palette.pdf to (0 to 5), marked.item.color to (marked.start to marked.end))
+		assertEquals(
+			palette.kinds.pdf to (0 to 5),
+			marked.item.color to (marked.start to marked.end),
+		)
 	}
 
 	/** Drawn headless, in both palettes: with `-Pbrowser.screenshots=DIR`, kept there. */

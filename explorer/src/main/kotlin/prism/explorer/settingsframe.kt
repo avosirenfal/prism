@@ -35,18 +35,18 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import prism.browser.Act
+import prime.ui.Act
+import prime.ui.ButtonRow
+import prime.ui.Dims
+import prime.ui.Divider
+import prime.ui.Glyph
+import prime.ui.ListRow
+import prime.ui.LocalPalette
+import prime.ui.LocalType
+import prime.ui.Space
 import prism.browser.Action
 import prism.browser.Bindings
-import prism.browser.ButtonRow
 import prism.browser.Chord
-import prism.browser.Dims
-import prism.browser.Divider
-import prism.browser.Glyph
-import prism.browser.ListRow
-import prism.browser.LocalPalette
-import prism.browser.LocalType
-import prism.browser.Space
 import prism.browser.isPrimaryPressed
 
 /*

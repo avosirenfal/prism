@@ -65,6 +65,22 @@ import androidx.compose.ui.window.PopupProperties
 import java.nio.file.Path
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prime.ui.Act
+import prime.ui.ActionMenuLayer
+import prime.ui.ActionMenuPanel
+import prime.ui.ButtonRow
+import prime.ui.Divider
+import prime.ui.Field
+import prime.ui.Glyph
+import prime.ui.GlyphIcon
+import prime.ui.LocalPalette
+import prime.ui.LocalType
+import prime.ui.MenuLine
+import prime.ui.Radius
+import prime.ui.ResultList
+import prime.ui.ResultText
+import prime.ui.Space
+import prime.ui.Tip
 import prime.window.WindowLocals
 import prism.index.query.Problem
 import prism.index.query.QueryHelp
@@ -534,7 +550,7 @@ private fun RowScope.Place(place: Search.Listed.Place, home: Path) {
 	val type = LocalType.current
 	val name = place.path.fileName?.toString() ?: place.path.toString()
 
-	GlyphIcon(
+	KindIcon(
 		if (place.folder) Glyph.Folder else Glyph.File,
 		palette.text,
 		type.icon,
@@ -554,7 +570,7 @@ private fun RowScope.Match(row: Row, home: Path) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
 
-	GlyphIcon(
+	KindIcon(
 		if (row.isFolder) Glyph.Folder else Glyph.File,
 		palette.text,
 		type.icon,

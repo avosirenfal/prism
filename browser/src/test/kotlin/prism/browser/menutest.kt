@@ -6,11 +6,15 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.ui.Held
+import prime.ui.Mark
+import prime.ui.Menu
+import prime.ui.MenuEntry
+import prime.ui.menu
 import prism.browser.Fixtures.home
 import prism.browser.Fixtures.picker
 import prism.preferences.ActionsFile
 import prism.preferences.ColumnId
-import prism.preferences.Held
 import prism.preferences.Hidden
 import prism.preferences.Kind
 import prism.preferences.Layout

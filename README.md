@@ -113,12 +113,15 @@ libraries, and what the table above says a module depends on that is not in it i
 | `parsing` | parser combinators |
 | `dbus` | D-Bus: the bus's socket, messages as data, bodies by kotlinx.serialization |
 | `window` | Compose in native windows on every platform, through SDL3 and OpenGL (docs/window.md) |
+| `ui` | the components: the theme (palette, type, spacing), the controls, the layouts, context menus, glyphs, lists that reorder and lists of results, drawing headless |
 
 The modules share their Gradle setup through primelibs' convention plugins (`prime.kotlin-jvm`, `prime.compose`,
 `prime.values`), and its versions of Kotlin, Compose and the rest; style is its house ktlint rules
-(`./gradlew ktlintCheck`, `./gradlew ktlintFormat`). The components the windows are drawn with, the key bindings and
-the preferences window are still prism's own modules (`browser`, `explorer`, `preferences`), which the libraries'
-`ui`, `keys` and `settings` were lifted from: moving prism onto those is the next step.
+(`./gradlew ktlintCheck`, `./gradlew ktlintFormat`). The components the windows are drawn with (the controls, the layouts, the
+menus, the glyphs, the theme) are primelibs' `ui`; `browser` keeps what a file manager alone draws: a kind of file's
+colour and its mark on a file's icon, a listing's sizes. The key bindings and the preferences window are still
+prism's own (`browser`, `explorer`, `preferences`), which the libraries' `keys` and `settings` were lifted from:
+moving prism onto those is the next step.
 
 ## The eBPF DSL
 

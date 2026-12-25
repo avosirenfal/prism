@@ -8,7 +8,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import prism.browser.Palette
+import prime.ui.Palette
+import prime.ui.renderedPng
 import prism.browser.aliasesOf
 import prism.browser.renderedPng
 import prism.desktop.Icons

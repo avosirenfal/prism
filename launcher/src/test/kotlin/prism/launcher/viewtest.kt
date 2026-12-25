@@ -42,12 +42,13 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.renderedPng
 import prime.window.OpenWindow
 import prime.window.OpenWindows
-import prism.browser.BrowserTheme
 import prism.browser.Category
 import prism.browser.Finder
-import prism.browser.Palette
 import prism.browser.StaticFinder
 import prism.browser.renderedPng
 import prism.desktop.Activation
@@ -118,7 +119,7 @@ class LauncherViewTest {
 					).also { running[0] = it }
 				}
 
-			BrowserTheme { LauncherView(session, launcherBindings()) }
+			PrimeTheme { LauncherView(session, launcherBindings()) }
 		}
 		waitForIdle()
 		check(running[0]!!, desktop, host, launches)

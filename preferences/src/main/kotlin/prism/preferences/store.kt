@@ -54,13 +54,31 @@ object PreferenceFormat : Format<Preferences> {
 	override fun read(bytes: ByteArray): Parsed<Preferences> =
 		try {
 			Loaded.Read(
-				json.decodeFromString(Preferences.serializer(), bytes.toString(Charsets.UTF_8)),
+				json.decodeFromJsonElement(
+					Preferences.serializer(),
+					current(json.parseToJsonElement(bytes.toString(Charsets.UTF_8))),
+				),
 			)
 		} catch (wrong: SerializationException) {
 			Loaded.Unreadable(wrong.message ?: wrong.toString())
 		} catch (wrong: IllegalArgumentException) {
 			Loaded.Unreadable(wrong.message ?: wrong.toString())
 		}
+
+	/**
+	 * [read] as this version writes it, where an older one wrote it otherwise. The font of the list of files was
+	 * `typography.listing`; it is `typography.content`, as the libraries prism is built on call the part of a window
+	 * that is what the window is about.
+	 */
+	private fun current(read: JsonElement): JsonElement {
+		val typography = (read as? JsonObject)?.get("typography") as? JsonObject ?: return read
+		val listing =
+			typography["listing"]?.takeUnless { "content" in typography } ?: return read
+
+		return JsonObject(
+			read + ("typography" to JsonObject(typography - "listing" + ("content" to listing))),
+		)
+	}
 
 	/**
 	 * Whether [bytes] leave out anything the file of what they say would have ([written]): a setting this version has

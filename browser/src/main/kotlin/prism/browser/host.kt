@@ -12,11 +12,14 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.TitleBarTone
+import prime.ui.Typography
 import prime.window.NativeWindow
 import prism.preferences.DateFormat
 import prism.preferences.PreferenceStore
 import prism.preferences.Scales
-import prism.preferences.Typography
 import prism.preferences.preferences
 
 /**
@@ -32,7 +35,7 @@ fun HostedWindow(
 	content: @Composable () -> Unit,
 ) {
 	TitleBarTone(window, palette.isDark)
-	BrowserTheme(palette, typography) {
+	PrimeTheme(palette, typography) {
 		CompositionLocalProvider(LocalDateFormat provides dates, content = content)
 	}
 }

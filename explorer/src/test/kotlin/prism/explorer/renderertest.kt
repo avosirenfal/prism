@@ -13,6 +13,10 @@ import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.Tone
+import prime.ui.renderedPng
 import prime.window.Access
 import prime.window.DeviceNode
 import prime.window.DevicesFound
@@ -30,9 +34,6 @@ import prime.window.Rendering
 import prime.window.SearchPath
 import prime.window.Vendor
 import prime.window.Video
-import prism.browser.BrowserTheme
-import prism.browser.Palette
-import prism.browser.Tone
 import prism.browser.renderedPng
 import prism.preferences.Preferences
 
@@ -117,7 +118,7 @@ class RendererTest {
 			val report = missingLibrary()
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(
 						Settings(Preferences.DEFAULT, page = Page.Renderer),
 						{},
@@ -152,7 +153,7 @@ class RendererTest {
 	fun whileTheDevicesAreLookedAtThePageSaysSo() =
 		runComposeUiTest {
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(Settings(Preferences.DEFAULT, page = Page.Renderer), {
 					}, onApply = {}, onClose = {})
 				}

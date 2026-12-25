@@ -23,6 +23,8 @@ import org.jetbrains.skia.Image
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.ui.Glyph
+import prime.ui.Palette
 
 /**
  * The picture a drag shows under the pointer, drawn as the window draws it: at a density of its own (the window's), on

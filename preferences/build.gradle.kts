@@ -14,6 +14,8 @@ dependencies {
 	api("dev.primelibs:stored")
 	api("dev.primelibs:values")
 	api("dev.primelibs:window")
+	// The font of each part of a window, how far the wheel scrolls and an order rearranged are the components' own.
+	api("dev.primelibs:ui")
 	api(libs.kotlinx.serialization.json)
 	api(libs.kotlinx.coroutines.core)
 	// The terminal chosen is the desktop's description of one (prism.desktop.TerminalChoice), written here.

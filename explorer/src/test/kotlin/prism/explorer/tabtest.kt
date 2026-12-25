@@ -18,8 +18,8 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import prism.browser.BrowserTheme
-import prism.browser.Field
+import prime.ui.Field
+import prime.ui.PrimeTheme
 
 /**
  * Tab, in the windows' text inputs: the keyboard moved on to the next, and Shift+Tab back, from a field of one line and
@@ -56,7 +56,7 @@ class TabTest {
 			val texts: List<MutableState<String>> = inputs.map { mutableStateOf("") }
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					Column {
 						Field(texts[0].value, { texts[0].value = it }, Modifier.testTag("field"))
 						TextArea(texts[1].value, { texts[1].value = it }, Modifier.testTag("area"))

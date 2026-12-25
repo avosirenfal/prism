@@ -7,8 +7,15 @@ import kotlin.io.path.writeBytes
 import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.ui.Held
+import prime.ui.Menu
+import prime.ui.MenuAnchor
+import prime.ui.MenuEntry
+import prime.ui.MenuPopup
+import prime.ui.Palette
+import prime.ui.menu
+import prime.ui.renderedPng
 import prism.browser.Fixtures.picker
-import prism.preferences.Held
 import prism.preferences.Hidden
 import prism.preferences.Kind
 

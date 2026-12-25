@@ -1,6 +1,9 @@
 package prism.preferences
 
 import kotlinx.serialization.Serializable
+import prime.ui.QUARTERS
+import prime.ui.QuartersSerializer
+import prime.ui.nearestQuarter
 
 /**
  * How long a pause in typing ends the letters typed into a listing to go to a row by its name, after which what is

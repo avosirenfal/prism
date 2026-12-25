@@ -30,8 +30,9 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import prism.browser.BrowserTheme
-import prism.browser.Palette
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.renderedPng
 import prism.browser.renderedPng
 import prism.preferences.Preferences
 
@@ -192,7 +193,7 @@ class AliasesPageTest {
 			var settings by mutableStateOf(Settings(applied, page = Page.Aliases))
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(
 						settings,
 						{ settings = it },
@@ -266,7 +267,7 @@ class AliasesPageTest {
 			var settings by mutableStateOf(LauncherSettings(applied))
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					LauncherSettingsView(
 						settings,
 						persistentListOf(),

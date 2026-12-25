@@ -41,6 +41,11 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import prime.stored.orElse
+import prime.ui.LocalMotion
+import prime.ui.MenuEntry
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.renderedPng
 import prism.desktop.freedesktop.XdgPlaces
 import prism.index.Index
 import prism.index.Indexer
@@ -1296,7 +1301,7 @@ class RecentsTest {
 		for ((tone, palette) in listOf("light" to Palette.Light, "dark" to Palette.Dark))
 			runSkikoComposeUiTest(Size(2200f, 1520f), Density(2f)) {
 				setContent {
-					BrowserTheme(palette) {
+					PrimeTheme(palette) {
 						CompositionLocalProvider(LocalMotion provides false) { FileBrowser(one) }
 					}
 				}
@@ -1604,7 +1609,7 @@ class RecentsTest {
 					}
 
 				running[0] = session
-				BrowserTheme {
+				PrimeTheme {
 					CompositionLocalProvider(
 						LocalBindings provides Bindings.of(Preferences()),
 						LocalMotion provides false,

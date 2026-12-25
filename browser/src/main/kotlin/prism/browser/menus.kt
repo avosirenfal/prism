@@ -5,11 +5,15 @@ import java.nio.file.Path
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prime.ui.Held
+import prime.ui.Menu
+import prime.ui.MenuBuilder
+import prime.ui.MenuEntry
+import prime.ui.menu
 import prism.desktop.TerminalChoice
 import prism.desktop.macos.Packages
 import prism.preferences.ColumnId
 import prism.preferences.Context
-import prism.preferences.Held
 import prism.preferences.Kind
 import prism.preferences.Layout
 import prism.preferences.MenuKey

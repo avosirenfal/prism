@@ -32,13 +32,14 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.renderedPng
 import prism.browser.Action
 import prism.browser.Bindable
 import prism.browser.Bindings
-import prism.browser.BrowserTheme
 import prism.browser.Chord
 import prism.browser.KeyGroups
-import prism.browser.Palette
 import prism.browser.renderedPng
 import prism.desktop.Application
 import prism.launcher.LauncherAction
@@ -304,7 +305,7 @@ class KeysTest {
 			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Bindings))
 
 			setContent {
-				BrowserTheme { SettingsView(settings, { settings = it }, onApply = {}, onClose = {}) }
+				PrimeTheme { SettingsView(settings, { settings = it }, onApply = {}, onClose = {}) }
 			}
 			waitForIdle()
 			onNodeWithTag("key-group:Navigation").assertExists()
@@ -354,7 +355,7 @@ class KeysTest {
 			var applied = Preferences.DEFAULT
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(
 						settings,
 						{ settings = it },
@@ -402,7 +403,7 @@ class KeysTest {
 			val asked = ArrayList<String>()
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					LauncherSettingsView(
 						settings,
 						applications.toPersistentList(),

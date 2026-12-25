@@ -68,7 +68,7 @@ part of it.
 | `menuview.kt` | `MenuPopup`, `ContextMenus`, `Modifier.contextMenu`, `MenuButton`: any menu drawn and opened |
 | `arranged.kt` | the context menus' arrangement: prism's own for each menu, the user's merged over it, and the entries placed by it |
 | `menus.kt` | the picker's own menus: each target's context menu, built from its entries as arranged, and the filter menu, from the state |
-| `elements.kt` | the controls: a button, a tool button, a text field, a drop-down choice, the keyboard's ring |
+| primelibs' `ui` (`elements.kt`) | the controls: a button, a tool button, a text field, a drop-down choice, the keyboard's ring |
 | `view.kt` | `FileBrowser(state, onEvent)`: the picker drawn from a state, made of those controls |
 
 The reducer is a pure function: it reads nothing and runs nothing. So every rule can be checked as values, by
@@ -875,7 +875,7 @@ time, the latest only.
 
 `FileBrowser(state, onEvent)` draws a state and reports events. It changes nothing itself.
 
-It is made of the controls in `elements.kt`. Each draws its own looks (hovered, pressed, focused, disabled) from the
+It is made of the controls in primelibs' `ui` (`elements.kt`). Each draws its own looks (hovered, pressed, focused, disabled) from the
 palette, takes the keys a desktop's controls take, and reports only what it is for:
 
 | control | what it is | keys |

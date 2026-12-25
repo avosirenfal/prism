@@ -12,6 +12,7 @@ import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import prime.ui.Held
 import prime.values.PersistentSetSerializer
 import prime.values.Value
 
@@ -35,16 +36,6 @@ import prime.values.Value
  * }
  * ```
  */
-
-/** A key held as a context menu opens, which an entry can be shown only with. */
-@Serializable
-enum class Held(
-	val label: String,
-) {
-	Shift("Shift"),
-	Ctrl("Ctrl"),
-	Alt("Alt"),
-}
 
 /** When an entry of a menu is shown: always, never, or only with [With.keys] held as the menu opens. */
 sealed interface Show {

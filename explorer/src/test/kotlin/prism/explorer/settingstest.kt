@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.ui.ScrollSpeed
 import prime.window.ScrollDirection
 import prism.browser.Action
 import prism.browser.Bindable
@@ -30,7 +31,6 @@ import prism.preferences.Preferences
 import prism.preferences.QuickAccess
 import prism.preferences.Reach
 import prism.preferences.Role
-import prism.preferences.ScrollSpeed
 import prism.preferences.Spot
 import prism.preferences.WindowKind
 

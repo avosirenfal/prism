@@ -46,6 +46,16 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.withContext
 import prime.macos.Dock
 import prime.platform.Os
+import prime.ui.Edits
+import prime.ui.LocalPalette
+import prime.ui.LocalScrollSpeed
+import prime.ui.LocalType
+import prime.ui.Palette
+import prime.ui.Scaled
+import prime.ui.Space
+import prime.ui.TransientFor
+import prime.ui.Typography
+import prime.ui.Undone
 import prime.window.Backdrop
 import prime.window.Graphics
 import prime.window.GraphicsReport
@@ -58,21 +68,12 @@ import prime.window.WindowRole
 import prism.browser.Bindings
 import prism.browser.BrowserEvent
 import prism.browser.Chord
-import prism.browser.Edits
 import prism.browser.HostedBrowser
 import prism.browser.HostedWindow
 import prism.browser.IndexReading
 import prism.browser.LocalIndexReading
 import prism.browser.LocalJumpPause
-import prism.browser.LocalPalette
-import prism.browser.LocalScrollSpeed
 import prism.browser.LocalThumbnails
-import prism.browser.LocalType
-import prism.browser.Palette
-import prism.browser.Scaled
-import prism.browser.Space
-import prism.browser.TransientFor
-import prism.browser.Undone
 import prism.browser.isPrimaryPressed
 import prism.browser.mouseChords
 import prism.browser.sidebarOf
@@ -86,7 +87,6 @@ import prism.launcher.LocalIconImages
 import prism.launcher.launcherBindings
 import prism.preferences.DateFormat
 import prism.preferences.Preferences
-import prism.preferences.Typography
 import prism.preferences.WindowKind
 import prism.preferences.preferences
 

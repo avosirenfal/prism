@@ -34,12 +34,14 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.ScrollSpeed
+import prime.ui.renderedPng
 import prime.window.ScrollDirection
 import prism.browser.Action
-import prism.browser.BrowserTheme
 import prism.browser.Chord
 import prism.browser.MouseButton
-import prism.browser.Palette
 import prism.browser.Thing
 import prism.browser.Trigger
 import prism.browser.World
@@ -62,7 +64,6 @@ import prism.preferences.Preferences
 import prism.preferences.QuickAccess
 import prism.preferences.Reach
 import prism.preferences.Role
-import prism.preferences.ScrollSpeed
 import prism.preferences.Spot
 
 /**
@@ -83,7 +84,7 @@ class SettingsViewTest {
 			val mouse = MutableSharedFlow<Chord>(extraBufferCapacity = 1)
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(
 						settings,
 						{ settings = it },
@@ -155,7 +156,7 @@ class SettingsViewTest {
 			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Bindings))
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(settings, { settings = it }, onApply = {}, onClose = {})
 				}
 			}
@@ -209,7 +210,7 @@ class SettingsViewTest {
 			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Layout))
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(settings, { settings = it }, onApply = {}, onClose = {})
 				}
 			}
@@ -280,7 +281,7 @@ class SettingsViewTest {
 			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Bindings))
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(settings, { settings = it }, onApply = {}, onClose = {})
 				}
 			}
@@ -321,7 +322,7 @@ class SettingsViewTest {
 			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Display))
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(settings, { settings = it }, onApply = {}, onClose = {})
 				}
 			}
@@ -350,7 +351,7 @@ class SettingsViewTest {
 			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Display))
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(settings, { settings = it }, onApply = {}, onClose = {})
 				}
 			}
@@ -388,7 +389,7 @@ class SettingsViewTest {
 				)
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(settings, {
 						settings = it
 					}, onApply = {}, onClose = {}, terminals = terminals)
@@ -447,7 +448,7 @@ class SettingsViewTest {
 				}
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(
 						settings,
 						{ settings = it },
@@ -550,7 +551,7 @@ class SettingsViewTest {
 			)
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(
 						settings,
 						{ settings = it },

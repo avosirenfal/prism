@@ -18,8 +18,8 @@ import kotlin.io.path.writeText
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.PrimeTheme
 import prime.window.OpenWindows
-import prism.browser.BrowserTheme
 import prism.browser.StaticFinder
 import prism.browser.composedDuring
 import prism.index.Index
@@ -61,7 +61,7 @@ class RecompositionTest {
 						)
 					}
 
-				BrowserTheme { LauncherView(session, launcherBindings()) }
+				PrimeTheme { LauncherView(session, launcherBindings()) }
 			}
 			onNodeWithTag("launcher-query").performTextInput("file-00")
 			waitForIdle()

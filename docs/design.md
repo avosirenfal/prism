@@ -40,7 +40,7 @@ Where the room comes from:
 
 Change the part's font to 14 points and every one of these grows with it; nothing has a height of its own.
 
-## The tokens (`browser/theme.kt`)
+## The tokens (primelibs' `ui`: `theme.kt`)
 
 **Spacing** (`Space`) is one scale: 2, 4, 8, 12, 16, 24 and 32 dp. Things that belong together are a step or two
 apart, and things that do not are further. Nothing is spaced outside the scale. Corners are `Radius.small` (a check
@@ -67,7 +67,7 @@ listing's text and a menu's rows with the menus'.
 
 ## The parts
 
-**Controls** (`browser/elements.kt`):
+**Controls** (primelibs' `ui`: `elements.kt`):
 
 - `PushButton`, in four emphases: `Primary`, `Danger`, `Secondary` and `Quiet`.
 - `ToolButton`: a glyph that says what it does when the pointer rests on it.
@@ -105,7 +105,7 @@ listing's text and a menu's rows with the menus'.
 Each control draws its own hovered, pressed, focused and disabled looks. Its ring for the keyboard is drawn only
 while the keyboard was used last.
 
-**Layouts** (`browser/layout.kt`):
+**Layouts** (primelibs' `ui`: `layout.kt`):
 
 - `Page`: a headline, what the page is for, then its sections, scrolled with a bar beside them.
 - `Section`, `Card`, `CardItem`, `SettingRow`, `Labelled`, `ListRow` and `ListHeading`.

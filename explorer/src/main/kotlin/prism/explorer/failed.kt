@@ -8,15 +8,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import kotlinx.collections.immutable.toPersistentList
-import prism.browser.Act
-import prism.browser.ButtonRow
-import prism.browser.Card
-import prism.browser.CardInsets
-import prism.browser.LocalType
+import prime.ui.Act
+import prime.ui.ButtonRow
+import prime.ui.Card
+import prime.ui.CardInsets
+import prime.ui.LocalType
+import prime.ui.Notice
+import prime.ui.Page
+import prime.ui.ScrollArea
+import prime.ui.Tone
 import prism.browser.Notice
-import prism.browser.Page
-import prism.browser.ScrollArea
-import prism.browser.Tone
 
 /*
  * What is shown in place of a window that failed. A window of prism's is on its own (explorer.kt): when something goes

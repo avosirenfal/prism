@@ -29,18 +29,19 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import prism.browser.BrowserTheme
-import prism.browser.Edits
-import prism.browser.Palette
+import prime.ui.Edits
+import prime.ui.Held
+import prime.ui.Moved
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.renderedPng
 import prism.browser.World
 import prism.browser.renderedPng
 import prism.preferences.ActionsFile
-import prism.preferences.Held
 import prism.preferences.ListingKind
 import prism.preferences.MenuKey
 import prism.preferences.MenuOf
 import prism.preferences.MenuSpec
-import prism.preferences.Moved
 import prism.preferences.Placed
 import prism.preferences.Preferences
 import prism.preferences.Show
@@ -406,7 +407,7 @@ class MenusPageTest {
 			val settings = Settings(reader, page = Page.Menus)
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(settings, {}, onApply = {}, onClose = {}, world = world)
 				}
 			}
@@ -423,7 +424,7 @@ class MenusPageTest {
 			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Menus))
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(settings, { settings = it }, onApply = {}, onClose = {}, world = world)
 				}
 			}
@@ -510,7 +511,7 @@ class MenusPageTest {
 			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Menus))
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(settings, { settings = it }, onApply = {}, onClose = {}, world = world)
 				}
 			}
@@ -563,7 +564,7 @@ class MenusPageTest {
 			var redone = 0
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(
 						settings,
 						{ settings = it },
@@ -604,7 +605,7 @@ class MenusPageTest {
 			)
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					SettingsView(settings, { settings = it }, onApply = {}, onClose = {}, world = world)
 				}
 			}

@@ -14,6 +14,9 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.Composed
+import prime.ui.LocalMotion
+import prime.ui.PrimeTheme
 import prism.index.Index
 import prism.index.Indexer
 import prism.preferences.Layout
@@ -53,7 +56,7 @@ class RecompositionTest {
 			val state = mutableStateOf(first)
 
 			setContent {
-				BrowserTheme {
+				PrimeTheme {
 					CompositionLocalProvider(LocalMotion provides false) {
 						FileBrowser(state.value, onEvent = {
 							state.value =

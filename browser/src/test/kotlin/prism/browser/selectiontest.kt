@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import prime.ui.LocalMotion
+import prime.ui.PrimeTheme
 import prime.window.ClipOffer
 import prime.window.SystemClipboard
 import prime.window.Window
@@ -49,7 +51,7 @@ class SelectionTest {
 		application("prism-test") {
 			Window({}, "failed", DpSize(900.dp, 600.dp), decorated = false, at = IntOffset(0, 0)) {
 				CompositionLocalProvider(LocalMotion provides false) {
-					BrowserTheme { FileBrowser(failed) }
+					PrimeTheme { FileBrowser(failed) }
 				}
 				LaunchedEffect(Unit) {
 					SystemClipboard.put(ClipOffer.text("nothing yet"))

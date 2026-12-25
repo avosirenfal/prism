@@ -6,6 +6,9 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
+import prime.ui.Held
+import prime.ui.Moved
+import prime.ui.movedAmong
 import prism.browser.Actions
 import prism.browser.BUILTINS
 import prism.browser.Item
@@ -27,17 +30,14 @@ import prism.browser.submenuId
 import prism.preferences.ActionSpec
 import prism.preferences.ActionsFile
 import prism.preferences.Declared
-import prism.preferences.Held
 import prism.preferences.ListingKind
 import prism.preferences.MenuKey
 import prism.preferences.MenuOf
 import prism.preferences.MenuSpec
-import prism.preferences.Moved
 import prism.preferences.Placed
 import prism.preferences.Show
 import prism.preferences.Spec
 import prism.preferences.WhenSpec
-import prism.preferences.movedAmong
 import prism.browser.Placed as PlacedIn
 
 /*

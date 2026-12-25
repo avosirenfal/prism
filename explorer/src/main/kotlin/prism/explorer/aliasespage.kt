@@ -28,25 +28,25 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toPersistentList
-import prism.browser.Card
-import prism.browser.Changer
-import prism.browser.Emphasis
-import prism.browser.Field
-import prism.browser.Glyph
-import prism.browser.GlyphIcon
-import prism.browser.LocalPalette
-import prism.browser.LocalType
-import prism.browser.PushButton
+import prime.ui.Card
+import prime.ui.Changer
+import prime.ui.Emphasis
+import prime.ui.Field
+import prime.ui.Glyph
+import prime.ui.GlyphIcon
+import prime.ui.LocalPalette
+import prime.ui.LocalType
+import prime.ui.PushButton
+import prime.ui.Space
+import prime.ui.ToolButton
+import prime.ui.rememberChanger
 import prism.browser.QueryColouring
-import prism.browser.Space
-import prism.browser.ToolButton
 import prism.browser.colouredQuery
-import prism.browser.rememberChanger
 import prism.index.query.AliasName
 import prism.index.query.AliasProblem
 import prism.index.query.Aliases
 import prism.index.query.QueryText
-import prism.browser.Page as PageLayout
+import prime.ui.Page as PageLayout
 
 /*
  * The page of search aliases, in the preferences' window and in the launcher's settings alike: each alias a row, its

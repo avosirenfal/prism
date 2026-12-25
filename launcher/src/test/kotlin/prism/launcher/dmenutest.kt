@@ -31,8 +31,9 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import prism.browser.BrowserTheme
-import prism.browser.Palette
+import prime.ui.Palette
+import prime.ui.PrimeTheme
+import prime.ui.renderedPng
 import prism.browser.renderedPng
 import prism.preferences.LauncherPreferences
 
@@ -291,7 +292,7 @@ class DmenuTest {
 			val session =
 				remember { DmenuSession(asked, scope, preferences).also(running::complete) }
 
-			BrowserTheme { DmenuView(session, launcherBindings()) }
+			PrimeTheme { DmenuView(session, launcherBindings()) }
 		}
 		waitForIdle()
 		check(running.getCompleted())

@@ -144,6 +144,50 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import prime.ui.Act
+import prime.ui.ButtonRow
+import prime.ui.CellText
+import prime.ui.Chip
+import prime.ui.ComboBox
+import prime.ui.ContextMenuHost
+import prime.ui.ContextMenus
+import prime.ui.Dims
+import prime.ui.EmptyState
+import prime.ui.Field
+import prime.ui.Glyph
+import prime.ui.GlyphIcon
+import prime.ui.Held
+import prime.ui.InWindow
+import prime.ui.KeyboardUse
+import prime.ui.LocalKeyboardUse
+import prime.ui.LocalPalette
+import prime.ui.LocalType
+import prime.ui.LocalTypes
+import prime.ui.Menu
+import prime.ui.MenuButton
+import prime.ui.Modal
+import prime.ui.ModalWidth
+import prime.ui.OptionGroup
+import prime.ui.ProgressBar
+import prime.ui.Radius
+import prime.ui.Run
+import prime.ui.Scaled
+import prime.ui.ScrollArea
+import prime.ui.ScrollbarBelow
+import prime.ui.ScrollbarBeside
+import prime.ui.Segmented
+import prime.ui.Space
+import prime.ui.Spinner
+import prime.ui.Tip
+import prime.ui.ToolButton
+import prime.ui.contextMenu
+import prime.ui.felt
+import prime.ui.figuresOf
+import prime.ui.menu
+import prime.ui.rememberContextMenus
+import prime.ui.ring
+import prime.ui.tabular
+import prime.ui.wheelScrolled
 import prime.window.WindowLocals
 import prism.desktop.Place
 import prism.index.query.AliasProblem
@@ -155,7 +199,6 @@ import prism.preferences.ColumnSetting
 import prism.preferences.Columns
 import prism.preferences.DateFormat
 import prism.preferences.DatePart
-import prism.preferences.Held
 import prism.preferences.JumpPause
 import prism.preferences.Kind
 import prism.preferences.Layout
@@ -332,7 +375,7 @@ fun FileBrowser(
 					}
 					// The listing in its own type: its own size and font, where the user chose them. The System page
 					// lists no files: its drives are drawn in their place. Nor does what a text search found.
-					CompositionLocalProvider(LocalType provides LocalTypes.current.listing) {
+					CompositionLocalProvider(LocalType provides LocalTypes.current.content) {
 						val system = state.system
 						val text = state.text
 						val pane =
@@ -1879,7 +1922,7 @@ private fun ListingPane(
 	var banded by remember { mutableStateOf(emptySet<RowId>()) }
 	// Where the rows are laid out from: the list's, and the gallery's, room around them.
 	val inset = with(LocalDensity.current) { LIST_INSET.toPx() }
-	val tileInset = with(LocalDensity.current) { Dims.tilePad.toPx() }
+	val tileInset = with(LocalDensity.current) { ListingDims.tilePad.toPx() }
 
 	/** The rows [rect] takes in: those in sight that it touches, each where the listing has laid it out. */
 	fun within(rect: Rect): Set<RowId> {
@@ -1978,7 +2021,7 @@ private fun ListingPane(
 		// wider than the listing, and they and their headings scroll across together.
 		val room = maxWidth - LIST_INSET * 2 - Dims.scrollbarRoom
 		// How wide the Recents page's last column is: what says when, in a few words.
-		val ago = character * RECENT_AGO_CHARACTERS + Dims.cell * 2
+		val ago = character * RECENT_AGO_CHARACTERS + ListingDims.cell * 2
 
 		// And how far in from their headings its rows are: so much less room for their names, which give it up. In
 		// tabs, there are no headings to be in from.
@@ -2014,7 +2057,12 @@ private fun ListingPane(
 					ColumnHeadings(state, layout, wide, across, menus, onEvent)
 				Line(palette.divider)
 			} else if (tabs != null)
-				RecentTabs(tabs.tabs, tabs.chosen, start = LIST_INSET + Dims.edge + Dims.cell) {
+				RecentTabs(
+					tabs.tabs,
+					tabs.chosen,
+					start =
+						LIST_INSET + ListingDims.edge + ListingDims.cell,
+				) {
 					stops.listing.requestFocus()
 					onEvent(BrowserEvent.RecentTabChosen(it))
 				}
@@ -2293,8 +2341,8 @@ private fun Gallery(
 	tile: @Composable (Row, Float) -> Unit,
 ) {
 	BoxWithConstraints(Modifier.fillMaxSize()) {
-		val wide = (maxWidth - Dims.tilePad * 2) / Dims.tile
-		val high = (maxHeight - Dims.tilePad * 2) / Dims.tileHeight
+		val wide = (maxWidth - ListingDims.tilePad * 2) / ListingDims.tile
+		val high = (maxHeight - ListingDims.tilePad * 2) / ListingDims.tileHeight
 		val whole = minOf(wide, high).coerceAtLeast(0.1f)
 		val scale = scaleOf(state.zoom, whole)
 
@@ -2305,7 +2353,7 @@ private fun Gallery(
 		Box(
 			Modifier.fillMaxSize().wheelScrolled(
 				grid,
-				Dims.tileHeight * scale + Dims.tileGap,
+				ListingDims.tileHeight * scale + ListingDims.tileGap,
 				lines = 1f,
 			),
 		) {
@@ -2313,11 +2361,11 @@ private fun Gallery(
 				if (state.zoom == Zoom.Whole || scale >= whole)
 					GridCells.Fixed(1)
 				else
-					GridCells.Adaptive(Dims.tile * scale),
-				nowhere.fillMaxSize().padding(Dims.tilePad),
+					GridCells.Adaptive(ListingDims.tile * scale),
+				nowhere.fillMaxSize().padding(ListingDims.tilePad),
 				state = grid,
-				horizontalArrangement = Arrangement.spacedBy(Dims.tileGap),
-				verticalArrangement = Arrangement.spacedBy(Dims.tileGap),
+				horizontalArrangement = Arrangement.spacedBy(ListingDims.tileGap),
+				verticalArrangement = Arrangement.spacedBy(ListingDims.tileGap),
 				userScrollEnabled = false,
 			) {
 				val rows = state.rows
@@ -2748,9 +2796,9 @@ private fun ColumnHeadings(
 				.offset { IntOffset(-across.value, 0) }
 				// Each heading over its column: as far in as the rows' values are.
 				.padding(
-					start = LIST_INSET + Dims.edge,
+					start = LIST_INSET + ListingDims.edge,
 					end =
-						LIST_INSET + Dims.scrollbarRoom + Dims.edge,
+						LIST_INSET + Dims.scrollbarRoom + ListingDims.edge,
 				),
 			verticalAlignment = Alignment.CenterVertically,
 		) {
@@ -2796,7 +2844,7 @@ private fun SortHeadings(
 			.fillMaxWidth()
 			.height(type.row)
 			.contextMenu(menus) { headingsMenuOf(state, null) }
-			.padding(horizontal = Dims.tilePad),
+			.padding(horizontal = ListingDims.tilePad),
 		verticalAlignment = Alignment.CenterVertically,
 		horizontalArrangement = Arrangement.spacedBy(Space.s),
 	) {
@@ -2846,9 +2894,9 @@ private fun layoutOf(
 ): ColumnLayout {
 	fun leastOf(column: ColumnId, width: Width.Share): Dp =
 		character * width.least + (if (column == ColumnId.Name) beforeName else 0.dp) +
-			Dims.cell * 2
+			ListingDims.cell * 2
 
-	val dated = dates.whole + Dims.cell * 2
+	val dated = dates.whole + ListingDims.cell * 2
 	val fixed = columns.map { it.id }.filter { it.width == Width.Date }
 	val shared =
 		columns.map { it.id }.mapNotNull { id ->
@@ -2863,7 +2911,7 @@ private fun layoutOf(
 			sum +
 				leastOf(id, width)
 		}
-	val left = (room - Dims.edge * 2 - least).coerceAtLeast(0.dp)
+	val left = (room - ListingDims.edge * 2 - least).coerceAtLeast(0.dp)
 	val shares =
 		shared.sumOf { (_, width) -> width.of.toDouble() }.toFloat().takeIf { it > 0f } ?: 1f
 
@@ -2874,7 +2922,7 @@ private fun layoutOf(
 					id to leastOf(id, width) + left * (width.of / shares)
 				}
 		).toPersistentMap(),
-		maxOf(room, least + Dims.edge * 2),
+		maxOf(room, least + ListingDims.edge * 2),
 	)
 }
 
@@ -2909,7 +2957,7 @@ private fun HeaderCell(
 			.clickable(source, indication = null, enabled = enabled) {
 				onEvent(BrowserEvent.Sorted(heading.id))
 			}.testTag("column:$label")
-			.padding(horizontal = Dims.cell),
+			.padding(horizontal = ListingDims.cell),
 		verticalAlignment = Alignment.CenterVertically,
 		horizontalArrangement = arrangementOf(align),
 	) {
@@ -3354,7 +3402,7 @@ private fun EntryRow(
 			.pressing({ pressed(it) }, onRelease)
 			.semantics { selected = chosen }
 			.testTag("row:${row.name}")
-			.padding(horizontal = Dims.edge),
+			.padding(horizontal = ListingDims.edge),
 		verticalAlignment = Alignment.CenterVertically,
 	) {
 		for (column in columns) {
@@ -3362,7 +3410,7 @@ private fun EntryRow(
 				Modifier
 					.width(
 						layout.of(column.id),
-					).padding(horizontal = Dims.cell)
+					).padding(horizontal = ListingDims.cell)
 					.then(faded)
 
 			when (column.id) {
@@ -3373,12 +3421,12 @@ private fun EntryRow(
 							.width(layout.of(column.id))
 							.fillMaxHeight()
 							.then(nameMenu)
-							.padding(horizontal = Dims.cell),
+							.padding(horizontal = ListingDims.cell),
 						verticalAlignment = Alignment.CenterVertically,
 						horizontalArrangement = arrangementOf(column.aligned),
 					) {
 						Box {
-							GlyphIcon(
+							KindIcon(
 								if (row.isFolder) Glyph.Folder else Glyph.File,
 								palette.text,
 								icon,
@@ -3568,7 +3616,7 @@ private fun Tile(
 	Column(
 		modifier
 			.alpha(if (row.hidden) 0.6f else 1f)
-			.height(Dims.tileHeight * zoom)
+			.height(ListingDims.tileHeight * zoom)
 			.background(background, shape)
 			.ring(cursor, palette.focus, corner = Radius.large, outset = 0.dp, width = 1.5.dp)
 			.hoverable(hover)
@@ -3710,7 +3758,7 @@ private fun Picture(
 				null ->
 					minOf(64.dp * zoom, minOf(maxWidth, maxHeight) * 0.8f)
 						.also { size ->
-							GlyphIcon(
+							KindIcon(
 								if (row.isFolder) Glyph.Folder else Glyph.File,
 								palette.text,
 								size,

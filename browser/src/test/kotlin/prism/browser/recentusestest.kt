@@ -19,6 +19,9 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.MenuEntry
+import prime.ui.Palette
+import prime.ui.renderedPng
 import prism.desktop.freedesktop.XdgPlaces
 import prism.preferences.AppKey
 import prism.preferences.MemoryPreferences

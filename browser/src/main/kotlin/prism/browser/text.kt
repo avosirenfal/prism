@@ -22,6 +22,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import prime.platform.Os
+import prime.ui.InkedLine
+import prime.ui.inked
 import prism.index.given
 import prism.index.search
 import prism.desktop.Application as DesktopApplication
