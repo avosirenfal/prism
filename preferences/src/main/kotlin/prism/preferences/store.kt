@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import prime.platform.OwnFolders
-import prime.stored.Format
+import prime.stored.JsonFormat
 import prime.stored.Loaded
 import prime.stored.OnDisk
 import prime.stored.Parsed
@@ -41,105 +41,32 @@ fun MemoryPreferences(initial: Preferences = Preferences.DEFAULT): PreferenceSto
  * leniently (a setting it does not know is left alone). A file that does not read as preferences is every default
  * meanwhile, and is kept beside itself (`.unreadable`) before anything is written over it.
  */
-object PreferenceFormat : Format<Preferences> {
-	private val json =
-		Json {
-			prettyPrint = true
-			encodeDefaults = true
-			ignoreUnknownKeys = true
-		}
+object PreferenceFormat :
+	JsonFormat<Preferences>(Preferences.serializer(), Preferences.DEFAULT, SHOWN, ::current)
 
-	override val none: Preferences get() = Preferences.DEFAULT
+/**
+ * [read] as this version writes it, where an older one wrote it otherwise. The font of the list of files was
+ * `typography.listing`; it is `typography.content`, as the libraries prism is built on call the part of a window
+ * that is what the window is about.
+ */
+private fun current(read: JsonElement): JsonElement {
+	val typography = (read as? JsonObject)?.get("typography") as? JsonObject ?: return read
+	val listing =
+		typography["listing"]?.takeUnless { "content" in typography } ?: return read
 
-	override fun read(bytes: ByteArray): Parsed<Preferences> =
-		try {
-			Loaded.Read(
-				json.decodeFromJsonElement(
-					Preferences.serializer(),
-					current(json.parseToJsonElement(bytes.toString(Charsets.UTF_8))),
-				),
-			)
-		} catch (wrong: SerializationException) {
-			Loaded.Unreadable(wrong.message ?: wrong.toString())
-		} catch (wrong: IllegalArgumentException) {
-			Loaded.Unreadable(wrong.message ?: wrong.toString())
-		}
-
-	/**
-	 * [read] as this version writes it, where an older one wrote it otherwise. The font of the list of files was
-	 * `typography.listing`; it is `typography.content`, as the libraries prism is built on call the part of a window
-	 * that is what the window is about.
-	 */
-	private fun current(read: JsonElement): JsonElement {
-		val typography = (read as? JsonObject)?.get("typography") as? JsonObject ?: return read
-		val listing =
-			typography["listing"]?.takeUnless { "content" in typography } ?: return read
-
-		return JsonObject(
-			read + ("typography" to JsonObject(typography - "listing" + ("content" to listing))),
-		)
-	}
-
-	/**
-	 * Whether [bytes] leave out anything the file of what they say would have ([written]): a setting this version has
-	 * that the version that wrote them did not, or a file written by hand that leaves out what it does not change.
-	 * Every object of what would be written is looked at, inside one another; text that is no JSON object lacks all.
-	 */
-	fun lacksAny(bytes: ByteArray): Boolean {
-		val read = read(bytes) as? Loaded.Read ?: return false
-
-		fun lacks(whole: JsonElement, had: JsonElement?): Boolean =
-			when (whole) {
-				is JsonObject ->
-					had !is JsonObject ||
-						whole.any { (key, value) -> key !in had || lacks(value, had[key]) }
-				else -> false
-			}
-
-		return try {
-			lacks(
-				json.encodeToJsonElement(Preferences.serializer(), read.value),
-				json.parseToJsonElement(bytes.toString(Charsets.UTF_8)),
-			)
-		} catch (wrong: SerializationException) {
-			false
-		}
-	}
-
-	override fun written(value: Preferences): ByteArray =
-		(
-			json.encodeToString(
-				Preferences.serializer(),
-				value,
-			) + "\n"
-		).toByteArray(Charsets.UTF_8)
+	return JsonObject(
+		read + ("typography" to JsonObject(typography - "listing" + ("content" to listing))),
+	)
 }
 
 /** The preferences' file. */
 object PreferenceFile {
 	/**
 	 * The preferences in [file], held, and kept there as they change. Where the file is not there yet, or leaves out
-	 * a setting ([PreferenceFormat.lacksAny]), it is written now, every setting in it, defaults too: so that what can
-	 * be set is there to be seen and changed by hand from the first. A file that cannot be read is left as it is until
-	 * something is changed, and one that cannot be written is only held.
+	 * a setting, it is written now, every setting in it, defaults too ([JsonFormat.open]): so that what can be set is
+	 * there to be seen and changed by hand from the first.
 	 */
-	fun open(file: Path = defaultFile()): PreferenceStore =
-		Stored.of(file, PreferenceFormat).also { store ->
-			val complete =
-				store.problem != null ||
-					try {
-						Files.exists(file) && !PreferenceFormat.lacksAny(Files.readAllBytes(file))
-					} catch (unread: IOException) {
-						true
-					}
-
-			if (!complete)
-				try {
-					store.update { this }
-				} catch (unwritten: IOException) {
-					// Held, and written with the first change, where it can be by then.
-				}
-		}
+	fun open(file: Path = defaultFile()): PreferenceStore = PreferenceFormat.open(file)
 
 	/**
 	 * `preferences.json` in prism's folder for what the user sets ([OwnFolders.config]): `$XDG_CONFIG_HOME/prism` on

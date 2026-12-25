@@ -124,8 +124,9 @@ menus, the glyphs, the theme) are primelibs' `ui`; `browser` keeps what a file m
 colour and its mark on a file's icon, a listing's sizes. Chords, and the rules of what is bound to what and
 heard where, are primelibs' `keys`; `browser` keeps what is bound (`Action`, the user's own actions, the sidebar's
 places), which windows hear which keys (`Keymap`), and what each part of its window asks of a key. Light or dark is
-followed by primelibs' `appearance`. The preferences window, its page that binds keys, and the preferences' file are
-still prism's own (`explorer`, `preferences`), which the libraries' `settings` was lifted from.
+followed by primelibs' `appearance`. The preferences' file is a format of primelibs'
+`stored` (`JsonFormat`), given how what older versions wrote reads now. The preferences window and its page that
+binds keys are still prism's own (`explorer`), which the libraries' `settings` was lifted from.
 
 ## The eBPF DSL
 
