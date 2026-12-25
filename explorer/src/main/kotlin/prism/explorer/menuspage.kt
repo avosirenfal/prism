@@ -100,7 +100,7 @@ internal fun MenusPage(settings: Settings, world: World, change: Changer<Setting
 	val key = settings.menuing
 	val place = MenuPlace.of(key)
 	val of = (key as? MenuKey.Listing)?.of ?: MenuOf.File
-	val menus = settings.menus
+	val menus = settings.edited.menu
 	val kinds =
 		listOf(ListingKind.Folder, ListingKind.Results, ListingKind.Trash) +
 			settings.actions.places.keys
@@ -189,7 +189,7 @@ internal fun MenusPage(settings: Settings, world: World, change: Changer<Setting
 @Composable
 private fun Resets(settings: Settings, change: Changer<Settings>) {
 	val key = settings.menuing
-	val menus = settings.menus
+	val menus = settings.edited.menu
 	val itself = menus.arrangesItself(key)
 	val follows = key is MenuKey.Listing && key.kind != ListingKind.Folder
 
@@ -202,7 +202,7 @@ private fun Resets(settings: Settings, change: Changer<Settings>) {
 			enabled = menus != settings.base.menu,
 			Modifier.testTag("cancel-menus"),
 		) {
-			change { it.copy(menus = it.base.menu) }
+			change { it.edit { copy(menu = it.base.menu) } }
 		}
 	}
 
@@ -221,7 +221,7 @@ private fun Resets(settings: Settings, change: Changer<Settings>) {
 			enabled = itself,
 			Modifier.testTag("reset-menu"),
 		) {
-			change { it.copy(menus = menus.arranging(key, null)) }
+			change { it.edit { copy(menu = menus.arranging(key, null)) } }
 		}
 	}
 	Tip(
@@ -233,7 +233,7 @@ private fun Resets(settings: Settings, change: Changer<Settings>) {
 			enabled = menus != MenuSpec(),
 			Modifier.testTag("reset-menus"),
 		) {
-			change { it.copy(menus = MenuSpec()) }
+			change { it.edit { copy(menu = MenuSpec()) } }
 		}
 	}
 }
@@ -243,7 +243,7 @@ private fun Resets(settings: Settings, change: Changer<Settings>) {
 private fun MenuSection(settings: Settings, world: World, change: Changer<Settings>) {
 	val type = LocalType.current
 	val key = settings.menuing
-	val menus = settings.menus
+	val menus = settings.edited.menu
 	val menu =
 		remember(key, menus, settings.actions, settings.seenFor, world) {
 			seenMenuOf(key, menus, settings.actions, settings.specs, settings.seenFor, world)
@@ -282,11 +282,9 @@ private fun MenuSection(settings: Settings, world: World, change: Changer<Settin
 
 	fun arranged(placed: List<Placed>, dragged: Set<String> = emptySet()) =
 		change {
-			it.copy(
-				menus = menus.arranging(key, placed),
-				dragged =
-					(it.dragged + dragged).toPersistentSet(),
-			)
+			it
+				.edit { copy(menu = menus.arranging(key, placed)) }
+				.copy(dragged = (it.dragged + dragged).toPersistentSet())
 		}
 
 	/** The ids of the entries of [lines] that [move] moves: what the user dragged. */
@@ -316,7 +314,9 @@ private fun MenuSection(settings: Settings, world: World, change: Changer<Settin
 					) {
 						Text("Custom layout", style = type.muted, maxLines = 1, softWrap = false)
 						Switch(itself, Modifier.testTag("own-menu")) { own ->
-							change { it.copy(menus = menus.arranging(key, if (own) placedOf(menu) else null)) }
+							change {
+								it.edit { copy(menu = menus.arranging(key, if (own) placedOf(menu) else null)) }
+							}
 						}
 					}
 				}

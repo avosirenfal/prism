@@ -36,6 +36,7 @@ import prime.keys.Bindings
 import prime.keys.Chord
 import prime.keys.Rebinding
 import prime.settings.SettingsFrame
+import prime.settings.ThemeRow
 import prime.ui.Card
 import prime.ui.Changer
 import prime.ui.Edits
@@ -84,16 +85,15 @@ enum class LauncherPage(
 
 /**
  * The launcher's settings as their window edits them: [base], the preferences as they were when it opened, or were
- * last applied; the [launcher]'s own settings, its keys aside, which are being rebound ([rebinding]: none that types,
- * since the launcher's keyboard is always in its field); the [page] shown; and what is typed over the list of
- * applications to find one ([finding]); and the search aliases, which are every search's and the preferences'
- * window's to edit too ([aliasing]).
+ * last applied, and [edited], as the window has made them: the launcher's own settings, and the theme, which is every
+ * window's. Beside them, what the window holds otherwise than the preferences do, until it is written: the launcher's
+ * keys, which are being rebound ([rebinding]); the search aliases, which are every search's and the preferences'
+ * window's to edit too ([aliasing]); and what the index leaves out ([excluding]). The rest is where the window is: the
+ * [page] shown, and what is typed over the list of applications to find one ([finding]).
  */
 data class LauncherSettings(
 	val base: Preferences,
-	val launcher: LauncherPreferences = base.launcher,
-	/** Which palette every window is drawn in: the preferences' window's to change too. */
-	val theme: Theme = base.theme,
+	val edited: Preferences = base,
 	val rebinding: Rebinding =
 		Rebinding(launcherBindings(base.launcher)),
 	val page: LauncherPage = LauncherPage.General,
@@ -102,6 +102,9 @@ data class LauncherSettings(
 	/** What the index leaves out, which is every search's too, as the Indexing page has it. */
 	val excluding: ExcludingEdits = ExcludingEdits.of(base.excluding),
 ) {
+	/** The launcher's own settings as the window has them, its keys aside. */
+	val launcher: LauncherPreferences get() = edited.launcher
+
 	/** What stops these from being applied, where anything does: an alias changed here with something wrong with it. */
 	val blocked: String?
 		get() =
@@ -110,15 +113,24 @@ data class LauncherSettings(
 					!aliasing.fit
 			}
 
-	/** The launcher's settings as these would write them: what the page set, with the keys as they are bound. */
-	private val edited: LauncherPreferences
+	/**
+	 * The preferences as the window has them: what its pages set, with the keys as they are bound (as they were
+	 * written, where they are bound as they were), the aliases where nothing is wrong with them, and what the index
+	 * leaves out.
+	 */
+	private val drafted: Preferences
 		get() =
-			launcher.copy(
-				bindings =
-					if (rebinding.bindings != launcherBindings(base.launcher))
-						rebinding.bindings.differences()
-					else
-						base.launcher.bindings,
+			edited.copy(
+				launcher =
+					launcher.copy(
+						bindings =
+							if (rebinding.bindings != launcherBindings(base.launcher))
+								rebinding.bindings.differences()
+							else
+								base.launcher.bindings,
+					),
+				aliases = aliasing.written?.toPersistentMap() ?: base.aliases,
+				excluding = excluding.kept,
 			)
 
 	/** What the window would write over its preferences, as these are. */
@@ -127,27 +139,8 @@ data class LauncherSettings(
 	/** Whether anything is changed from what the window opened on, or last applied. */
 	val changed: Boolean get() = written != base
 
-	/**
-	 * [current], with what was changed here: the launcher's settings are this window's alone to change; the theme,
-	 * which is every window's, is written where it was changed here; and the aliases are, where they were changed
-	 * here and nothing is wrong with them.
-	 */
-	fun over(current: Preferences): Preferences =
-		current.copy(
-			launcher =
-				if (edited != base.launcher)
-					edited
-				else
-					current.launcher,
-			theme = theme.takeIf { it != base.theme } ?: current.theme,
-			aliases =
-				(
-					aliasing.written?.takeIf {
-						it != base.aliases
-					} ?: current.aliases
-				).toPersistentMap(),
-			excluding = excluding.kept.takeIf { it != base.excluding } ?: current.excluding,
-		)
+	/** [current], with what was changed here, and no more (written.kt). */
+	fun over(current: Preferences): Preferences = drafted.over(base, current)
 
 	/** These, applied: the preferences as they now are ([now]) what the window edits from, and where it is, kept. */
 	fun applied(now: Preferences): LauncherSettings =
@@ -155,9 +148,13 @@ data class LauncherSettings(
 			it.copy(rebinding = it.rebinding.finding(rebinding.finding))
 		}
 
+	/** These, with the preferences as the window has them made what [change] makes of them. */
+	fun edit(change: Preferences.() -> Preferences): LauncherSettings =
+		copy(edited = edited.change())
+
 	/** These, with the launcher's own settings changed by [change]. */
 	fun set(change: LauncherPreferences.() -> LauncherPreferences): LauncherSettings =
-		copy(launcher = launcher.change())
+		edit { copy(launcher = launcher.change()) }
 }
 
 /**
@@ -251,7 +248,9 @@ private fun GeneralPage(settings: LauncherSettings, change: Changer<LauncherSett
 	) {
 		Section("Appearance") {
 			Card {
-				ThemeRow(settings.theme) { theme -> change { it.copy(theme = theme) } }
+				ThemeRow(
+					settings.edited.theme,
+				) { theme -> change { it.edit { copy(theme = theme) } } }
 				SettingRow("Width") {
 					Stepper(
 						"${set.width}",

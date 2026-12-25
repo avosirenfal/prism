@@ -239,12 +239,12 @@ class SettingsViewTest {
 			onNodeWithTag("hidden-files").performClick()
 			waitForIdle()
 			assertFalse(
-				settings.listings
+				settings.edited.listings
 					.filters(Role.Explorer, zip, Layout.Gallery)
 					.hidden.files,
 			)
 			assertTrue(
-				settings.listings
+				settings.edited.listings
 					.filters(Role.Explorer, zip, Layout.List)
 					.hidden.files,
 			)
@@ -259,7 +259,7 @@ class SettingsViewTest {
 			waitForIdle()
 			assertEquals(
 				Align.Center,
-				settings.listings
+				settings.edited.listings
 					.look(Role.Explorer, zip)
 					.columns(zip)
 					.settings
@@ -270,10 +270,10 @@ class SettingsViewTest {
 			// A picker's are the explorer's, until it is given its own.
 			onNodeWithTag("Window:File picker").performClick()
 			waitForIdle()
-			assertFalse(settings.listings.ownLook(Role.Picker, zip))
+			assertFalse(settings.edited.listings.ownLook(Role.Picker, zip))
 			onNodeWithTag("own").performClick()
 			waitForIdle()
-			assertTrue(settings.listings.ownLook(Role.Picker, zip))
+			assertTrue(settings.edited.listings.ownLook(Role.Picker, zip))
 			onNodeWithText("Apply").assertIsEnabled()
 		}
 
@@ -296,13 +296,13 @@ class SettingsViewTest {
 			// The wheel's way, turned round.
 			onNodeWithTag("scroll-reversed").performClick()
 			waitForIdle()
-			assertEquals(ScrollDirection.Reversed, settings.scrolling)
+			assertEquals(ScrollDirection.Reversed, settings.edited.scrolling)
 
 			// As fast as it usually is, until the track is pressed at its far end: as fast as it goes.
 			onNodeWithTag("scroll-speed-shown").assertTextEquals("100 %")
 			onNodeWithTag("scroll-speed").performMouseInput { click(centerRight) }
 			waitForIdle()
-			assertEquals(ScrollSpeed.ALL.last(), settings.scrollSpeed)
+			assertEquals(ScrollSpeed.ALL.last(), settings.edited.scrollSpeed)
 			onNodeWithTag("scroll-speed-shown").assertTextEquals("300 %")
 
 			// A step back by the keys, then to the slowest.
@@ -312,7 +312,7 @@ class SettingsViewTest {
 			onNodeWithTag("scroll-speed-shown").assertTextEquals("275 %")
 			onNodeWithTag("scroll-speed").performKeyInput { pressKey(Key.MoveHome) }
 			waitForIdle()
-			assertEquals(ScrollSpeed.ALL.first(), settings.scrollSpeed)
+			assertEquals(ScrollSpeed.ALL.first(), settings.edited.scrollSpeed)
 
 			onNodeWithText("Apply").assertIsEnabled()
 			assertEquals(ScrollSpeed.ALL.first(), settings.over(Preferences.DEFAULT).scrollSpeed)
@@ -333,7 +333,7 @@ class SettingsViewTest {
 			onNodeWithTag("jump-pause-shown").assertTextEquals("1.5 s")
 			onNodeWithTag("jump-pause").performMouseInput { click(centerRight) }
 			waitForIdle()
-			assertEquals(JumpPause.ALL.last(), settings.jumpPause)
+			assertEquals(JumpPause.ALL.last(), settings.edited.jumpPause)
 			onNodeWithTag("jump-pause-shown").assertTextEquals("4 s")
 
 			// A step back by the keys.
@@ -361,7 +361,7 @@ class SettingsViewTest {
 			// A file cut fades, as other file managers have it, and one cut or copied has an icon on it.
 			assertEquals(
 				ClipMarks(cutFades = true, cutIcon = true, copyIcon = true),
-				settings.clipMarks,
+				settings.edited.clipMarks,
 			)
 
 			listOf("cut-fades", "cut-icon", "copy-icon").forEach {
@@ -370,9 +370,9 @@ class SettingsViewTest {
 			}
 			assertEquals(
 				ClipMarks(cutFades = false, cutIcon = false, copyIcon = false),
-				settings.clipMarks,
+				settings.edited.clipMarks,
 			)
-			assertEquals(settings.clipMarks, settings.over(Preferences.DEFAULT).clipMarks)
+			assertEquals(settings.edited.clipMarks, settings.over(Preferences.DEFAULT).clipMarks)
 		}
 
 	@Test

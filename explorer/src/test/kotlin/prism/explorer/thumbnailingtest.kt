@@ -151,8 +151,7 @@ class ThumbnailingTest {
 		assertFalse(opened.copy(thumbnailing = opened.thumbnailing.typing("/mnt/x")).changed)
 
 		val edited =
-			opened.copy(
-				titlebar = false,
+			opened.edit { copy(titlebar = false) }.copy(
 				thumbnailing =
 					opened.thumbnailing
 						.budgeted(Budget(1L shl 30, 50_000))

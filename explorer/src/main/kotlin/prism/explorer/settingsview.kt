@@ -70,7 +70,11 @@ import prime.keys.Keyboard
 import prime.keys.Rebinding
 import prime.keys.Scope
 import prime.keys.mouseChords
+import prime.settings.ScrollingSection
 import prime.settings.SettingsFrame
+import prime.settings.TextSection
+import prime.settings.ThemeRow
+import prime.settings.TitlebarRow
 import prime.ui.Act
 import prime.ui.ButtonRow
 import prime.ui.Card
@@ -153,6 +157,7 @@ import prism.preferences.Layout
 import prism.preferences.ListingKind
 import prism.preferences.Look
 import prism.preferences.Order
+import prism.preferences.Preferences
 import prism.preferences.Role
 import prism.preferences.Rows
 import prism.preferences.Sort
@@ -219,6 +224,8 @@ fun SettingsView(
 	// What every page changes the settings by, made to them as they are when each change is: the same one for as long
 	// as the window is open, so a page is not composed again for every change to settings it does not show.
 	val change = rememberChanger(settings, onChange)
+	// What the pages that set the preferences as they are held change: the preferences as the window has them.
+	val preferences = change.rememberPart(Settings::edited) { copy(edited = it) }
 
 	SettingsFrame(
 		Page.entries.toPersistentList(),
@@ -242,13 +249,13 @@ fun SettingsView(
 		finds = settings.page in setOf(Page.Bindings, Page.Actions, Page.Searches),
 	) { page ->
 		when (page) {
-			Page.Display -> DisplayPage(settings, change)
+			Page.Display -> DisplayPage(settings.edited, preferences)
 			Page.Renderer -> RendererPage(graphics, onCopy)
 			Page.Layout -> LayoutPage(settings, change)
 			Page.Menus -> MenusPage(settings, world, change)
 			Page.Programs ->
 				ProgramsPage(settings, change, terminalPreview, terminals, world, environment)
-			Page.Input -> InputPage(settings, change)
+			Page.Input -> InputPage(settings.edited, preferences)
 			Page.Bindings -> ExplorerBindingsPage(settings, filter, change, sidebar, program)
 			Page.Aliases ->
 				AliasesPage(
@@ -258,8 +265,8 @@ fun SettingsView(
 			Page.Indexing ->
 				ExcludingPage(
 					settings.excluding,
-					settings.indexing,
-					{ indexing -> change { it.copy(indexing = indexing) } },
+					settings.edited.indexing,
+					{ indexing -> change { it.edit { copy(indexing = indexing) } } },
 					index,
 					source,
 					onCopy,
@@ -372,68 +379,22 @@ private fun ExplorerBindingsPage(
 	}
 }
 
-/**
- * How the wheel, and a touchpad, scroll every window: which way, as the system is set or the other way; and how far,
- * as so many times the usual three rows a notch, slid along from a quarter to three times.
- */
+/** How the wheel, and a touchpad, scroll every window: the section every program's Input page is. */
 @Composable
-private fun InputPage(settings: Settings, change: Changer<Settings>) {
-	PageLayout(
-		"Input",
-	) {
-		Section(
-			"Scrolling",
-			description =
-				"How the mouse wheel and the touchpad scroll lists and pages in every window.",
-		) {
-			Card {
-				SettingRow(
-					"Reverse scroll direction",
-					description = "Scroll the opposite way to the system's setting.",
-				) {
-					Switch(
-						settings.scrolling == ScrollDirection.Reversed,
-						Modifier.testTag("scroll-reversed"),
-					) {
-						change { current ->
-							current.copy(
-								scrolling =
-									if (it)
-										ScrollDirection.Reversed
-									else
-										ScrollDirection.AsTheSystem,
-							)
-						}
-					}
-				}
-				SettingRow(
-					"Scroll sensitivity",
-					description =
-						"How far a notch of the wheel, or a swipe, scrolls. 100 % is three rows a notch.",
-				) {
-					Text(
-						percentOf(settings.scrollSpeed),
-						style = LocalType.current.body.tabular(),
-						modifier = Modifier.testTag("scroll-speed-shown"),
-					)
-					Slider(
-						ScrollSpeed.ALL.toPersistentList(),
-						settings.scrollSpeed,
-						tag = "scroll-speed",
-					) { change { current -> current.copy(scrollSpeed = it) } }
-				}
-			}
-		}
+private fun InputPage(preferences: Preferences, change: Changer<Preferences>) {
+	PageLayout("Input") {
+		ScrollingSection(
+			preferences.scrolling,
+			preferences.scrollSpeed,
+			onScrolling = { way -> change { it.copy(scrolling = way) } },
+			onSpeed = { speed -> change { it.copy(scrollSpeed = speed) } },
+		)
 	}
 }
 
 /** A pause as the Display page says it: in seconds, "1.5 s". */
 private fun secondsOf(pause: JumpPause): String =
 	"${pause.seconds.toString().removeSuffix(".0")} s"
-
-/** A speed as the Input page says it: as a percentage of the usual, "150 %". */
-private fun percentOf(speed: ScrollSpeed): String =
-	"${(speed.times * 100).roundToInt()} %"
 
 /** The glyph a page is listed by. */
 private fun glyphOf(page: Page): Glyph =
@@ -465,59 +426,29 @@ private fun descriptionOf(part: TextPart): String =
  * to a name last; how large a new window's listing is drawn, and the sidebar; and how dates are written.
  */
 @Composable
-private fun DisplayPage(settings: Settings, change: Changer<Settings>) {
+private fun DisplayPage(preferences: Preferences, change: Changer<Preferences>) {
 	val type = LocalType.current
-	val typography = settings.typography
-	val scales = settings.scales
-	val families = remember { listOf<String?>(null) + systemFontFamilies() }
-
-	fun typed(typography: Typography) = change { it.copy(typography = typography) }
+	val scales = preferences.scales
 
 	PageLayout(
 		"Display",
 	) {
-		Section(
-			"Text",
-			description = "Font and size for each part of a window.",
-		) {
-			Card {
-				TextPart.entries.forEach { part ->
-					val points = typography.pointsOf(part)
-
-					SettingRow(part.label, description = descriptionOf(part)) {
-						Select(
-							families.toPersistentList(),
-							typography[part].family,
-							{ it ?: "Default font" },
-							Modifier.width(220.dp).testTag("font:${part.label}"),
-						) { typed(typography.with(part, typography[part].copy(family = it))) }
-						Stepper(
-							"${points.toString().removeSuffix(".0")} pt",
-							points > Typography.SMALLEST,
-							points < Typography.LARGEST,
-							tag = "size:${part.name}",
-						) { typed(typography.stepped(part, it)) }
-					}
-				}
-			}
-		}
+		// What every program sets of its text and its windows; the rest is prism's own.
+		TextSection(
+			preferences.typography,
+			change.rememberPart(Preferences::typography) { copy(typography = it) },
+			::descriptionOf,
+		)
 		Section("Windows") {
 			Card {
-				ThemeRow(settings.theme) { theme -> change { it.copy(theme = theme) } }
-				SettingRow(
-					"Titlebar",
-					description = "A bar along the top of each window, to move it by and close it from.",
-				) {
-					Switch(settings.titlebar, Modifier.testTag("titlebar")) {
-						change { current -> current.copy(titlebar = it) }
-					}
-				}
+				ThemeRow(preferences.theme) { theme -> change { it.copy(theme = theme) } }
+				TitlebarRow(preferences.titlebar) { shown -> change { it.copy(titlebar = shown) } }
 			}
 		}
 		Section("File list") {
 			Card {
 				SettingRow("Row size", description = "Larger rows have larger icons.") {
-					Segmented(Rows.entries.toPersistentList(), settings.rows, {
+					Segmented(Rows.entries.toPersistentList(), preferences.rows, {
 						if (it ==
 							Rows.Larger
 						) "Large" else "Compact"
@@ -532,13 +463,13 @@ private fun DisplayPage(settings: Settings, change: Changer<Settings>) {
 							"jumping to the name typed, and starts anew.",
 				) {
 					Text(
-						secondsOf(settings.jumpPause),
+						secondsOf(preferences.jumpPause),
 						style = LocalType.current.body.tabular(),
 						modifier = Modifier.testTag("jump-pause-shown"),
 					)
 					Slider(
 						JumpPause.ALL.toPersistentList(),
-						settings.jumpPause,
+						preferences.jumpPause,
 						tag = "jump-pause",
 					) { change { current -> current.copy(jumpPause = it) } }
 				}
@@ -548,7 +479,7 @@ private fun DisplayPage(settings: Settings, change: Changer<Settings>) {
 			"Clipboard",
 			description = "How files that are copied or cut look until they are pasted.",
 		) {
-			val marks = settings.clipMarks
+			val marks = preferences.clipMarks
 
 			fun marked(marks: ClipMarks) = change { it.copy(clipMarks = marks) }
 
@@ -640,34 +571,13 @@ private fun DisplayPage(settings: Settings, change: Changer<Settings>) {
 						verticalAlignment = Alignment.CenterVertically,
 						horizontalArrangement = Arrangement.spacedBy(Space.m),
 					) {
-						Radio(settings.dates == format)
+						Radio(preferences.dates == format)
 						Text(format.label, style = type.body, modifier = Modifier.weight(1f))
 						Text(format.write(now), style = type.muted.tabular())
 					}
 				}
 			}
 		}
-	}
-}
-
-/**
- * The row that chooses the [theme] every window is drawn in, wherever it is offered (Display, and the launcher's
- * settings): one of those this platform has ([Theme.offeredOn]), so following the desktop is offered only where prism
- * can ask it.
- */
-@Composable
-internal fun ThemeRow(theme: Theme, onChoose: (Theme) -> Unit) {
-	val offered = remember { Theme.offeredOn().toPersistentList() }
-
-	SettingRow(
-		"Theme",
-		description =
-			if (Theme.Auto in offered)
-				"Colours of every prism window. Auto follows the desktop's light or dark setting."
-			else
-				"Colours of every prism window.",
-	) {
-		Segmented(offered, theme.on(), Theme::label, tag = "theme", onChoose = onChoose)
 	}
 }
 
@@ -734,7 +644,7 @@ internal fun glyphOf(kind: ListingKind): Glyph =
 private fun LayoutPage(settings: Settings, change: Changer<Settings>) {
 	val type = LocalType.current
 	val (role, kind) = settings.looking
-	val listings = settings.listings
+	val listings = settings.edited.listings
 	val kinds =
 		listOf(ListingKind.Folder, ListingKind.Results, ListingKind.Trash) +
 			settings.actions.places.keys
@@ -887,13 +797,13 @@ private fun LookSection(settings: Settings, change: Changer<Settings>) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
 	val (role, kind) = settings.looking
-	val listings = settings.listings
+	val listings = settings.edited.listings
 	val look = listings.look(role, kind)
 	val columns = look.columns(kind)
 	val sort = look.order.sort
 
 	fun looked(look: Look) =
-		change { it.copy(listings = it.listings.looking(role, kind, look)) }
+		change { it.edit { copy(listings = this.listings.looking(role, kind, look)) } }
 
 	Section(
 		"Sorting and columns",
@@ -909,9 +819,9 @@ private fun LookSection(settings: Settings, change: Changer<Settings>) {
 		trailing = {
 			OwnSwitch(role, listings.ownLook(role, kind)) { own ->
 				change {
-					it.copy(
-						listings = it.listings.looking(role, kind, if (own) look else null),
-					)
+					it.edit {
+						copy(listings = this.listings.looking(role, kind, if (own) look else null))
+					}
 				}
 			}
 		},
@@ -1021,11 +931,13 @@ private fun FiltersSection(settings: Settings, change: Changer<Settings>) {
 	val type = LocalType.current
 	val (role, kind) = settings.looking
 	val layout = settings.filteringIn
-	val listings = settings.listings
+	val listings = settings.edited.listings
 	val filters = listings.filters(role, kind, layout)
 
 	fun filtered(filters: Filters) =
-		change { it.copy(listings = it.listings.filtering(role, kind, layout, filters)) }
+		change {
+			it.edit { copy(listings = this.listings.filtering(role, kind, layout, filters)) }
+		}
 
 	Section(
 		"Filters",
@@ -1059,15 +971,17 @@ private fun FiltersSection(settings: Settings, change: Changer<Settings>) {
 						Modifier.testTag("own-filters"),
 					) { own ->
 						change {
-							it.copy(
-								listings =
-									it.listings.filtering(
-										role,
-										kind,
-										layout,
-										if (own) filters else null,
-									),
-							)
+							it.edit {
+								copy(
+									listings =
+										this.listings.filtering(
+											role,
+											kind,
+											layout,
+											if (own) filters else null,
+										),
+								)
+							}
 						}
 					}
 				}

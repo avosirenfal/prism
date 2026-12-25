@@ -64,7 +64,11 @@ class SettingsTest {
 	fun reversedScrollingIsKeptAsAppliedOverWhatChangedElsewhere() {
 		val base = Preferences.DEFAULT
 		val elsewhere = base.copy(dates = DateFormat.Iso)
-		val saved = Settings(base).copy(scrolling = ScrollDirection.Reversed).over(elsewhere)
+		val saved =
+			Settings(base)
+				.edit {
+					copy(scrolling = ScrollDirection.Reversed)
+				}.over(elsewhere)
 
 		assertEquals(ScrollDirection.Reversed, saved.scrolling)
 		assertEquals(DateFormat.Iso, saved.dates)
@@ -77,7 +81,7 @@ class SettingsTest {
 		val base = Preferences.DEFAULT
 		val faster = ScrollSpeed.nearest(2f)
 		val elsewhere = base.copy(dates = DateFormat.Iso)
-		val saved = Settings(base).copy(scrollSpeed = faster).over(elsewhere)
+		val saved = Settings(base).edit { copy(scrollSpeed = faster) }.over(elsewhere)
 
 		assertEquals(faster, saved.scrollSpeed)
 		assertEquals(DateFormat.Iso, saved.dates)
@@ -90,7 +94,7 @@ class SettingsTest {
 		val base = Preferences.DEFAULT
 		val longer = JumpPause.nearest(3f)
 		val elsewhere = base.copy(dates = DateFormat.Iso)
-		val saved = Settings(base).copy(jumpPause = longer).over(elsewhere)
+		val saved = Settings(base).edit { copy(jumpPause = longer) }.over(elsewhere)
 
 		assertEquals(longer, saved.jumpPause)
 		assertEquals(DateFormat.Iso, saved.dates)
@@ -239,20 +243,22 @@ class SettingsTest {
 
 		// A new window's look, and the sidebar's size, changed here: those are written, and the window zoomed kept.
 		val looked =
-			opened.copy(
-				listings =
-					opened.listings.looking(
-						Role.Explorer,
-						ListingKind.Folder,
-						Look().let {
-							it.with(
-								it.columns(ListingKind.Folder).showing(ColumnId.Size, false),
-							)
-						},
-					),
-				scales = opened.scales.copy(sidebar = 1.25f),
-				dates = DateFormat.Iso,
-			)
+			opened.edit {
+				copy(
+					listings =
+						listings.looking(
+							Role.Explorer,
+							ListingKind.Folder,
+							Look().let {
+								it.with(
+									it.columns(ListingKind.Folder).showing(ColumnId.Size, false),
+								)
+							},
+						),
+					scales = scales.copy(sidebar = 1.25f),
+					dates = DateFormat.Iso,
+				)
+			}
 
 		val saved = looked.over(elsewhere)
 

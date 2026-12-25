@@ -92,13 +92,17 @@ enum class ProgramTab(
 }
 
 /**
- * The preferences window's edits: [base], the preferences as they were when it opened, or were last applied; how
- * windows' listings look and what they leave out ([listings]); each part's font and size, and how large things are
- * drawn; how dates are written; the [terminal] as its fields are typed; the bindings being rebound; the [page] shown,
- * and on the listings' page, which listing ([looking]), and which layout of it its filters are for ([filteringIn]).
+ * The preferences window's edits: [base], the preferences as they were when it opened, or were last applied, and
+ * [edited], as the window has made them: everything a page sets as the preferences hold it (how listings look, each
+ * part's font, the theme, the menus, the keys of quick access). What a page holds otherwise than the preferences do is
+ * beside them, until it is written ([written]): the [terminal], the aliases, what the index leaves out, the thumbnails
+ * and the user's actions as their fields are typed, and the bindings being rebound. The rest is where the window is:
+ * the [page] shown, and on the listings' page, which listing ([looking]), and which layout of it its filters are for
+ * ([filteringIn]).
  */
 data class Settings(
 	val base: Preferences,
+	val edited: Preferences = base,
 	val terminal: TerminalForm = TerminalForm.of(base.terminal),
 	/** Which program the Programs page shows. */
 	val programs: ProgramTab = ProgramTab.Terminal,
@@ -109,34 +113,9 @@ data class Settings(
 		base.pickerBindings?.let { Rebinding(browserBindings(base, Role.Picker)) },
 	/** Whose keys the bindings page shows. */
 	val keys: KeyTab = KeyTab.Explorer,
-	/** Quick access, as its keys are bound here: the pins', and the drives'. */
-	val quick: QuickAccess = base.quickAccess ?: QuickAccess.DEFAULT,
-	val listings: Listings = base.listings,
-	/** Each part's font, and its size. */
-	val typography: Typography = base.typography,
-	val rows: Rows = base.rows,
-	/** How large the listing of a new window is drawn, an explorer's and a picker's, and the sidebar's quick access. */
-	val scales: Scales = base.scales,
-	val dates: DateFormat = base.dates,
-	/** Which palette every window is drawn in. */
-	val theme: Theme = base.theme,
-	/** How the rows of files copied or cut to the clipboard are marked. */
-	val clipMarks: ClipMarks = base.clipMarks,
-	/** Whether windows have a title bar. */
-	val titlebar: Boolean = base.titlebar,
-	/** Which way the wheel scrolls the windows. */
-	val scrolling: ScrollDirection = base.scrolling,
-	/** How far the wheel scrolls the windows' lists. */
-	val scrollSpeed: ScrollSpeed = base.scrollSpeed,
-	/** How long a pause in typing into a listing ends the letters that go to a row by its name. */
-	val jumpPause: JumpPause = base.jumpPause,
-	/** What the index does on its own to stay as the disk is, and whether what it hears is kept to be looked at. */
-	val indexing: IndexUpkeep = base.indexing,
 	val page: Page = Page.Display,
 	val looking: LookKey = LookKey(Role.Explorer, ListingKind.Folder),
 	val filteringIn: Layout = Layout.List,
-	/** How the context menus are arranged, as the Context menus page has them. */
-	val menus: MenuSpec = base.menu,
 	/** The menu the Context menus page shows. */
 	val menuing: MenuKey = MenuKey.Listing(ListingKind.Folder, MenuOf.File),
 	/** The file it shows that menu for: any, where null. */
@@ -163,6 +142,25 @@ data class Settings(
 	/** The window open over those pages, where one is: an action or a search being edited, or moved. */
 	val modal: ActingModal? = null,
 ) {
+	/** These, with the preferences as the window has them made what [change] makes of them. */
+	fun edit(change: Preferences.() -> Preferences): Settings =
+		copy(edited = edited.change())
+
+	/** Quick access, as its keys are bound here: the pins', and the drives'. */
+	val quick: QuickAccess get() = edited.quickAccess ?: QuickAccess.DEFAULT
+
+	/** These, with quick access as [quick]; as the preferences had it, where that is what it is again. */
+	private fun quick(quick: QuickAccess): Settings =
+		edit {
+			copy(
+				quickAccess =
+					if (quick == (base.quickAccess ?: QuickAccess.DEFAULT))
+						base.quickAccess
+					else
+						quick,
+			)
+		}
+
 	/** What stops these from being applied, where anything does: an alias changed here with something wrong with it. */
 	val blocked: String?
 		get() =
@@ -175,7 +173,8 @@ data class Settings(
 	val actions: Actions by lazy {
 		Actions.read(
 			listOf(Actions.SHIPPED, acting.file),
-			menus.hidden.toSet(),
+			edited.menu.hidden
+				.toSet(),
 			acting.disabled,
 			prism.desktop.SessionEnvironment::get,
 		)
@@ -240,7 +239,7 @@ data class Settings(
 			rebound.took?.let { it.copy(from = (it.from + places).toPersistentList()) }
 				?: Took(replaced.first().its, places.toPersistentList())
 
-		return moved.copy(quick = cleared.sidebar.quick).rebound(rebound.taking(took))
+		return moved.quick(cleared.sidebar.quick).rebound(rebound.taking(took))
 	}
 
 	/** Every key bound here, of [sidebar]'s places too, with quick access as its keys are bound here. */
@@ -252,8 +251,7 @@ data class Settings(
 		copy(
 			rebinding = rebinding.rebound(keymap.explorer),
 			picking = picking?.let { own -> keymap.pickers?.let(own::rebound) ?: own },
-			quick = keymap.sidebar.quick,
-		)
+		).quick(keymap.sidebar.quick)
 
 	/**
 	 * These, with pickers given keys of their [own], which start as an explorer's are here for everything a picker
@@ -269,6 +267,37 @@ data class Settings(
 				else
 					null,
 		)
+
+	/**
+	 * The preferences as the window has them: what its pages set, with what the rest would write. Keys bound as they
+	 * were when the window opened are written as they were written then, so that a chord given and taken back is no
+	 * change; and aliases are never written with anything wrong in them: what is typed stays on the page until it is
+	 * right.
+	 */
+	private val drafted: Preferences
+		get() =
+			edited.copy(
+				terminal = terminal.choice(),
+				bindings =
+					if (rebinding.bindings == browserBindings(base))
+						base.bindings
+					else
+						rebinding.bindings.differences(),
+				pickerBindings =
+					if (picking?.bindings ==
+						base.pickerBindings?.let { browserBindings(base, Role.Picker) }
+					)
+						base.pickerBindings
+					else
+						picking?.bindings?.differences(),
+				aliases = aliasing.written?.toPersistentMap() ?: base.aliases,
+				excluding = excluding.kept,
+				thumbnailing = thumbnailing.kept,
+				actions = acting.actions,
+				textSearches = acting.searches,
+				disabled = acting.disabled,
+				editor = acting.editor.spec(),
+			)
 
 	/** What the window would write over its preferences, as these are. */
 	val written: Preferences get() = over(base)
@@ -311,70 +340,8 @@ data class Settings(
 			)
 		}
 
-	/** [current], with what was changed here. */
-	fun over(current: Preferences): Preferences {
-		fun <T> kept(field: (Preferences) -> T, edited: T): T =
-			if (edited != field(base))
-				edited
-			else
-				field(current)
-
-		val bindings = rebinding.bindings.takeIf { it != browserBindings(base) }?.differences()
-		val pickersWere = base.pickerBindings?.let { browserBindings(base, Role.Picker) }
-
-		return current
-			.copy(
-				terminal = kept(Preferences::terminal, terminal.choice()),
-				listings = kept(Preferences::listings, listings),
-				menu = kept(Preferences::menu, menus),
-				typography = kept(Preferences::typography, typography),
-				rows = kept(Preferences::rows, rows),
-				dates = kept(Preferences::dates, dates),
-				theme = kept(Preferences::theme, theme),
-				clipMarks = kept(Preferences::clipMarks, clipMarks),
-				titlebar = kept(Preferences::titlebar, titlebar),
-				scrolling = kept(Preferences::scrolling, scrolling),
-				scrollSpeed = kept(Preferences::scrollSpeed, scrollSpeed),
-				jumpPause = kept(Preferences::jumpPause, jumpPause),
-				indexing = kept(Preferences::indexing, indexing),
-				// The other windows' sizes are each window's own, as Ctrl and the wheel leave them: never this window's.
-				scales =
-					current.scales.copy(
-						explorer = kept({ it.scales.explorer }, scales.explorer),
-						picker = kept({ it.scales.picker }, scales.picker),
-						sidebar = kept({ it.scales.sidebar }, scales.sidebar),
-					),
-				bindings = bindings ?: current.bindings,
-				// Never written with anything wrong in them: what is typed stays on the page until it is right.
-				aliases =
-					(
-						aliasing.written?.let {
-							kept(Preferences::aliases, it)
-						} ?: current.aliases
-					).toPersistentMap(),
-				excluding = kept(Preferences::excluding, excluding.kept),
-				thumbnailing = kept(Preferences::thumbnailing, thumbnailing.kept),
-				actions = kept(Preferences::actions, acting.actions),
-				textSearches = kept(Preferences::textSearches, acting.searches),
-				disabled = kept(Preferences::disabled, acting.disabled),
-				editor = kept(Preferences::editor, acting.editor.spec()),
-				pickerBindings =
-					if (picking?.bindings != pickersWere)
-						picking?.bindings?.differences()
-					else
-						current.pickerBindings,
-			).let { over ->
-				// The keys of the places bound here, on quick access as it now is, whatever else changed in it meanwhile.
-				val was = base.quickAccess ?: QuickAccess.DEFAULT
-
-				if (quick != was)
-					over.arranging(
-						(current.quickAccess ?: QuickAccess.DEFAULT).keyedAs(quick, since = was),
-					)
-				else
-					over
-			}
-	}
+	/** [current], with what was changed here, and no more (written.kt). */
+	fun over(current: Preferences): Preferences = drafted.over(base, current)
 }
 
 /**

@@ -161,7 +161,7 @@ class IndexingPageTest {
 			onNodeWithTag("upkeep-fallback").performClick()
 			onNodeWithTag("upkeep-monitor").performClick()
 			waitForIdle()
-			assertEquals(IndexUpkeep(false, false, false, false), settings.indexing)
+			assertEquals(IndexUpkeep(false, false, false, false), settings.edited.indexing)
 			assertEquals(
 				IndexUpkeep(false, false, false, false),
 				settings.over(Preferences.DEFAULT).indexing,

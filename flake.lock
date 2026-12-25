@@ -23,11 +23,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798182244,
-        "narHash": "sha256-vXNM/0d9XyWaO5MGH+xzmxOr0CwGF0ZHjBfE9pkERaE=",
+        "lastModified": 1798183023,
+        "narHash": "sha256-K1I6vQ7wrJqB2geQF05cfRm7PCA8f18DvaHtSE/xYpQ=",
         "owner": "avosirenfal",
         "repo": "primelibs",
-        "rev": "ab7b08c9ea457761ba935eff52206040d6c8fd5e",
+        "rev": "73facd5f1173abaf18b56202282a774d28397ec3",
         "type": "github"
       },
       "original": {

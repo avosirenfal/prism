@@ -517,11 +517,17 @@ Backspace must delete a character.
 
 Nothing is written while the window is open. Saving writes only what was changed there, over the preferences as they
 are by then: a folder pinned in another window while the bindings were being changed stays pinned. The window holds
-its edits as one immutable value, `Settings`, whose `over(current)` does that merge, and the tests check it.
+its edits as one immutable value, `Settings`: the preferences as they were when it opened (`base`), the preferences as
+the window has made them (`edited`), and beside those what a page holds that is not yet a preference (a command line
+half typed, an alias with something wrong in it, the bindings being rebound). A page that sets preferences as they
+are held, as Display and Input do, is given the preferences and what changes them, and knows nothing of the window.
+`over(current)` does the merge, by the one function that says how one `Preferences` is written over another
+(`explorer/written.kt`), which the launcher's settings write by too; `writtentest.kt` holds it to every setting
+there is, so one added later cannot be left out of it.
 
 The window itself (its pages down the left, the one chosen beside them, Apply and Close along the bottom, and a
-chord awaited taking every key) is `SettingsFrame` (`explorer/settingsframe.kt`), which the launcher's settings are
-drawn in too.
+chord awaited taking every key) is primelibs' `SettingsFrame` (`settings`), which the launcher's settings are drawn
+in too. What it listens for while a key is rebound is primelibs' `Rebinding` (`keys`).
 
 **Aliases.** The "Aliases" page sets the names a search can use for queries written often (`projects@`; docs/search.md,
 "Aliases"): a row for each, its name and its query typed where they are shown, the query coloured as a search's field

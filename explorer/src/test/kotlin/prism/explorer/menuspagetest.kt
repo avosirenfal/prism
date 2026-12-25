@@ -66,11 +66,11 @@ class MenusPageTest {
 		)
 
 	private fun menuOf(settings: Settings, key: MenuKey, sample: Sample? = null): SeenMenu =
-		seenMenuOf(key, settings.menus, settings.actions, settings.specs, sample, world)
+		seenMenuOf(key, settings.edited.menu, settings.actions, settings.specs, sample, world)
 
 	/** The menu [key] of [settings], arranged as [placed]. */
 	private fun arranged(settings: Settings, key: MenuKey, placed: List<Placed>): SeenMenu =
-		menuOf(settings.copy(menus = settings.menus.arranging(key, placed)), key)
+		menuOf(settings.edit { copy(menu = menu.arranging(key, placed)) }, key)
 
 	private fun entryOf(lines: List<MenuLine>, id: String): MenuLine.Entry =
 		lines.filterIsInstance<MenuLine.Entry>().flatMap { listOf(it) + it.within }.single {
@@ -356,9 +356,9 @@ class MenusPageTest {
 		val moved = settings.copy(page = Page.Layout)
 
 		val edited =
-			settings.copy(
-				menus = settings.menus.arranging(fileMenu, placedOf(menuOf(settings, fileMenu))),
-			)
+			settings.edit {
+				copy(menu = menu.arranging(fileMenu, placedOf(menuOf(settings, fileMenu))))
+			}
 
 		assertEquals(Edits<Settings>(), Edits<Settings>().changed(settings, moved))
 
@@ -442,7 +442,7 @@ class MenusPageTest {
 			waitForIdle()
 			assertEquals(
 				Placed.Slot("builtin.refresh"),
-				settings.menus.arrangementOf(spaceMenu)?.single {
+				settings.edited.menu.arrangementOf(spaceMenu)?.single {
 					it is Placed.Slot &&
 						it.id == "builtin.refresh"
 				},
@@ -466,7 +466,7 @@ class MenusPageTest {
 			waitForIdle()
 			onNodeWithTag("reset-menu").performClick()
 			waitForIdle()
-			assertFalse(settings.menus.arrangesItself(spaceMenu))
+			assertFalse(settings.edited.menu.arrangesItself(spaceMenu))
 			onNodeWithTag("reset-menu").assertIsNotEnabled()
 
 			// A search's results are menued as folders are, until they are given their own.
@@ -476,10 +476,10 @@ class MenusPageTest {
 			val results = MenuKey.Listing(ListingKind.Results, MenuOf.Space)
 
 			assertEquals(results, settings.menuing)
-			assertFalse(settings.menus.arrangesItself(results))
+			assertFalse(settings.edited.menu.arrangesItself(results))
 			onNodeWithTag("own-menu").performClick()
 			waitForIdle()
-			assertTrue(settings.menus.arrangesItself(results))
+			assertTrue(settings.edited.menu.arrangesItself(results))
 
 			// The sidebar has no files to be of.
 			onNodeWithTag("menus:Sidebar").performClick()
@@ -535,14 +535,17 @@ class MenusPageTest {
 			onNodeWithTag("menu:Insert separator after").performClick()
 			waitForIdle()
 
-			val placed = settings.menus.arrangementOf(fileMenu).orEmpty()
+			val placed =
+				settings.edited.menu
+					.arrangementOf(fileMenu)
+					.orEmpty()
 			val cut = placed.indexOf(Placed.Slot("builtin.cut"))
 
 			assertEquals(
 				listOf(Placed.Separator, Placed.Slot("builtin.copy")),
 				placed.subList(cut + 1, cut + 3),
 			)
-			assertTrue(settings.menus.arrangesItself(fileMenu))
+			assertTrue(settings.edited.menu.arrangesItself(fileMenu))
 
 			// Every menu put back as prism has it, with one press, at the top of the page.
 			onRoot().performMouseInput {
@@ -552,7 +555,7 @@ class MenusPageTest {
 			waitForIdle()
 			onNodeWithTag("reset-menus").performClick()
 			waitForIdle()
-			assertEquals(MenuSpec(), settings.menus)
+			assertEquals(MenuSpec(), settings.edited.menu)
 			onNodeWithTag("reset-menus").assertIsNotEnabled()
 		}
 
@@ -580,10 +583,10 @@ class MenusPageTest {
 			onNodeWithTag("cancel-menus").assertIsNotEnabled()
 			onNodeWithTag("key:builtin.open:Ctrl").performClick()
 			waitForIdle()
-			assertTrue(settings.menus.arrangesItself(fileMenu))
+			assertTrue(settings.edited.menu.arrangesItself(fileMenu))
 			onNodeWithTag("cancel-menus").performClick()
 			waitForIdle()
-			assertEquals(settings.base.menu, settings.menus)
+			assertEquals(settings.base.menu, settings.edited.menu)
 
 			// Ctrl+Z, and Ctrl+Shift+Z, wherever the keyboard is but a field.
 			onNodeWithTag("page:Context menus").performKeyInput {
@@ -630,7 +633,7 @@ class MenusPageTest {
 		val epub = samplesOf(fileMenu, base.actions, base.specs).single { it.label == ".epub" }
 
 		val withLine =
-			base.menus.arranging(
+			base.edited.menu.arranging(
 				fileMenu,
 				lined(menuOf(base, fileMenu), "builtin.copy-path", Side.Before),
 			)
@@ -639,8 +642,7 @@ class MenusPageTest {
 		for ((name, settings, size) in listOf(
 			Triple(
 				"file",
-				base.copy(
-					menus = withLine,
+				base.edit { copy(menu = withLine) }.copy(
 					seenFor = epub,
 					holding = setOf(Held.Shift).toPersistentSet(),
 				),
@@ -742,7 +744,7 @@ class MenusPageTest {
 		assertEquals("text.search", top.shown.first().key)
 
 		val placed = moved(space, Moved.of(search, 0))
-		val menus = settings.menus.arranging(spaceMenu, placed)
+		val menus = settings.edited.menu.arranging(spaceMenu, placed)
 
 		assertEquals(
 			"text.search",
