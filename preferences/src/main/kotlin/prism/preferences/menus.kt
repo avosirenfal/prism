@@ -12,8 +12,8 @@ import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import prism.shared.PersistentSetSerializer
-import prism.shared.Value
+import prime.values.PersistentSetSerializer
+import prime.values.Value
 
 /*
  * How the context menus are arranged: each menu's entries in order, with lines between groups of them, and when each

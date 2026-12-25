@@ -28,7 +28,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import prism.shared.Value
+import prime.values.Value
 
 /*
  * The sidebar's quick access: the places pinned to it, in the user's order, each for the windows that show it (its

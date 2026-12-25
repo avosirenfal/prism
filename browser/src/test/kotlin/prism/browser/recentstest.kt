@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.stored.orElse
 import prism.desktop.freedesktop.XdgPlaces
 import prism.index.Index
 import prism.index.Indexer
@@ -59,7 +60,6 @@ import prism.preferences.RecentSection
 import prism.preferences.RecentsView
 import prism.preferences.Spot
 import prism.preferences.preferences
-import prism.shared.orElse
 
 /**
  * What is recent: the folders pickers were answered from (kept ten for every application and ten for each, the latest

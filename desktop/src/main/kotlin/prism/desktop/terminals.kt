@@ -4,7 +4,7 @@ import java.nio.file.Path
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
-import prism.shared.Value
+import prime.values.Value
 
 /*
  * Terminals, as a file manager opens one: in a folder ("Open terminal here"), or running a command there. Every

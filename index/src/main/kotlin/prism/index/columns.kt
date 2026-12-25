@@ -1,7 +1,7 @@
 package prism.index
 
-import prism.platform.FileId
-import prism.platform.KernelDev
+import prime.platform.FileId
+import prime.platform.KernelDev
 
 /*
  * What is kept beside a block's packed entries to find one by: numbers held as arrays, as narrowly as they allow.

@@ -4,12 +4,12 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.Path
-import prism.cli.Args
-import prism.cli.Command
-import prism.cli.InputError
-import prism.cli.Outcome
-import prism.cli.ParamType
-import prism.cli.Ran
+import prime.cli.Args
+import prime.cli.Command
+import prime.cli.InputError
+import prime.cli.Outcome
+import prime.cli.ParamType
+import prime.cli.Ran
 
 /*
  * `prism search`: a query in the search's own language (docs/search.md), run from a shell, and the paths it finds,

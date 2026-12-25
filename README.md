@@ -81,35 +81,44 @@ it up on a Mac").
 
 | module | depends on | what it is |
 |---|---|---|
-| `cli` | nothing | the command line: typed parameters, a one-pass reader that refuses what it cannot read, help from the same declarations |
-| `platform` | nothing | which platform this is (`Os`), where prism keeps its own files on it (`OwnFolders`), and what every platform's calls answer with: an entry's kind, a device, an inode's facts, a mount |
-| `ffi` | nothing | native functions as typed Kotlin functions: a C function declared once, as an interface whose one method is its signature, from which both what the linker is told and what a call may pass are made |
-| `linux` | platform, ffi | libc through the FFM API: openat, getdents64 read in place, statx, mmap, epoll, each with its errno |
-| `macos` | platform, ffi | macOS through the FFM API: libSystem (getfsstat, getattrlist), the Objective-C runtime (each method declared once as a typed value, and checked against the runtime's own account of it) for UTType, NSWorkspace, NSBundle and NSFileManager, FSEvents, Carbon's hot keys; every handle made as it is first called, so it loads anywhere |
-| `shared` | coroutines | what is shared and how it stays whole: a value kept in a file, read, changed and written as one step and handed to its readers (`Stored`, `OnDisk`, `Format`), and state shared between threads as the type that says what it guarantees: reached only under its lock (`Guarded`), read whole without one (`Published`), or set once (`Once`) |
-| `ebpf` | nothing | the eBPF DSL: programs in typed Kotlin, emitted as C for clang's BPF target, checked against the kernel's BTF |
-| `ebpf-loader` | ebpf, linux | a compiled program loaded and attached through libbpf, its ring buffer read in place |
+| `shared` | primelibs' platform and stored | what prism's modules share that is its own: its name, as its folders are named for it, and how often and how lately a thing was used (`Uses`), which the index, the browser, the launcher and the thumbnails each keep of what is theirs |
 | `probe` | ebpf | the watcher: hooks on the exits of the VFS functions that change a directory |
-| `parsing` | nothing | parser combinators: grammars made of small parsers, each saying where it went wrong and what it would have taken there |
 | `markup` | nothing | rich text as the clipboard holds it: HTML read leniently into a tree, what it means made into Markdown's blocks and inlines, and that written as Markdown (CommonMark, with GitHub's tables and task lists) or plain text; what "Paste as file" saves a page or a document copied as |
 | `calc` | parsing | the calculator's language: Kotlin's arithmetic over exact Decimals, and over Kotlin's own number types where a value is converted to one, with their overflow said; typed overloads, and completion |
 | `index` | linux, parsing, zstd | the scanner and its backends, the ignore rules, the index as columns and its compressed file, queries (read from text by parser combinators that recover from anything, or built with a Kotlin DSL) and the search that runs them and ranks what it finds, and the usage kept in `$XDG_STATE_HOME`; nothing of eBPF |
 | `watcher` | probe, ebpf-loader, linux | the watcher: the probe's program compiled into the module, loaded, attached, and its ring read on a thread of its own |
 | `daemon` | index, watcher | the index kept current: a live index that reads places again when told, makes the changes it is told of (again, once a scan they happened during lands), and reads places the rules leave out for searches alone, in memory; and the daemon, which starts the watcher before the index is read |
 | `thumbnails` | platform, shared, kotlinx.serialization, coroutines | small pictures of files (docs/thumbnails.md): freedesktop.org's thumbnail cache read and written; what makes a thumbnail (a picture decoded, the preview a raw photograph carries, ffmpeg or a declared program run in a process of its own); the queue that makes what a window shows first and stops what is no longer wanted; and which thumbnails are kept within a budget, by how much and how lately each is used |
-| `dbus` | kotlinx.serialization, coroutines | D-Bus: the bus's socket, its handshake and `Hello` as a connection opens; messages as data; bodies by kotlinx.serialization, their signatures worked out from the Kotlin types; calls, signals as flows, served methods |
 | `portal` | dbus | the desktop portal as prism speaks to it: the appearance settings (the colour scheme, and its changes), the file chooser backend it serves, and `org.freedesktop.FileManager1` |
 | `preferences` | kotlinx.serialization, coroutines | what the user has set (pinned places, key bindings, the terminal) as one immutable value, in a JSON file read once by the one store a process has of it and written whole at each change, which the store hands every window |
 | `desktop` | linux, macos | the desktop as interfaces (file types, applications and defaults, launching, places, a file's facts), and freedesktop.org's implementation: shared-mime-info, desktop entries and their `Exec` lines, `mimeapps.list`, and starting applications detached from prism |
-| `window` | Compose, SDL3 and OpenGL (LWJGL) | Compose in native windows on every platform (Wayland, X11, Windows, macOS): drawn on the GPU where there is one and on the CPU into the window's own pixels where not, keys, the pointer, the clipboard by MIME type, and drag and drop (docs/window.md) |
 | `browser` | index, desktop, preferences, window, coroutines | browsing, as the picker and the explorer both do: an immutable state, a pure reducer from one state to the next, a session that carries out what it asks for, and a view made of controls of its own, worked by the pointer and the keyboard alike; a filter menu of kinds, a gallery with thumbnails, zoom, context menus (menus as data, one component to draw them) that rename, trash, copy, cut, paste and make files and folders, with undo; every key an action the user can bind again; and Ctrl+Shift+F's search of the index, its results shown as a folder holding them all |
 | `client` | cli | what one prism asks another, and how (the session's prism, at its socket); `prism search`; and a main that is the `prism` a shell starts, compiled ahead of time by GraalVM (`./gradlew :client:nativeImage`), which asks the prism running and hands what nobody answers to the Java prism |
 | `launcher` | browser, calc | the launcher: modules (the calculator first) that answer what is typed along the top or among the results, or in a view of their own; an immutable state, a pure reducer, a session that starts applications and searches the index, a view in the browser's theme with the browser's list of results, and its settings |
 | `explorer` | browser, launcher | the file explorer: its windows as one immutable list, properties, "Open with", and the preferences window with its bindings page |
 | `app` | everything | the command line; the windows, opened one way whatever opens them; the socket one prism asks another through; and the daemon, which is the index and the windows in one process |
 
-The modules share their Gradle setup through convention plugins in `build-logic`, as kotlin-engine-test's do
-(build-logic/README.md); style is the same house ktlint rules (`./gradlew ktlintCheck`, `./gradlew ktlintFormat`).
+What is about no file manager is [primelibs](https://github.com/avosirenfal/primelibs)', libraries of their own
+that prism is built on, from source and by the same Gradle build. They were prism's modules before they were
+libraries, and what the table above says a module depends on that is not in it is one of them:
+
+| library | what prism has from it |
+|---|---|
+| `cli` | the command line: typed parameters, a one-pass reader that refuses what it cannot read, help from the same declarations |
+| `platform` | which platform this is (`Os`), where a program keeps its own files on it (`OwnFolders`), and what every platform's calls answer with |
+| `ffi` | native functions as typed Kotlin functions, through the FFM API |
+| `linux`, `macos` | libc, and macOS's libSystem, Objective-C runtime and frameworks, through the FFM API |
+| `concurrent`, `stored`, `values` | state shared between threads as the type that says what it guarantees (`Guarded`, `Published`, `Once`); a value kept in a file, read, changed and written as one step (`Stored`, `OnDisk`, `Format`); what says a class is a value, and the immutable collections' serializers |
+| `ebpf`, `ebpf-loader` | the eBPF DSL (below), and a compiled program loaded and attached through libbpf |
+| `parsing` | parser combinators |
+| `dbus` | D-Bus: the bus's socket, messages as data, bodies by kotlinx.serialization |
+| `window` | Compose in native windows on every platform, through SDL3 and OpenGL (docs/window.md) |
+
+The modules share their Gradle setup through primelibs' convention plugins (`prime.kotlin-jvm`, `prime.compose`,
+`prime.values`), and its versions of Kotlin, Compose and the rest; style is its house ktlint rules
+(`./gradlew ktlintCheck`, `./gradlew ktlintFormat`). The components the windows are drawn with, the key bindings and
+the preferences window are still prism's own modules (`browser`, `explorer`, `preferences`), which the libraries'
+`ui`, `keys` and `settings` were lifted from: moving prism onto those is the next step.
 
 ## The eBPF DSL
 
@@ -138,15 +147,16 @@ fexit(VfsMkdir) {
 build.md has every build and how each is installed, updated and removed. In short:
 
 The build needs a JDK to run Gradle (the toolchain resolver fetches JDK 25 for the modules), a clang with the BPF
-target (the `index` module compiles the watcher), and libbpf at run time to load it. With Nix, `nix develop` (or
-direnv) gives all of them; the flake points `PRISM_CLANG` at an unwrapped clang, since the wrapped one adds hardening
+target (the `index` module compiles the watcher), libbpf at run time to load it, and primelibs: the copy the flake's
+shell makes of the revision it pins (`.primelibs`, named by `$PRIMELIBS`), or a checkout beside this one
+(`../primelibs`). With Nix, `nix develop` (or direnv) gives all of them; the flake points `PRIME_CLANG` at an unwrapped clang, since the wrapped one adds hardening
 flags the BPF target refuses. Without Nix, on Debian or Ubuntu:
 
 ```bash
 sudo apt-get install clang libbpf1
 ```
 
-A clang other than the one on the PATH is named with `-Pprism.clang=PATH` or `$PRISM_CLANG`.
+A clang other than the one on the PATH is named with `-Pprime.clang=PATH` or `$PRIME_CLANG`.
 
 The flake also builds prism as a package (`nix build`, `nix run`), and has a NixOS module that installs it, runs the
 daemon in your session and makes it your file chooser and file manager: `programs.prism.enable = true`

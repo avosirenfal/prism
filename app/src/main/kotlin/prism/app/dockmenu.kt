@@ -1,9 +1,9 @@
 package prism.app
 
 import java.nio.file.Path
+import prime.macos.DockEntry
 import prism.browser.Request
 import prism.explorer.Explorer
-import prism.macos.DockEntry
 
 /*
  * prism's menu in a Mac's Dock (a press on its icon, or a long click): a window, the folders gone to lately, the

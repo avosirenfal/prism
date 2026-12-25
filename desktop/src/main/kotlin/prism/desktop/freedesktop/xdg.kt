@@ -4,7 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.toPersistentMap
-import prism.platform.XdgHomes
+import prime.platform.XdgHomes
 
 /**
  * Where freedesktop.org's specifications keep things, as the XDG Base Directory specification says, from [environment]

@@ -10,6 +10,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.delay
+import prime.window.Access
+import prime.window.DevicesFound
+import prime.window.Drawing
+import prime.window.Drawn
+import prime.window.Examined
+import prime.window.GraphicsReport
+import prime.window.Library
+import prime.window.Loading
+import prime.window.OpenGl
+import prime.window.Summary
+import prime.window.Verdict
+import prime.window.Video
 import prism.browser.Card
 import prism.browser.Emphasis
 import prism.browser.LocalType
@@ -17,18 +29,6 @@ import prism.browser.Notice
 import prism.browser.PushButton
 import prism.browser.Section
 import prism.browser.Tone
-import prism.window.Access
-import prism.window.DevicesFound
-import prism.window.Drawing
-import prism.window.Drawn
-import prism.window.Examined
-import prism.window.GraphicsReport
-import prism.window.Library
-import prism.window.Loading
-import prism.window.OpenGl
-import prism.window.Summary
-import prism.window.Verdict
-import prism.window.Video
 import prism.browser.Page as PageLayout
 
 /*
@@ -64,7 +64,7 @@ internal fun RendererPage(report: GraphicsReport?, onCopy: (String) -> Unit) {
 				description =
 					said(
 						"Prism renders on the GPU when OpenGL is available on one.",
-						"Set PRISM_DRAWING=gpu or cpu before starting prism to override this.",
+						"Set PRIME_DRAWING=gpu or cpu before starting prism to override this.",
 					),
 				trailing = { CopyButton { onCopy(reportText(report)) } },
 			) {
@@ -184,7 +184,7 @@ fun explained(report: GraphicsReport): Explained {
 			Explained(
 				"$onCpu, as requested",
 				Tone.Plain,
-				"PRISM_DRAWING=cpu (or -Dprism.window.drawing=cpu) is set.",
+				"PRIME_DRAWING=cpu (or -Dprime.window.drawing=cpu) is set.",
 				"Unset it and restart prism to render on the GPU.",
 			)
 		is Summary.NoLoader ->
@@ -234,7 +234,7 @@ fun explained(report: GraphicsReport): Explained {
 				Tone.Bad,
 				said(
 					if (report.rendering.asked == Drawing.Gpu)
-						"OpenGL is used because PRISM_DRAWING=gpu is set, but it runs"
+						"OpenGL is used because PRIME_DRAWING=gpu is set, but it runs"
 					else
 						"OpenGL runs",
 					"on the CPU here (${summary.renderer}),",
@@ -505,7 +505,7 @@ fun reportText(report: GraphicsReport): String {
 		"\n"
 }
 
-private fun driverText(driver: prism.window.KernelDriver): String =
+private fun driverText(driver: prime.window.KernelDriver): String =
 	listOfNotNull(driver.name, driver.version).joinToString(" ")
 
 private fun libraryText(library: Library): String =
@@ -532,7 +532,7 @@ private fun videoName(video: Video): String =
 private val FELL_BACK_FIX =
 	said(
 		"This is likely a bug in prism or in the driver. Please report it with this report and",
-		"the output of PRISM_WINDOW_LOG=1. Set PRISM_DRAWING=cpu to skip OpenGL.",
+		"the output of PRIME_WINDOW_LOG=1. Set PRIME_DRAWING=cpu to skip OpenGL.",
 	)
 
 /** A PCI address, as Linux writes one: domain, bus, device and function. */

@@ -3,7 +3,7 @@ package prism.app
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Test
-import prism.macos.HotKeyModifier
+import prime.macos.HotKeyModifier
 
 /** The launcher's key on a Mac, as Carbon is given it: its key's code and its modifiers, read in a Mac's names. */
 class HotKeyTest {

@@ -10,19 +10,19 @@ import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
 import java.time.Instant
 import kotlin.io.path.name
+import prime.linux.AtFlags
+import prime.linux.DirentBuffer
+import prime.linux.Errno
+import prime.linux.Fd
+import prime.linux.OpenFlags
+import prime.linux.Sys
+import prime.linux.close
+import prime.linux.openat
+import prime.linux.statx
+import prime.macos.FOLDER_REFUSED
+import prime.macos.keptByMacOS
+import prime.platform.FileKind
 import prism.desktop.macos.Packages
-import prism.linux.AtFlags
-import prism.linux.DirentBuffer
-import prism.linux.Errno
-import prism.linux.Fd
-import prism.linux.OpenFlags
-import prism.linux.Sys
-import prism.linux.close
-import prism.linux.openat
-import prism.linux.statx
-import prism.macos.FOLDER_REFUSED
-import prism.macos.keptByMacOS
-import prism.platform.FileKind
 
 /*
  * A folder's entries read into rows. Everything a row shows of an entry (what it is, its size, when it was last

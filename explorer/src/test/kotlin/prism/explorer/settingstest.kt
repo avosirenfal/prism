@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.window.ScrollDirection
 import prism.browser.Action
 import prism.browser.Bindable
 import prism.browser.Bindings
@@ -32,7 +33,6 @@ import prism.preferences.Role
 import prism.preferences.ScrollSpeed
 import prism.preferences.Spot
 import prism.preferences.WindowKind
-import prism.shared.ScrollDirection
 
 /**
  * The preferences window's edits: a chord given where one is awaited, and taken from whatever had it; the places pinned

@@ -3,17 +3,21 @@
 // change made in one reaches every other. Nothing of a toolkit or a platform: the daemon holds it, and every window
 // it opens is given it.
 plugins {
-	id("prism.values")
+	id("prime.values")
 	id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 dependencies {
+	// The name of prism, as its folders are named for it.
+	implementation(project(":shared"))
+	api("dev.primelibs:platform")
+	api("dev.primelibs:stored")
+	api("dev.primelibs:values")
+	api("dev.primelibs:window")
 	api(libs.kotlinx.serialization.json)
 	api(libs.kotlinx.coroutines.core)
 	// The terminal chosen is the desktop's description of one (prism.desktop.TerminalChoice), written here.
 	api(project(":desktop"))
-	// The preferences are a value kept in a file, handed to every window as it changes (prism.shared.Stored).
-	api(project(":shared"))
 	// What is set of thumbnails: where they are kept, how much may be, and the programs that make them.
 	api(project(":thumbnails"))
 }

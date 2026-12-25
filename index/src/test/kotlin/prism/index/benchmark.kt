@@ -7,14 +7,14 @@ import kotlin.time.measureTimedValue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.platform.Dev
+import prime.platform.KernelDev
 import prism.index.query.Depth
 import prism.index.query.Flag
 import prism.index.query.Group
 import prism.index.query.QueryBuilder
 import prism.index.query.RegexOn
 import prism.index.query.query
-import prism.platform.Dev
-import prism.platform.KernelDev
 
 /**
  * How fast the index is at the size of a whole desktop: a made-up tree of `-Pindex.benchmark=N` entries (folders of

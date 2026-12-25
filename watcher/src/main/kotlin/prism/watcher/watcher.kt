@@ -1,10 +1,10 @@
 package prism.watcher
 
-import prism.ebpf.Hook
-import prism.ebpfloader.Attachment
-import prism.linux.Sys
-import prism.linux.Wait
-import prism.shared.Published
+import prime.concurrent.Published
+import prime.ebpf.Hook
+import prime.ebpfloader.Attachment
+import prime.linux.Sys
+import prime.linux.Wait
 
 /**
  * The watcher, running: its program loaded and attached, and its ring read on a thread of its own, whose every batch

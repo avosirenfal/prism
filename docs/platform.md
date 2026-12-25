@@ -183,13 +183,13 @@ What to try on an Apple-silicon Mac, in order, since each needs the one before:
 
 1. **The build.** `./gradlew assemble testClasses`. The probes are left out on macOS (Apple's clang has no BPF
    target), and nothing else is Linux's to build.
-2. **The bindings, against the system.** `./gradlew :macos:test :platform:test` and
+2. **The bindings, against the system.** `./gradlew :primelibs:macos:test :primelibs:platform:test` and
    `./gradlew :desktop:test --tests 'prism.desktop.macos.*'`. These say whether the Objective-C runtime is reached
    rightly (text there and back, uniform types, a bundle, Launch Services' default, an icon), whether getfsstat's
    layout is right, whether FSEvents says what is made and removed, and whether the trash puts back what it took.
    A mistake in a method's signature shows here as a wrong answer or a crash, with the method's name in the trace.
-3. **A window.** `./gradlew :window:demo`. This is the core profile and Skia on it. If the window is blank or no
-   window opens, `PRISM_DRAWING=cpu ./gradlew :window:demo` draws on the CPU, which tells the drawing apart from
+3. **A window.** `./gradlew :primelibs:window:demo`. This is the core profile and Skia on it. If the window is blank or no
+   window opens, `PRIME_DRAWING=cpu ./gradlew :primelibs:window:demo` draws on the CPU, which tells the drawing apart from
    the window.
 4. **The explorer.** `./gradlew :app:run --args="explore"`: the listing, opening a file (Launch Services), "Open
    with", the trash, the sidebar's places and volumes, the System page, icons, and Cmd's shortcuts.

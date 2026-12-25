@@ -1,10 +1,10 @@
 package prism.launcher
 
 import kotlinx.collections.immutable.toPersistentList
+import prime.window.OpenWindow
 import prism.desktop.Application
 import prism.desktop.ApplicationAction
 import prism.index.query.Own
-import prism.window.OpenWindow
 
 /*
  * How well what is typed fits an application. What is typed is words; every word must be found in something the

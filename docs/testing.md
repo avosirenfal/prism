@@ -93,7 +93,7 @@ writes, the ring buffer read in place, the counters) through a hook any kernel t
 It needs a process allowed to load BPF: root, or one with `CAP_BPF` and `CAP_PERFMON`. To run it on your machine:
 
 ```bash
-sudo -E ./gradlew :ebpf-loader:test
+sudo -E ./gradlew :primelibs:ebpf-loader:test
 ```
 
 One of its tests leaves the program pinned in a BPF file system it mounts, closes what loaded it, and reads it back
@@ -103,7 +103,7 @@ What a test cannot do as one process is read it as another user. That is checked
 root pins it and gives its maps to a user, that user reads it with no privileges, and a third user is refused.
 
 ```bash
-./gradlew :ebpf-loader:pinnedCheckClasspath
+./gradlew :primelibs:ebpf-loader:pinnedCheckClasspath
 ```
 
 ```bash
@@ -282,7 +282,7 @@ DISPLAY=:99 xdotool key ctrl+shift+f Down Down Return
 To keep the C the DSL's tests emit, to read or to compile by hand:
 
 ```bash
-./gradlew :ebpf:test -Pebpf.emit=build/emitted
+./gradlew :primelibs:ebpf:test -Pebpf.emit=build/emitted
 ```
 
 and the watcher's own:

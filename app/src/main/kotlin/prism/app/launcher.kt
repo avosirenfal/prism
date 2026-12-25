@@ -1,9 +1,9 @@
 package prism.app
 
 import kotlin.io.path.Path
-import prism.cli.Args
-import prism.cli.Command
-import prism.cli.Outcome
+import prime.cli.Args
+import prime.cli.Command
+import prime.cli.Outcome
 import prism.client.Caller
 import prism.client.Request
 

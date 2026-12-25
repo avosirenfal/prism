@@ -6,7 +6,8 @@
 #
 # Gradle fetches nothing while it builds: every artifact it needs is in deps-darwin.json, by hash. A Mac's are not
 # Linux's (Skia's and SDL's natives are each platform's), so it is a lock of its own, written on a Mac, and again
-# after a change to a dependency or to the Gradle or Kotlin version:
+# after a change to a dependency, to the Gradle or Kotlin version, or to the revision of the libraries prism is
+# built on (`nix flake update primelibs`), which are locked with it, being one build:
 #
 #   $(nix build .#prism.mitmCache.updateScript --print-out-paths --no-link)
 {
@@ -17,6 +18,8 @@
   graalvmPackages,
   zlib,
   callPackage,
+  # The flake of the libraries prism is built on, as flake.lock pins it (flake.nix: inputs.primelibs).
+  primelibs,
 }:
 
 let
@@ -53,6 +56,7 @@ stdenv.mkDerivation (finalAttrs: {
         (lib.fileset.maybeMissing ../.github)
         (lib.fileset.maybeMissing ../.envrc)
         (lib.fileset.maybeMissing ../.direnv)
+        (lib.fileset.maybeMissing ../.primelibs)
         (lib.fileset.maybeMissing ../.gradle)
         (lib.fileset.maybeMissing ../.kotlin)
         (lib.fileset.maybeMissing ../build)
@@ -60,6 +64,10 @@ stdenv.mkDerivation (finalAttrs: {
       ]
     );
   };
+
+  # The libraries, as the lock pins them, in a copy beside prism's own source that Gradle can build in: the build
+  # is told where by $PRIMELIBS, which settings.gradle.kts includes.
+  postUnpack = primelibs.lib.checkout { into = "$NIX_BUILD_TOP/primelibs"; };
 
   nativeBuildInputs = [
     gradle_9

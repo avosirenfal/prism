@@ -1,16 +1,14 @@
-// What is shared, and how it stays whole: state shared between threads, reached only under its lock (Guarded and its
-// kin), and state shared between runs and processes, a value kept in a file that is only ever read, changed and
-// written as one step (Stored). A module of its own because every module that keeps a file or shares state between
-// threads needs it, and it is about neither Linux nor any one of them: it depends on nothing but coroutines, for the
-// state a stored value is handed to its readers as. And the immutable collections every value of prism's is made of,
-// with how each is written by kotlinx.serialization (immutables.kt): every module has them through this one.
+// What prism's modules share that is prism's own: its name, as its folders are named for it (program.kt), and how
+// often and how lately a thing was used (frecency.kt: Used, Uses), which the index, the browser, the launcher and
+// the thumbnails each keep of what is theirs. State shared between threads, values kept in files and the immutable
+// collections' serializers, which were here, are the libraries' now (primelibs' concurrent, stored and values).
 plugins {
-	id("prism.values")
+	id("prime.values")
 }
 
 dependencies {
-	api(libs.kotlinx.coroutines.core)
 	api(libs.kotlinx.collections.immutable)
-	api(libs.kotlinx.serialization.core)
-	testImplementation(libs.kotlinx.coroutines.test)
+	// A program's name (Program), and the format a file of uses is written in (Format).
+	api("dev.primelibs:platform")
+	api("dev.primelibs:stored")
 }

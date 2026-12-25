@@ -3,11 +3,11 @@ package prism.browser
 import androidx.compose.runtime.Immutable
 import java.security.MessageDigest
 import java.time.Instant
+import prime.stored.Format
+import prime.stored.mapped
 import prism.preferences.AppKey
-import prism.shared.Format
 import prism.shared.Used
 import prism.shared.Uses
-import prism.shared.mapped
 
 /*
  * What each program saves as: of the filters a program offers a save with, the one in use as it saved, kept by how

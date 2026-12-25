@@ -2,30 +2,30 @@ package prism.calc
 
 import java.math.BigDecimal
 import java.math.BigInteger
-import prism.parsing.Parsed
-import prism.parsing.Parser
-import prism.parsing.Span
-import prism.parsing.after
-import prism.parsing.and
-import prism.parsing.before
-import prism.parsing.char
-import prism.parsing.charThat
-import prism.parsing.deferred
-import prism.parsing.firstOf
-import prism.parsing.joined
-import prism.parsing.leftAssociative
-import prism.parsing.literal
-import prism.parsing.many
-import prism.parsing.map
-import prism.parsing.named
-import prism.parsing.not
-import prism.parsing.optional
-import prism.parsing.parseAll
-import prism.parsing.pure
-import prism.parsing.separatedBy
-import prism.parsing.some
-import prism.parsing.spanned
-import prism.parsing.then
+import prime.parsing.Parsed
+import prime.parsing.Parser
+import prime.parsing.Span
+import prime.parsing.after
+import prime.parsing.and
+import prime.parsing.before
+import prime.parsing.char
+import prime.parsing.charThat
+import prime.parsing.deferred
+import prime.parsing.firstOf
+import prime.parsing.joined
+import prime.parsing.leftAssociative
+import prime.parsing.literal
+import prime.parsing.many
+import prime.parsing.map
+import prime.parsing.named
+import prime.parsing.not
+import prime.parsing.optional
+import prime.parsing.parseAll
+import prime.parsing.pure
+import prime.parsing.separatedBy
+import prime.parsing.some
+import prime.parsing.spanned
+import prime.parsing.then
 
 /*
  * The calculator's language, as it is written: Kotlin's arithmetic, with `**` for powers, and C's operators of bits

@@ -3,10 +3,10 @@ package prism.daemon
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import prime.concurrent.Guarded
+import prime.platform.FileId
+import prime.platform.Mount
 import prism.index.FileSystems
-import prism.platform.FileId
-import prism.platform.Mount
-import prism.shared.Guarded
 
 /**
  * Folders listened to in a daemon's feed: what is told, of each folder asked about, which of its entries changed, as

@@ -10,16 +10,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
-import prism.dbus.Answer
-import prism.dbus.AnyVariant
-import prism.dbus.Connection
-import prism.dbus.InterfaceName
-import prism.dbus.MemberName
-import prism.dbus.Method
-import prism.dbus.ObjectPath
-import prism.dbus.Reply
-import prism.dbus.method
-import prism.dbus.orNull
+import prime.dbus.Answer
+import prime.dbus.AnyVariant
+import prime.dbus.Connection
+import prime.dbus.InterfaceName
+import prime.dbus.MemberName
+import prime.dbus.Method
+import prime.dbus.ObjectPath
+import prime.dbus.Reply
+import prime.dbus.method
+import prime.dbus.orNull
 
 /*
  * The file chooser, served: what the desktop portal asks a backend for when an application wants a file or a folder

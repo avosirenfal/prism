@@ -1,10 +1,10 @@
 package prism.launcher
 
 import androidx.compose.runtime.Immutable
+import prime.window.OpenWindow
 import prism.browser.ActionMenu
 import prism.desktop.Application
 import prism.desktop.ApplicationAction
-import prism.window.OpenWindow
 
 /*
  * What can be done to a result of the launcher's, from its menu (the right arrow on it, or a right click): the first

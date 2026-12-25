@@ -16,13 +16,13 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
+import prime.concurrent.Guarded
+import prime.stored.Format
+import prime.stored.Stored
 import prism.index.query.Group
 import prism.preferences.AppKey
 import prism.preferences.RecentSection
 import prism.preferences.Relevance
-import prism.shared.Format
-import prism.shared.Guarded
-import prism.shared.Stored
 import prism.shared.Used
 import prism.shared.Uses
 

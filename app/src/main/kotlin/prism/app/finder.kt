@@ -9,6 +9,7 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import prime.stored.Stored
 import prism.browser.Finder
 import prism.browser.IndexReading
 import prism.daemon.LiveIndex
@@ -24,7 +25,6 @@ import prism.index.Usage
 import prism.index.UsageFile
 import prism.index.Where
 import prism.index.query.Query
-import prism.shared.Stored
 
 /**
  * What a window of the daemon's searches: the daemon's own index, as it is at the moment of each search, so a file

@@ -7,9 +7,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
-import prism.shared.Guarded
-import prism.shared.Handle
-import prism.shared.Published
+import prime.concurrent.Guarded
+import prime.concurrent.Published
+import prime.values.Handle
 
 /*
  * What the disk was heard doing, kept for a minute to be looked at: the index monitor. Every change a feed hears (the

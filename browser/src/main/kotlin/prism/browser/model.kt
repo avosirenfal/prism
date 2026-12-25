@@ -12,6 +12,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
+import prime.concurrent.Published
 import prism.desktop.Place
 import prism.desktop.Storage
 import prism.desktop.StoreKind
@@ -43,7 +44,6 @@ import prism.preferences.Role
 import prism.preferences.ShownIn
 import prism.preferences.Sort
 import prism.preferences.Spot
-import prism.shared.Published
 
 /*
  * What the picker shows, as immutable data. The view (view.kt) is a pure function of a [BrowserState]: it draws what

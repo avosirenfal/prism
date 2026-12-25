@@ -13,16 +13,16 @@ import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.stored.Format
+import prime.stored.Parsed
+import prime.stored.Stored
+import prime.stored.orElse
 import prism.desktop.freedesktop.XdgPlaces
 import prism.index.query.AliasName
 import prism.preferences.PreferenceFile
 import prism.preferences.PreferenceFormat
 import prism.preferences.Preferences
 import prism.preferences.RecentSection
-import prism.shared.Format
-import prism.shared.Parsed
-import prism.shared.Stored
-import prism.shared.orElse
 
 /**
  * How a window learns that a setting changed: it is handed the change by the one store its process has of the

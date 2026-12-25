@@ -3,8 +3,8 @@ package prism.desktop
 import java.nio.file.Path
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import prime.linux.Mounts
 import prism.desktop.freedesktop.XdgPlaces
-import prism.linux.Mounts
 
 /**
  * The file systems a sidebar lists: the root, and what is mounted where desktops mount drives, read from a mount

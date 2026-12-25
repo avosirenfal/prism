@@ -9,3 +9,5 @@ out/
 # Rendered pictures of the picker (prism snapshot, the screenshot test) are made, not kept; docs/ keeps its own.
 *.png
 !docs/*.png
+# The libraries as the flake pins them, copied where Gradle can build them (flake.nix).
+.primelibs/

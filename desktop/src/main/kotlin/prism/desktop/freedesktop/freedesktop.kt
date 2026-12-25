@@ -1,13 +1,13 @@
 package prism.desktop.freedesktop
 
 import java.nio.file.Path
+import prime.linux.Fd
+import prime.linux.Sys
+import prime.linux.statx
 import prism.desktop.Activation
 import prism.desktop.Desktop
 import prism.desktop.FileFacts
 import prism.desktop.JvmFacts
-import prism.linux.Fd
-import prism.linux.Sys
-import prism.linux.statx
 
 /** A freedesktop.org desktop, as Linux's are, from [xdg]'s environment; what it starts brought forward by [activation]. */
 class Freedesktop(

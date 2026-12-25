@@ -18,12 +18,12 @@ import kotlin.io.path.writeText
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.window.OpenWindows
 import prism.browser.BrowserTheme
 import prism.browser.StaticFinder
 import prism.browser.composedDuring
 import prism.index.Index
 import prism.index.Indexer
-import prism.window.OpenWindows
 
 /** How much of the launcher its arrows compose again: the result they leave, and the one they reach. */
 @OptIn(ExperimentalTestApi::class)

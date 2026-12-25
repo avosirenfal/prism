@@ -1,9 +1,9 @@
 package prism.index.query
 
-import prism.parsing.Span
-import prism.parsing.end
-import prism.parsing.joined
-import prism.parsing.map
+import prime.parsing.Span
+import prime.parsing.end
+import prime.parsing.joined
+import prime.parsing.map
 
 /*
  * How a query's text is coloured: each part of it marked with the role it plays, from its syntax. A view draws the

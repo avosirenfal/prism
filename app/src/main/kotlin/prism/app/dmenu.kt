@@ -1,8 +1,8 @@
 package prism.app
 
 import kotlinx.collections.immutable.toPersistentList
-import prism.cli.Args
-import prism.cli.Outcome
+import prime.cli.Args
+import prime.cli.Outcome
 import prism.client.Caller
 import prism.client.DmenuCommand
 import prism.client.DmenuFormat

@@ -78,11 +78,11 @@ import androidx.compose.ui.window.PopupProperties
 import java.time.Instant
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
+import prime.window.WindowLocals
 import prism.preferences.ColumnId
 import prism.preferences.ColumnSetting
 import prism.preferences.RecentSection
 import prism.preferences.Relevance
-import prism.window.WindowLocals
 
 /*
  * The Recents page as the listing draws it: its rows are the listing's own, drawn by what draws a folder's (chosen,

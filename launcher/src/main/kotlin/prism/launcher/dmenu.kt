@@ -16,9 +16,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import prime.concurrent.Guarded
+import prime.values.Handle
 import prism.preferences.LauncherPreferences
-import prism.shared.Guarded
-import prism.shared.Handle
 
 /*
  * The launcher's window as dmenu is used: given lines, it shows them, narrows them to what is typed, and answers

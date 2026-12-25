@@ -4,10 +4,10 @@ import java.nio.file.Path
 import kotlin.io.path.Path
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
-import prism.cli.Args
-import prism.cli.Command
-import prism.cli.Outcome
-import prism.cli.ParamType
+import prime.cli.Args
+import prime.cli.Command
+import prime.cli.Outcome
+import prime.cli.ParamType
 import prism.index.Backend
 import prism.index.IgnoreRules
 import prism.index.Ignored

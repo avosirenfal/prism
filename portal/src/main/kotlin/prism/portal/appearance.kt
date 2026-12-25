@@ -8,16 +8,16 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.Serializable
-import prism.dbus.BusName
-import prism.dbus.Code
-import prism.dbus.Connection
-import prism.dbus.DBusError
-import prism.dbus.ErrorName
-import prism.dbus.Opening
-import prism.dbus.Reply
-import prism.dbus.Variant
-import prism.dbus.method
-import prism.dbus.signal
+import prime.dbus.BusName
+import prime.dbus.Code
+import prime.dbus.Connection
+import prime.dbus.DBusError
+import prime.dbus.ErrorName
+import prime.dbus.Opening
+import prime.dbus.Reply
+import prime.dbus.Variant
+import prime.dbus.method
+import prime.dbus.signal
 
 /*
  * The desktop's appearance, as the portal reports it: the colour scheme the user prefers (`org.freedesktop.appearance`

@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import prime.values.Handle
+import prime.values.Value
 import prism.browser.Asker
 import prism.browser.BrowserEvent
 import prism.browser.Choosing
@@ -75,8 +77,6 @@ import prism.launcher.platformWindows
 import prism.preferences.PreferenceStore
 import prism.preferences.Role
 import prism.preferences.preferences
-import prism.shared.Handle
-import prism.shared.Value
 
 /*
  * The explorer: the browser as a file manager, in as many windows as the user opens. What it has open is one immutable

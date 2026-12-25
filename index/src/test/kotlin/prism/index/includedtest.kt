@@ -8,8 +8,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.platform.Os
 import prism.index.query.QueryText
-import prism.platform.Os
 
 /** Places held though a folder above them is left out: read as roots of their own, and hidden from what is searched. */
 class IncludedTest {

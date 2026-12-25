@@ -14,7 +14,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
-import prism.shared.PersistentListSerializer
+import prime.values.PersistentListSerializer
 
 /**
  * How a date and its time are written: each of the common ways, and the system's own. Each is a pattern for the date

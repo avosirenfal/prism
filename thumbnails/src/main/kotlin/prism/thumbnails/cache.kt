@@ -15,9 +15,10 @@ import java.time.Instant
 import java.util.HexFormat
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import prism.platform.Os
-import prism.platform.OwnFolders
-import prism.platform.XdgHomes
+import prime.platform.Os
+import prime.platform.OwnFolders
+import prime.platform.XdgHomes
+import prism.shared.PROGRAM
 
 /*
  * The thumbnails the desktop's programs share, as freedesktop.org's Thumbnail Managing Standard keeps them: small
@@ -401,7 +402,7 @@ class ThumbnailCache(
 		fun defaultRoot(
 			os: Os = Os.current,
 			xdg: XdgHomes = XdgHomes(),
-			own: () -> OwnFolders = { OwnFolders.of(os) },
+			own: () -> OwnFolders = { OwnFolders.of(PROGRAM, os) },
 		): Path =
 			when (os) {
 				Os.Linux -> of(xdg).root

@@ -184,6 +184,6 @@ In the order they unblock each other:
 - The house formatter (`./gradlew ktlintFormat`) breaks a comparison inside an `if` condition across lines when the
   `if` is the value of an assignment; name the condition first (`val allMatch = moved == 0`) and it leaves it alone.
 - The `index` module's build needs a clang with the BPF target. A Nix shell's wrapped `clang` adds hardening flags
-  the BPF target refuses; the flake points `PRISM_CLANG` at the unwrapped one.
+  the BPF target refuses; the flake points `PRIME_CLANG` at the unwrapped one.
 - The JVM names files in the locale's encoding. Under a POSIX locale it cannot make a `Path` of a non-ASCII name; the
   tests run under `C.UTF-8` (the `prism.kotlin-jvm` convention), and the getdents64 backend never needs a `Path`.

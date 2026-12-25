@@ -5,16 +5,16 @@ import java.lang.foreign.Arena
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
-import prism.linux.Epoll
-import prism.linux.Fd
-import prism.linux.Inotify
-import prism.linux.InotifyEvents
-import prism.linux.OpenFlags
-import prism.linux.Sys
-import prism.linux.Wait
-import prism.linux.Waker
-import prism.linux.close
-import prism.linux.openat
+import prime.linux.Epoll
+import prime.linux.Fd
+import prime.linux.Inotify
+import prime.linux.InotifyEvents
+import prime.linux.OpenFlags
+import prime.linux.Sys
+import prime.linux.Wait
+import prime.linux.Waker
+import prime.linux.close
+import prime.linux.openat
 import prism.probe.FsWatch
 
 /*
@@ -132,7 +132,7 @@ class PinWatch private constructor(
 		thread.join()
 		epoll.close()
 		inotify.close()
-		prism.linux.close(mounts)
+		prime.linux.close(mounts)
 		waker.close()
 		arena.close()
 	}
@@ -175,7 +175,7 @@ class PinWatch private constructor(
 						)
 				) {
 					is Sys.Failed -> return failed(made)
-					is Sys.Ok -> made.value.also { fd -> opened.add { prism.linux.close(fd) } }
+					is Sys.Ok -> made.value.also { fd -> opened.add { prime.linux.close(fd) } }
 				}
 
 			val waker =

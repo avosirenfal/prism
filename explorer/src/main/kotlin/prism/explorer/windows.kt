@@ -44,6 +44,17 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.withContext
+import prime.macos.Dock
+import prime.platform.Os
+import prime.window.Backdrop
+import prime.window.Graphics
+import prime.window.GraphicsReport
+import prime.window.Keyboard
+import prime.window.LocalNativeWindow
+import prime.window.LocalScrollDirection
+import prime.window.NativeWindow
+import prime.window.Window
+import prime.window.WindowRole
 import prism.browser.Bindings
 import prism.browser.BrowserEvent
 import prism.browser.Chord
@@ -73,22 +84,11 @@ import prism.launcher.LauncherDims
 import prism.launcher.LauncherView
 import prism.launcher.LocalIconImages
 import prism.launcher.launcherBindings
-import prism.macos.Dock
-import prism.platform.Os
 import prism.preferences.DateFormat
 import prism.preferences.Preferences
 import prism.preferences.Typography
 import prism.preferences.WindowKind
 import prism.preferences.preferences
-import prism.window.Backdrop
-import prism.window.Graphics
-import prism.window.GraphicsReport
-import prism.window.Keyboard
-import prism.window.LocalNativeWindow
-import prism.window.LocalScrollDirection
-import prism.window.NativeWindow
-import prism.window.Window
-import prism.window.WindowRole
 
 /*
  * Every window the explorer has open, drawn from its list: a browser's in a window of its own, and each of the rest

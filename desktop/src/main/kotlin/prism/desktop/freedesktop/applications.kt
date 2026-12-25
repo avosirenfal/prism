@@ -6,14 +6,14 @@ import java.nio.file.Path
 import kotlin.io.path.extension
 import kotlin.io.path.isDirectory
 import kotlin.io.path.relativeTo
+import prime.concurrent.Published
+import prime.stored.Format
+import prime.stored.OnDisk
+import prime.stored.Writers
 import prism.desktop.Application
 import prism.desktop.Applications
 import prism.desktop.FileTypes
 import prism.desktop.MimeType
-import prism.shared.Format
-import prism.shared.OnDisk
-import prism.shared.Published
-import prism.shared.Writers
 
 /*
  * Applications as freedesktop.org's specifications say them. Each data folder's `applications/` holds desktop entries,

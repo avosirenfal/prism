@@ -6,7 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import kotlin.reflect.KProperty1
 import kotlinx.collections.immutable.PersistentList
-import prism.shared.Handle
+import prime.values.Handle
 
 /*
  * How a part of a window changes what it shows: by a Changer, and in no other way. A row handed

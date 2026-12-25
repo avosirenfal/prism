@@ -16,6 +16,12 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
+import prime.linux.Fd
+import prime.linux.orThrow
+import prime.linux.statx
+import prime.platform.Dev
+import prime.platform.KernelDev
+import prime.platform.Mount
 import prism.index.query.Case
 import prism.index.query.Depth
 import prism.index.query.Flag
@@ -24,12 +30,6 @@ import prism.index.query.QueryBuilder
 import prism.index.query.RegexOn
 import prism.index.query.Since
 import prism.index.query.query
-import prism.linux.Fd
-import prism.linux.orThrow
-import prism.linux.statx
-import prism.platform.Dev
-import prism.platform.KernelDev
-import prism.platform.Mount
 
 /**
  * Every example of the search language (docs/search.md), written in the DSL and run against a tree made here and

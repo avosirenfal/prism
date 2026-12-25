@@ -10,10 +10,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.window.OpenWindow
 import prism.browser.Category
 import prism.index.query.Own
 import prism.preferences.LauncherPreferences
-import prism.window.OpenWindow
 
 /**
  * A result's menu: what can be done to each kind of result, and what the reducer makes of opening the menu, moving

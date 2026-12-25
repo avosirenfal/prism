@@ -5,10 +5,10 @@ import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import prism.cli.Invocation
-import prism.cli.Outcome
-import prism.cli.execute
-import prism.cli.invocation
+import prime.cli.Invocation
+import prime.cli.Outcome
+import prime.cli.execute
+import prime.cli.invocation
 import prism.client.DmenuCommand
 import prism.client.DmenuFormat
 import prism.client.DmenuOptions

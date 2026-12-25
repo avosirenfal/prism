@@ -12,9 +12,9 @@ import kotlin.math.abs
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prime.concurrent.Published
 import prism.desktop.Icons
 import prism.desktop.asChildOfPrism
-import prism.shared.Published
 
 /*
  * Icons as freedesktop.org's Icon Theme specification says them. An application names its icon (`firefox`), and the

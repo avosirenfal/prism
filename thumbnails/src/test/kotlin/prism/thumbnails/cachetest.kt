@@ -27,9 +27,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import prism.platform.Os
-import prism.platform.OwnFolders
-import prism.platform.XdgHomes
+import prime.platform.Os
+import prime.platform.OwnFolders
+import prime.platform.XdgHomes
+import prism.shared.PROGRAM
 
 /**
  * The thumbnails the desktop's programs share (thumbnailcache.kt): where one is, by the standard's own example and by
@@ -643,7 +644,7 @@ class ThumbnailCacheTest {
 	@Test
 	fun whereThumbnailsAreKeptByDefaultOnEachPlatform() {
 		val home = Path.of("/home/u")
-		val own = { os: Os -> OwnFolders.of(os, emptyMap(), home, null) }
+		val own = { os: Os -> OwnFolders.of(PROGRAM, os, emptyMap(), home, null) }
 
 		// On Linux, the folder the desktop's programs share; elsewhere, prism's own cache.
 		assertEquals(

@@ -57,6 +57,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import prime.concurrent.Guarded
+import prime.macos.EventStream
+import prime.macos.FsFlag
+import prime.platform.Os
+import prime.values.Value
 import prism.desktop.Activation
 import prism.desktop.Desktop
 import prism.desktop.FileTypes
@@ -76,9 +81,6 @@ import prism.desktop.erased
 import prism.index.SearchContext
 import prism.index.Searched
 import prism.index.search
-import prism.macos.EventStream
-import prism.macos.FsFlag
-import prism.platform.Os
 import prism.preferences.Builtin
 import prism.preferences.ColumnId
 import prism.preferences.MemoryPreferences
@@ -89,8 +91,6 @@ import prism.preferences.Preferences
 import prism.preferences.QuickAccess
 import prism.preferences.Spot
 import prism.preferences.preferences
-import prism.shared.Guarded
-import prism.shared.Value
 
 /*
  * The one place the picker meets a real file system: a [Disk] reads a folder into rows, with every row's text worked

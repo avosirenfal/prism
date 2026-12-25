@@ -4,6 +4,11 @@ import java.nio.file.Path
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prime.concurrent.Guarded
+import prime.platform.Dev
+import prime.platform.KernelDev
+import prime.platform.Os
+import prime.values.Value
 import prism.index.query.Anchors
 import prism.index.query.Case
 import prism.index.query.DirTarget
@@ -19,11 +24,6 @@ import prism.index.query.Segment
 import prism.index.query.Term
 import prism.index.query.Test
 import prism.index.query.TextPattern
-import prism.platform.Dev
-import prism.platform.KernelDev
-import prism.platform.Os
-import prism.shared.Guarded
-import prism.shared.Value
 
 /*
  * What the index leaves out, as the user says it (docs/daemon.md): rules, each of which names entries and says what

@@ -3,9 +3,9 @@
 // rounding) shown rather than hidden. Read by the parser combinators (parsing); knows nothing of the launcher that
 // shows its answers.
 plugins {
-	id("prism.kotlin-jvm")
+	id("prime.kotlin-jvm")
 }
 
 dependencies {
-	api(project(":parsing"))
+	api("dev.primelibs:parsing")
 }

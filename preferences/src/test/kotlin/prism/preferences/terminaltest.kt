@@ -7,9 +7,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.stored.Loaded
+import prime.stored.orElse
 import prism.desktop.TerminalChoice
-import prism.shared.Loaded
-import prism.shared.orElse
 
 /** The terminal chosen, as the preferences file writes it: each form read, written back the same, and what is wrong kept. */
 class TerminalChoiceTest {

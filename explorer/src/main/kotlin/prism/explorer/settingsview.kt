@@ -62,6 +62,9 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import prime.window.GraphicsReport
+import prime.window.ScrollDirection
+import prime.window.WindowLocals
 import prism.browser.Act
 import prism.browser.Action
 import prism.browser.Actions
@@ -147,9 +150,6 @@ import prism.preferences.Sort
 import prism.preferences.TextPart
 import prism.preferences.Theme
 import prism.preferences.Typography
-import prism.shared.ScrollDirection
-import prism.window.GraphicsReport
-import prism.window.WindowLocals
 import prism.browser.Page as PageLayout
 
 /*

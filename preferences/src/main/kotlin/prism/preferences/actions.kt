@@ -23,9 +23,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import prism.shared.PersistentListSerializer
-import prism.shared.PersistentMapSerializer
-import prism.shared.Value
+import prime.values.PersistentListSerializer
+import prime.values.PersistentMapSerializer
+import prime.values.Value
 
 /*
  * The user's own actions, places and text searches, as the preferences file writes them: the shapes of the JSON, and

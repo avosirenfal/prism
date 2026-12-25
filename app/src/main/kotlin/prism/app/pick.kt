@@ -14,6 +14,17 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.writeBytes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import prime.cli.Args
+import prime.cli.Command
+import prime.cli.Given
+import prime.cli.InputError
+import prime.cli.Outcome
+import prime.cli.ParamType
+import prime.cli.Parsed
+import prime.cli.Size
+import prime.window.LocalScrollDirection
+import prime.window.Window
+import prime.window.application
 import prism.browser.BrowserEvent
 import prism.browser.BrowserState
 import prism.browser.BrowserTheme
@@ -38,23 +49,12 @@ import prism.browser.renderedPng
 import prism.browser.sidebarOf
 import prism.browser.watching
 import prism.browser.zoomOf
-import prism.cli.Args
-import prism.cli.Command
-import prism.cli.Given
-import prism.cli.InputError
-import prism.cli.Outcome
-import prism.cli.ParamType
-import prism.cli.Parsed
-import prism.cli.Size
 import prism.index.IndexFile
 import prism.index.IndexRead
 import prism.index.UsageFile
 import prism.preferences.Role
 import prism.preferences.Theme
 import prism.preferences.preferences
-import prism.window.LocalScrollDirection
-import prism.window.Window
-import prism.window.application
 import prism.browser.Outcome as Ended
 
 /*

@@ -406,13 +406,13 @@ surface that shares the keyboard is its own to say, and prism finds its way to t
   from then, as if the setting were off: a launcher that cannot be typed into is worse than one that does not close
   at a click.
 
-`PRISM_WINDOW_LOG=1` has the daemon say which of these happened, for each launcher shown.
+`PRIME_WINDOW_LOG=1` has the daemon say which of these happened, for each launcher shown.
 
 Where there is no such surface (GNOME's Wayland, X11), or with "Show above all windows" switched off in the preferences
 (`launcher.overlay`), the launcher is an ordinary window with no title bar, whose size cannot be changed. A window
 manager that tiles takes such a window for a dialog and leaves it floating, in the middle of the screen, at the size
 it asked for; niri, sway and Hyprland all do. Its title is "Prism Launcher" (every window of prism's has the app id
-`prism`), for a rule to know it by. `PRISM_WINDOW_LOG=1` has the daemon say which it was, as each is opened.
+`prism`), for a rule to know it by. `PRIME_WINDOW_LOG=1` has the daemon say which it was, as each is opened.
 
 ### Round corners
 
@@ -527,7 +527,7 @@ hears its events, and prism closes it. Two small classes are made for it at run 
 alone: a panel that takes the keyboard (one with no title bar refuses it, unasked), and a view that takes the click
 that brings the panel forward and passes the right button's press on, as SDL's own view does. It is at the level of a
 menu that has popped up, on every Space and beside an application that fills the screen, and not among the windows ⌘`
-goes through. Where no panel can be made, the launcher is a window, and the log says so (`PRISM_WINDOW_LOG=1`). The
+goes through. Where no panel can be made, the launcher is a window, and the log says so (`PRIME_WINDOW_LOG=1`). The
 daemon is in no Dock and no ⌘Tab while the launcher is all it shows.
 
 Its keys are a Mac's: ⌘↩ shows a result in its folder, as Spotlight's does, ⌘⇧C copies its path, and ⌘, opens its

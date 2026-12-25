@@ -21,20 +21,20 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readLines
+import prime.linux.AtFlags
+import prime.linux.Fd
+import prime.linux.Mounts
+import prime.linux.Sys
+import prime.linux.statx
+import prime.linux.uid
+import prime.platform.Mount
+import prime.platform.XdgHomes
 import prism.desktop.Trash
 import prism.desktop.TrashEntry
 import prism.desktop.TrashFor
 import prism.desktop.Trashed
 import prism.desktop.erased
 import prism.desktop.map
-import prism.linux.AtFlags
-import prism.linux.Fd
-import prism.linux.Mounts
-import prism.linux.Sys
-import prism.linux.statx
-import prism.linux.uid
-import prism.platform.Mount
-import prism.platform.XdgHomes
 
 /*
  * The user's trashes on Linux, as the freedesktop.org trash specification lays them out, so that what prism trashes is in the

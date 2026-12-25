@@ -29,11 +29,11 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonElement
+import prime.values.PersistentListSerializer
+import prime.values.PersistentMapSerializer
+import prime.values.PersistentSetSerializer
+import prime.window.ScrollDirection
 import prism.desktop.TerminalChoice
-import prism.shared.PersistentListSerializer
-import prism.shared.PersistentMapSerializer
-import prism.shared.PersistentSetSerializer
-import prism.shared.ScrollDirection
 import prism.thumbnails.ThumbnailSettings
 
 /*

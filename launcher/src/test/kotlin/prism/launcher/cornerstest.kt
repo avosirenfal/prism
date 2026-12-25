@@ -13,10 +13,10 @@ import kotlin.math.roundToInt
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.window.Backdrop
 import prism.browser.Palette
 import prism.browser.renderedPng
 import prism.preferences.LauncherPreferences
-import prism.window.Backdrop
 
 /**
  * The launcher's corners: round only where they are asked for and its window is clear behind what it draws; and, drawn

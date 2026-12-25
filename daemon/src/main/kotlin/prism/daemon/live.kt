@@ -15,6 +15,9 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.toJavaDuration
 import kotlinx.collections.immutable.toPersistentList
+import prime.concurrent.Guarded
+import prime.concurrent.Published
+import prime.platform.Mount
 import prism.index.Away
 import prism.index.Change
 import prism.index.FileId
@@ -37,9 +40,6 @@ import prism.index.Where
 import prism.index.places
 import prism.index.query.Query
 import prism.index.search
-import prism.platform.Mount
-import prism.shared.Guarded
-import prism.shared.Published
 
 /**
  * How far a reading of the index's roots has got: how many entries it has [listed], and how many the index [held]

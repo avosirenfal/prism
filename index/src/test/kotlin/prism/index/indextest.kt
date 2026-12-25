@@ -17,14 +17,14 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.linux.Fd
+import prime.linux.orThrow
+import prime.linux.statx
+import prime.platform.Dev
+import prime.platform.KernelDev
+import prime.platform.Mount
 import prism.index.query.QueryBuilder
 import prism.index.query.query
-import prism.linux.Fd
-import prism.linux.orThrow
-import prism.linux.statx
-import prism.platform.Dev
-import prism.platform.KernelDev
-import prism.platform.Mount
 
 /**
  * The index as changes are made to it: each change says what is so now, so making one twice is making it once; a

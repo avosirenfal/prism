@@ -15,9 +15,10 @@ import java.util.concurrent.TimeUnit
 import kotlin.io.path.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import prism.cli.Ran
-import prism.platform.OwnFolders
-import prism.platform.Runtime
+import prime.cli.Ran
+import prime.platform.OwnFolders
+import prime.platform.Runtime
+import prism.shared.PROGRAM
 
 /*
  * One prism for a session's windows. Starting a Java program takes a moment that opening a window does not, so a
@@ -98,7 +99,7 @@ data class InstancePlace(
 		 * The place in prism's runtime folder ([OwnFolders.runtime]); none where the session has none (a Linux session
 		 * without `XDG_RUNTIME_DIR`, a shell reached some other way), and then every prism is on its own.
 		 */
-		fun of(folders: OwnFolders = OwnFolders.of()): InstancePlace? =
+		fun of(folders: OwnFolders = OwnFolders.of(PROGRAM)): InstancePlace? =
 			(folders.runtime as? Runtime.At)?.folder?.path?.let(::within)
 
 		/** The place kept in [folder]. */

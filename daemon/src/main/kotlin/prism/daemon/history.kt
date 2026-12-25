@@ -5,8 +5,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import prime.platform.Mount
 import prism.index.IgnoreRules
-import prism.platform.Mount
 
 /*
  * A daemon's place in the system's own record of changes, kept beside its index, so that one started later takes up

@@ -14,10 +14,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.stored.Loaded
+import prime.stored.orElse
+import prime.window.ScrollDirection
 import prism.desktop.TerminalChoice
-import prism.shared.Loaded
-import prism.shared.ScrollDirection
-import prism.shared.orElse
 
 /**
  * The preferences: every default where nothing is set; written whole and read back as they were; a file written wrong

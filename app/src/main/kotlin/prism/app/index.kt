@@ -6,11 +6,13 @@ import kotlin.io.path.Path
 import kotlin.io.path.fileSize
 import kotlin.time.Duration
 import kotlin.time.measureTimedValue
-import prism.cli.Args
-import prism.cli.Command
-import prism.cli.InputError
-import prism.cli.Outcome
-import prism.cli.ParamType
+import prime.cli.Args
+import prime.cli.Command
+import prime.cli.InputError
+import prime.cli.Outcome
+import prime.cli.ParamType
+import prime.platform.OwnFolder
+import prime.platform.OwnFolders
 import prism.index.Index
 import prism.index.IndexFile
 import prism.index.IndexRead
@@ -19,8 +21,7 @@ import prism.index.Indexer
 import prism.index.Searched
 import prism.index.query.QueryText
 import prism.index.search
-import prism.platform.OwnFolder
-import prism.platform.OwnFolders
+import prism.shared.PROGRAM
 
 /**
  * `prism index`: folders indexed into the index's file (or the file read, where there is one), with what it holds,
@@ -178,6 +179,6 @@ object IndexCommand : Command(
  * index is kept unless told otherwise: an index can always be made again, which is what a cache is. What every
  * command that reads or writes the index starts from; [said] as its help says it.
  */
-internal val defaultIndex: OwnFolder = OwnFolders.of().cache.resolve("index.prism")
+internal val defaultIndex: OwnFolder = OwnFolders.of(PROGRAM).cache.resolve("index.prism")
 
 internal fun defaultIndexFile(): Path = defaultIndex.path

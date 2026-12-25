@@ -9,7 +9,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
-import prism.platform.Os
+import prime.platform.Os
 
 /*
  * ffmpeg, as a maker of thumbnails. It is the `ffmpeg` program run on a file, a process each time, and never its

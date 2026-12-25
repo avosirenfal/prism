@@ -2,31 +2,31 @@ package prism.index.query
 
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
-import prism.parsing.Always
-import prism.parsing.Parser
-import prism.parsing.Span
-import prism.parsing.Spanned
-import prism.parsing.after
-import prism.parsing.ahead
-import prism.parsing.and
-import prism.parsing.before
-import prism.parsing.char
-import prism.parsing.charThat
-import prism.parsing.concatenated
-import prism.parsing.end
-import prism.parsing.firstOf
-import prism.parsing.joined
-import prism.parsing.literal
-import prism.parsing.many
-import prism.parsing.map
-import prism.parsing.missed
-import prism.parsing.not
-import prism.parsing.optional
-import prism.parsing.pure
-import prism.parsing.some
-import prism.parsing.spanned
-import prism.parsing.then
-import prism.shared.Value
+import prime.parsing.Always
+import prime.parsing.Parser
+import prime.parsing.Span
+import prime.parsing.Spanned
+import prime.parsing.after
+import prime.parsing.ahead
+import prime.parsing.and
+import prime.parsing.before
+import prime.parsing.char
+import prime.parsing.charThat
+import prime.parsing.concatenated
+import prime.parsing.end
+import prime.parsing.firstOf
+import prime.parsing.joined
+import prime.parsing.literal
+import prime.parsing.many
+import prime.parsing.map
+import prime.parsing.missed
+import prime.parsing.not
+import prime.parsing.optional
+import prime.parsing.pure
+import prime.parsing.some
+import prime.parsing.spanned
+import prime.parsing.then
+import prime.values.Value
 
 /*
  * A query's text as it was written: a tree of what each part of it is, every node with its span, so that what is

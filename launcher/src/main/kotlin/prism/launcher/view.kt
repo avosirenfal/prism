@@ -69,6 +69,8 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import prime.window.Backdrop
+import prime.window.LocalNativeWindow
 import prism.browser.ActionMenuLayer
 import prism.browser.ActionMenuPanel
 import prism.browser.Bindings
@@ -93,8 +95,6 @@ import prism.browser.capsOf
 import prism.browser.glyph
 import prism.browser.times
 import prism.preferences.LauncherPreferences
-import prism.window.Backdrop
-import prism.window.LocalNativeWindow
 
 /*
  * The launcher, drawn as Raycast's and Vicinae's are: a field across the top, large, with nothing around it but the

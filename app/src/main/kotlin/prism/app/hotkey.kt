@@ -1,20 +1,20 @@
 package prism.app
 
 import kotlinx.coroutines.runBlocking
+import prime.cli.Command
+import prime.macos.AppEvents
+import prime.macos.Dock
+import prime.macos.HotKey
+import prime.macos.HotKeyModifier
+import prime.macos.HotKeyRegistered
+import prime.macos.KEYBOARD_SETTINGS
+import prime.macos.MacKeys
+import prime.macos.spotlightHolds
 import prism.browser.Chord
 import prism.browser.Keyboard
 import prism.browser.ModifierKey
 import prism.browser.Trigger
-import prism.cli.Command
 import prism.explorer.ExplorerWindow
-import prism.macos.AppEvents
-import prism.macos.Dock
-import prism.macos.HotKey
-import prism.macos.HotKeyModifier
-import prism.macos.HotKeyRegistered
-import prism.macos.KEYBOARD_SETTINGS
-import prism.macos.MacKeys
-import prism.macos.spotlightHolds
 import prism.preferences.DEFAULT_HOT_KEY
 
 /*

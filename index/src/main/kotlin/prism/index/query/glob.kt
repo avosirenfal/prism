@@ -2,11 +2,11 @@ package prism.index.query
 
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
-import prism.parsing.Parser
-import prism.parsing.before
-import prism.parsing.end
-import prism.parsing.map
-import prism.shared.Value
+import prime.parsing.Parser
+import prime.parsing.before
+import prime.parsing.end
+import prime.parsing.map
+import prime.values.Value
 
 /**
  * A glob: a pattern over the whole of a name, a stem, an extension or one segment of a path.

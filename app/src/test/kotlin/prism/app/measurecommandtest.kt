@@ -14,9 +14,9 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import prism.cli.InputError
-import prism.cli.Invocation
-import prism.cli.invocation
+import prime.cli.InputError
+import prime.cli.Invocation
+import prime.cli.invocation
 
 /**
  * `prism measure --scan`: an index made of a folder and measured with no index file read or written, and nothing left

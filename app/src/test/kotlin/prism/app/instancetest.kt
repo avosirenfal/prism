@@ -20,7 +20,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
-import prism.cli.Ran
+import prime.cli.Ran
+import prime.platform.Os
+import prime.platform.OwnFolders
 import prism.client.Asking
 import prism.client.Caller
 import prism.client.InstancePlace
@@ -28,8 +30,7 @@ import prism.client.Reply
 import prism.client.Request
 import prism.client.Wire
 import prism.client.ask
-import prism.platform.Os
-import prism.platform.OwnFolders
+import prism.shared.PROGRAM
 
 /**
  * One prism for a session's windows: what one prism asks another as it is written and read, who listens where, a
@@ -253,7 +254,7 @@ class InstanceTest {
 	@Test
 	fun whereThereIsNoRuntimeFolderThereIsNoPlace() {
 		fun on(os: Os, environment: Map<String, String>) =
-			InstancePlace.of(OwnFolders.of(os, environment, Path("/home/a"), null))
+			InstancePlace.of(OwnFolders.of(PROGRAM, os, environment, Path("/home/a"), null))
 
 		assertEquals(null, on(Os.Linux, emptyMap()))
 		assertEquals(null, on(Os.Linux, mapOf("XDG_RUNTIME_DIR" to "relative")))

@@ -14,19 +14,19 @@ import java.util.concurrent.RecursiveTask
 import java.util.concurrent.atomic.LongAdder
 import kotlin.time.Duration
 import kotlin.time.measureTimedValue
-import prism.linux.AtFlags
-import prism.linux.DirentBuffer
-import prism.linux.Fd
-import prism.linux.OpenFlags
-import prism.linux.Sys
-import prism.linux.close
-import prism.linux.openat
-import prism.linux.statx
-import prism.macos.BulkFolder
-import prism.platform.Dev
-import prism.platform.FileKind
-import prism.platform.Os
-import prism.platform.Stat
+import prime.linux.AtFlags
+import prime.linux.DirentBuffer
+import prime.linux.Fd
+import prime.linux.OpenFlags
+import prime.linux.Sys
+import prime.linux.close
+import prime.linux.openat
+import prime.linux.statx
+import prime.macos.BulkFolder
+import prime.platform.Dev
+import prime.platform.FileKind
+import prime.platform.Os
+import prime.platform.Stat
 
 /*
  * A scan: a directory tree read into an immutable tree of what it holds. How a directory is read is a [Backend]; the
@@ -282,7 +282,7 @@ sealed interface Backend {
 		 */
 		internal fun devOf(dev: Long): Dev {
 			if (Os.current == Os.MacOS)
-				return prism.macos.devOf(dev.toInt())
+				return prime.macos.devOf(dev.toInt())
 
 			val major = ((dev ushr 8) and 0xFFF) or ((dev ushr 32) and 0xFFFFF000L)
 			val minor = (dev and 0xFF) or ((dev ushr 12) and 0xFFFFFF00L)

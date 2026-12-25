@@ -3,6 +3,14 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+  # The libraries prism is built on (its windows, the kernel and the desktop as typed Kotlin, its command line, what
+  # it keeps in files), built from source with it by Gradle: flake.lock says which revision. After
+  # `nix flake update primelibs`, the lock of what Gradle fetches is written again (nix/package.nix says how).
+  inputs.primelibs = {
+    url = "github:avosirenfal/primelibs";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
+
   # What the flake gives (docs/nixos.md):
   #
   #   packages.<system>.prism (and .default)   prism: `environment.systemPackages = [ prism.packages.${system}.prism ]`
@@ -16,7 +24,11 @@
   #   checks.<system>                          the package built, and the module evaluated each way it can be set
   #   formatter.<system>                       `nix fmt`
   outputs =
-    { self, nixpkgs }:
+    {
+      self,
+      nixpkgs,
+      primelibs,
+    }:
     let
       inherit (nixpkgs) lib;
 
@@ -33,13 +45,13 @@
     {
       packages =
         eachSystem (pkgs: rec {
-          prism = pkgs.callPackage ./nix/package.nix { };
+          prism = pkgs.callPackage ./nix/package.nix { inherit primelibs; };
           default = prism;
           # To publish: prism for a Linux with no Nix, in an archive (nix/package-portable.nix).
           prism-portable = pkgs.callPackage ./nix/package-portable.nix { inherit prism; };
         })
         // eachMac (pkgs: rec {
-          prism = pkgs.callPackage ./nix/package-darwin.nix { };
+          prism = pkgs.callPackage ./nix/package-darwin.nix { inherit primelibs; };
           default = prism;
           # To publish: Prism.app in a disk image, for a Mac with no Nix (nix/dmg.nix).
           prism-dmg = pkgs.callPackage ./nix/dmg.nix { inherit prism; };
@@ -48,7 +60,7 @@
       overlays.default = final: _prev: {
         prism = final.callPackage (
           if final.stdenv.hostPlatform.isDarwin then ./nix/package-darwin.nix else ./nix/package.nix
-        ) { };
+        ) { inherit primelibs; };
       };
 
       # nix-darwin's: `programs.prism`, the package and its daemon as a launchd agent.
@@ -62,59 +74,68 @@
         default = prism;
       };
 
-      apps = (eachSystem (pkgs: {
-        default = {
-          type = "app";
-          program = lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.prism;
-          meta.description = "prism: the file explorer, in the prism already running where there is one";
-        };
-      }))
-      // eachMac (pkgs: {
-        default = {
-          type = "app";
-          program = lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.prism;
-          meta.description = "prism: the file explorer, in the prism already running where there is one";
-        };
-      });
+      apps =
+        (eachSystem (pkgs: {
+          default = {
+            type = "app";
+            program = lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.prism;
+            meta.description = "prism: the file explorer, in the prism already running where there is one";
+          };
+        }))
+        // eachMac (pkgs: {
+          default = {
+            type = "app";
+            program = lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.prism;
+            meta.description = "prism: the file explorer, in the prism already running where there is one";
+          };
+        });
 
-      devShells = (eachSystem (
-        pkgs:
-        let
-          prism = self.packages.${pkgs.stdenv.hostPlatform.system}.prism;
-        in
-        {
+      devShells =
+        (eachSystem (
+          pkgs:
+          let
+            prism = self.packages.${pkgs.stdenv.hostPlatform.system}.prism;
+          in
+          {
+            default = pkgs.mkShell {
+              packages = with pkgs; [
+                jdk25
+                gradle_9
+                # The BPF target. The wrapped clang adds hardening flags (stack protector, zeroed call-used registers)
+                # the BPF target refuses, so the build is pointed at the unwrapped one.
+                llvmPackages.clang-unwrapped
+                llvmPackages.llvm
+                libbpf
+              ];
+
+              JAVA_HOME = pkgs.jdk25.home;
+              PRIME_CLANG = prism.PRIME_CLANG;
+              # What `./gradlew :client:nativeImage` compiles the client with; nothing else in the build needs it.
+              GRAALVM_HOME = prism.graalvm;
+              # What the JVM loads at run time, as the package's wrapper gives it (nix/package.nix says what and why).
+              LD_LIBRARY_PATH = prism.libraryPath;
+
+              # The libraries as the lock pins them, in a copy Gradle can build in (.primelibs here), named by
+              # $PRIMELIBS, which settings.gradle.kts includes. A shell entered with PRIMELIBS already set keeps it:
+              # that is how prism is built against a checkout of the libraries that is being worked on.
+              inherit (primelibs.lib) shellHook;
+            };
+          }
+        ))
+        // eachMac (pkgs: {
           default = pkgs.mkShell {
             packages = with pkgs; [
               jdk25
               gradle_9
-              # The BPF target. The wrapped clang adds hardening flags (stack protector, zeroed call-used registers)
-              # the BPF target refuses, so the build is pointed at the unwrapped one.
-              llvmPackages.clang-unwrapped
-              llvmPackages.llvm
-              libbpf
             ];
 
             JAVA_HOME = pkgs.jdk25.home;
-            PRISM_CLANG = prism.PRISM_CLANG;
             # What `./gradlew :client:nativeImage` compiles the client with; nothing else in the build needs it.
-            GRAALVM_HOME = prism.graalvm;
-            # What the JVM loads at run time, as the package's wrapper gives it (nix/package.nix says what and why).
-            LD_LIBRARY_PATH = prism.libraryPath;
-          };
-        }
-      ))
-      // eachMac (pkgs: {
-        default = pkgs.mkShell {
-          packages = with pkgs; [
-            jdk25
-            gradle_9
-          ];
+            GRAALVM_HOME = pkgs.graalvmPackages.graalvm-ce;
 
-          JAVA_HOME = pkgs.jdk25.home;
-          # What `./gradlew :client:nativeImage` compiles the client with; nothing else in the build needs it.
-          GRAALVM_HOME = pkgs.graalvmPackages.graalvm-ce;
-        };
-      });
+            inherit (primelibs.lib) shellHook;
+          };
+        });
 
       checks = eachSystem (
         pkgs:

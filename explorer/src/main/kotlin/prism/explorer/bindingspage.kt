@@ -53,6 +53,7 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
+import prime.window.WindowLocals
 import prism.browser.Act
 import prism.browser.Bindable
 import prism.browser.ButtonRow
@@ -76,7 +77,6 @@ import prism.browser.Tip
 import prism.browser.ToolButton
 import prism.browser.mouseChords
 import prism.browser.rememberChanger
-import prism.window.WindowLocals
 import prism.browser.Page as PageLayout
 
 /*

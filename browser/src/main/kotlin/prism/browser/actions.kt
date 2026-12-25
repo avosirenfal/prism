@@ -12,6 +12,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
+import prime.values.Handle
 import prism.preferences.ActionSpec
 import prism.preferences.ActionsFile
 import prism.preferences.AskSpec
@@ -21,7 +22,6 @@ import prism.preferences.ShowSpec
 import prism.preferences.Spec
 import prism.preferences.TextSearchSpec
 import prism.preferences.WhenSpec
-import prism.shared.Handle
 
 /*
  * The user's own actions and places, as what they mean (docs/menus.md). The preferences write them as JSON

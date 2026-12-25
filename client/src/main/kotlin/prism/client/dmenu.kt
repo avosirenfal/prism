@@ -1,11 +1,11 @@
 package prism.client
 
 import kotlin.time.Duration
-import prism.cli.Args
-import prism.cli.Command
-import prism.cli.Outcome
-import prism.cli.Param
-import prism.cli.ParamType
+import prime.cli.Args
+import prime.cli.Command
+import prime.cli.Outcome
+import prime.cli.Param
+import prime.cli.ParamType
 
 /*
  * `prism dmenu`: lines on standard input, shown in the launcher's window to choose one of, and the one chosen

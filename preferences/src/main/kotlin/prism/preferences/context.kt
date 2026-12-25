@@ -1,6 +1,6 @@
 package prism.preferences
 
-import prism.shared.Value
+import prime.values.Value
 
 /*
  * Which window something is for. A window is an explorer's, or a picker: of one kind (what it picks, and what for),

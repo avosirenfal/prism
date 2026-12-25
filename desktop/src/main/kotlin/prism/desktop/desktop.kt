@@ -6,8 +6,8 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prime.platform.Os
 import prism.desktop.macos.ApplicationSource
-import prism.platform.Os
 
 /*
  * The desktop prism runs on, as interfaces. What a platform says (what type a file is, which applications open it,

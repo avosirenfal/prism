@@ -4,8 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import prism.window.NativeHandle
-import prism.window.NativeWindow
+import prime.window.NativeHandle
+import prime.window.NativeWindow
 
 /*
  * The title bar a window manager draws over the picker, in its palette. On X11 an application draws only inside its

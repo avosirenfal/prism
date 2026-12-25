@@ -5,10 +5,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.extension
+import prime.macos.UniformType
+import prime.macos.UniformTypes
 import prism.desktop.FileTypes
 import prism.desktop.MimeType
-import prism.macos.UniformType
-import prism.macos.UniformTypes
 
 /*
  * A file's type on macOS is a uniform type identifier, and prism's are MIME types, so each is said as the other: a

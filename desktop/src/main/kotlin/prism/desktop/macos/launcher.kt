@@ -35,7 +35,7 @@ class OpenLauncher(
 	 * what `open -b` asks.
 	 */
 	private val installed: (BundleIdentifier) -> Boolean = {
-		prism.macos.Applications.withIdentifier(it.name) !=
+		prime.macos.Applications.withIdentifier(it.name) !=
 			null
 	},
 ) : Launcher {

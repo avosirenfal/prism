@@ -15,13 +15,13 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import prism.dbus.Answer
-import prism.dbus.Connection
-import prism.dbus.PrivateBus
-import prism.dbus.Variant
-import prism.dbus.method
-import prism.dbus.orThrow
-import prism.dbus.signal
+import prime.dbus.Answer
+import prime.dbus.Connection
+import prime.dbus.PrivateBus
+import prime.dbus.Variant
+import prime.dbus.method
+import prime.dbus.orThrow
+import prime.dbus.signal
 
 private val requestName =
 	method<NameRequest, UInt>(

@@ -9,6 +9,8 @@ import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import prime.values.Value
+import prime.window.ScrollDirection
 import prism.browser.Action
 import prism.browser.Actions
 import prism.browser.Bindable
@@ -42,8 +44,6 @@ import prism.preferences.TerminalChoiceSerializer
 import prism.preferences.Theme
 import prism.preferences.Typography
 import prism.preferences.WhenSpec
-import prism.shared.ScrollDirection
-import prism.shared.Value
 
 /*
  * The preferences as their window edits them, as one immutable value: how windows look, the terminal, and every

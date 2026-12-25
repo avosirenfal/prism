@@ -7,7 +7,7 @@ import kotlin.time.Duration
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.toPersistentList
-import prism.shared.Value
+import prime.values.Value
 
 /*
  * A search, as an immutable tree: what the search language (docs/search.md) is parsed into, and what the Kotlin DSL

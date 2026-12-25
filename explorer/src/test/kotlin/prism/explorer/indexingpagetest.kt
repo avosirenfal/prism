@@ -24,6 +24,8 @@ import kotlin.time.Duration.Companion.seconds
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.platform.Dev
+import prime.platform.KernelDev
 import prism.browser.BrowserTheme
 import prism.browser.Finder
 import prism.browser.IndexSource
@@ -36,8 +38,6 @@ import prism.index.Keeping
 import prism.index.Searched
 import prism.index.Unfollowed
 import prism.index.query.Query
-import prism.platform.Dev
-import prism.platform.KernelDev
 import prism.preferences.DateFormat
 import prism.preferences.IndexUpkeep
 import prism.preferences.Preferences

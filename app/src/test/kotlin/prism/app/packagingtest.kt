@@ -68,7 +68,7 @@ class PackagingTest {
 		val read =
 			listOf(DaemonCommand, ProbeLoad)
 				.flatMap { it.params }
-				.filterIsInstance<prism.cli.Opt<*>>()
+				.filterIsInstance<prime.cli.Opt<*>>()
 				.flatMap { it.names }
 				.toSet()
 

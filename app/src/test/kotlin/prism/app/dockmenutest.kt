@@ -3,7 +3,7 @@ package prism.app
 import java.nio.file.Path
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import prism.macos.DockEntry
+import prime.macos.DockEntry
 
 /** prism's Dock menu: a window, the folders gone to lately, the launcher and the settings, each saying what it asks. */
 class DockMenuTest {

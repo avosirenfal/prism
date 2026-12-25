@@ -1,10 +1,10 @@
 package prism.launcher
 
-import prism.macos.Applications
-import prism.platform.Os
-import prism.window.OpenWindow
-import prism.window.OpenWindows
-import prism.window.openWindows
+import prime.macos.Applications
+import prime.platform.Os
+import prime.window.OpenWindow
+import prime.window.OpenWindows
+import prime.window.openWindows
 
 /*
  * The applications running, on a Mac, as the launcher's "Focus window" needs them. A Mac tells a program of another's

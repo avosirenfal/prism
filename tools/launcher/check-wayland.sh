@@ -12,11 +12,11 @@
 # What it can ask of the compositor it asks sway (swaymsg) and niri (niri msg) in their own words; of another, with
 # --here, it checks what can be seen on the screen and leaves the rest.
 #
-# A sway with no screen draws on the CPU, and so prism draws its windows on the CPU there too; PRISM_DRAWING=gpu has
+# A sway with no screen draws on the CPU, and so prism draws its windows on the CPU there too; PRIME_DRAWING=gpu has
 # it draw them with OpenGL all the same (Mesa's, on the CPU), which is the way a window is drawn on a machine with a
 # GPU:
 #
-#   PRISM_DRAWING=gpu tools/launcher/check-wayland.sh
+#   PRIME_DRAWING=gpu tools/launcher/check-wayland.sh
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 PRISM="${PRISM:-$here/app/build/compose/binaries/main/app/prism/bin/prism}"
 NIRI="${NIRI:-niri}"
@@ -208,7 +208,7 @@ corners() {
 
 # The daemon, started apart from this script: which process it is, kept for stopping it.
 started() {
-	PRISM_WINDOW_LOG=1 "$PRISM" daemon "$HOME" > "$work/daemon.out" 2>&1
+	PRIME_WINDOW_LOG=1 "$PRISM" daemon "$HOME" > "$work/daemon.out" 2>&1
 	status=$?
 	grep -o 'process [0-9]*' "$work/daemon.out" | head -1 | cut -d' ' -f2 > "$work/daemon.pid"
 	return "$status"
@@ -264,8 +264,8 @@ check "it is in the middle, side to side" "$side" "$(pixel $((wide / 2 + 500)) $
 echo "--- its corners are round, and show what is behind it"
 eventually "its window is clear behind what it draws" 10 \
 	grep -q "asked to be clear, and is clear" "$XDG_STATE_HOME/prism/daemon.log"
-# Drawn as it was asked to be: by OpenGL where PRISM_DRAWING=gpu says so, and otherwise as the session has it.
-if [ "${PRISM_DRAWING:-}" = gpu ]; then
+# Drawn as it was asked to be: by OpenGL where PRIME_DRAWING=gpu says so, and otherwise as the session has it.
+if [ "${PRIME_DRAWING:-}" = gpu ]; then
 	check "it is drawn by OpenGL" "1" "$(grep -c "window [0-9]*: Gpu" "$XDG_STATE_HOME/prism/daemon.log")"
 fi
 echo "    drawn by $(grep -o "window [0-9]*: [A-Za-z]*Pixels\|window [0-9]*: Gpu\|window [0-9]*: Cpu" "$XDG_STATE_HOME/prism/daemon.log" | tail -1 | cut -d' ' -f3)"

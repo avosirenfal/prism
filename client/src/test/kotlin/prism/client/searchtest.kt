@@ -5,8 +5,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import prism.cli.Ran
-import prism.cli.execute
+import prime.cli.Ran
+import prime.cli.execute
 
 /**
  * `prism search`, over an index of the tests' own: which of its words are options and which the query, what each

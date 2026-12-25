@@ -144,6 +144,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import prime.window.WindowLocals
 import prism.desktop.Place
 import prism.index.query.AliasProblem
 import prism.preferences.Align
@@ -161,7 +162,6 @@ import prism.preferences.Layout
 import prism.preferences.RecentSection
 import prism.preferences.Sort
 import prism.preferences.Width
-import prism.window.WindowLocals
 
 /*
  * The picker, drawn: a pure function of a [BrowserState], made of the controls in elements.kt. It shows what the state

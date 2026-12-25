@@ -1,6 +1,6 @@
 package prism.index.query
 
-import prism.shared.Value
+import prime.values.Value
 
 /**
  * Something of prism's own that a search can find beside the index's files: its settings, the page for the system's

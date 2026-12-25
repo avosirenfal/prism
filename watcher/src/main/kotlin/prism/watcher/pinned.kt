@@ -10,16 +10,16 @@ import java.nio.file.attribute.UserPrincipal
 import java.nio.file.attribute.UserPrincipalNotFoundException
 import java.security.MessageDigest
 import kotlin.io.path.Path
-import prism.ebpf.Hook
-import prism.ebpf.emittedOrThrow
-import prism.ebpfloader.Attachment
-import prism.ebpfloader.Loading
-import prism.ebpfloader.PinnedObject
-import prism.ebpfloader.load
-import prism.linux.Mounts
-import prism.linux.Sys
-import prism.linux.mount
-import prism.linux.unmount
+import prime.ebpf.Hook
+import prime.ebpf.emittedOrThrow
+import prime.ebpfloader.Attachment
+import prime.ebpfloader.Loading
+import prime.ebpfloader.PinnedObject
+import prime.ebpfloader.load
+import prime.linux.Mounts
+import prime.linux.Sys
+import prime.linux.mount
+import prime.linux.unmount
 import prism.probe.FsWatch
 
 /*
@@ -202,7 +202,7 @@ fun unpinWatcher(pins: WatcherPins): Sys<Unit> {
 	} catch (failed: IOException) {
 		Sys.Failed(
 			"unpinning ${pins.mount}: ${failed.message ?: failed}",
-			prism.linux.Errno.EIO,
+			prime.linux.Errno.EIO,
 		)
 	}
 }

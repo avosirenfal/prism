@@ -12,12 +12,12 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import prime.window.NativeWindow
 import prism.preferences.DateFormat
 import prism.preferences.PreferenceStore
 import prism.preferences.Scales
 import prism.preferences.Typography
 import prism.preferences.preferences
-import prism.window.NativeWindow
 
 /**
  * [content] in its [window], as every window of prism hosts what it shows: the title bar, where the platform's window

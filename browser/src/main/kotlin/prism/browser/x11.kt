@@ -6,8 +6,8 @@ import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
-import prism.ffi.KeepsErrno
-import prism.ffi.Library
+import prime.ffi.KeepsErrno
+import prime.ffi.Library
 
 internal fun interface XOpenDisplay {
 	operator fun invoke(name: MemorySegment): MemorySegment

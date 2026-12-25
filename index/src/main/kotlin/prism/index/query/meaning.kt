@@ -12,11 +12,11 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
-import prism.parsing.Span
-import prism.parsing.Spanned
-import prism.parsing.end
-import prism.parsing.joined
-import prism.parsing.map
+import prime.parsing.Span
+import prime.parsing.Spanned
+import prime.parsing.end
+import prime.parsing.joined
+import prime.parsing.map
 
 /*
  * What a query's text means: each term of its syntax made into a [Term], with what is wrong with it. A query is read

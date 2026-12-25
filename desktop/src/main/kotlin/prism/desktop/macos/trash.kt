@@ -12,19 +12,19 @@ import java.nio.file.attribute.UserDefinedFileAttributeView
 import java.time.ZoneId
 import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
+import prime.macos.Binned
+import prime.macos.FOLDER_REFUSED
+import prime.macos.MacMounts
+import prime.macos.MountFlag
+import prime.macos.contains
+import prime.macos.keptByMacOS
+import prime.macos.trashItem
+import prime.platform.Mount
 import prism.desktop.Trash
 import prism.desktop.TrashEntry
 import prism.desktop.TrashFor
 import prism.desktop.Trashed
 import prism.desktop.erased
-import prism.macos.Binned
-import prism.macos.FOLDER_REFUSED
-import prism.macos.MacMounts
-import prism.macos.MountFlag
-import prism.macos.contains
-import prism.macos.keptByMacOS
-import prism.macos.trashItem
-import prism.platform.Mount
 
 /*
  * The system's trash, as Finder shows it: NSFileManager moves an item into the trash of its volume (`~/.Trash`, or the

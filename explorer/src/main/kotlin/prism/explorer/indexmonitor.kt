@@ -60,6 +60,7 @@ import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import prime.values.Value
 import prism.browser.Act
 import prism.browser.ButtonRow
 import prism.browser.Chip
@@ -91,7 +92,6 @@ import prism.index.FileId
 import prism.index.Heard
 import prism.preferences.DateFormat
 import prism.preferences.TimePrecision
-import prism.shared.Value
 
 /*
  * The index monitor: the file system events the index heard in the last minute ([ActivityLog]), grouped by the

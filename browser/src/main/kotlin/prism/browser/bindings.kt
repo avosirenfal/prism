@@ -13,9 +13,9 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
+import prime.values.Value
 import prism.preferences.Preferences
 import prism.preferences.Role
-import prism.shared.Value
 import java.awt.event.KeyEvent as AwtKeys
 
 /*

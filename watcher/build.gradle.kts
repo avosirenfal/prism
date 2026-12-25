@@ -1,13 +1,13 @@
-import prism.CompileBpf
-import prism.EmitBpfSources
-import prism.Host
-import prism.resolvesJavaRuntimeJars
+import prime.CompileBpf
+import prime.EmitBpfSources
+import prime.Host
+import prime.resolvesJavaRuntimeJars
 
 // The watcher: the probe module's BPF program, compiled here from its declarations into this module's resources,
 // loaded, attached, and its ring read on a thread of its own into the changes the kernel made. It knows nothing of
 // the index; the daemon module makes the index of what it sees.
 plugins {
-	id("prism.kotlin-jvm")
+	id("prime.kotlin-jvm")
 }
 
 val probeEmitter =
@@ -22,11 +22,12 @@ val probeEmitterClasspath =
 	}
 
 dependencies {
+	api("dev.primelibs:concurrent")
+	api("dev.primelibs:ebpf")
+	api("dev.primelibs:platform")
 	api(project(":probe"))
-	api(project(":ebpf-loader"))
-	api(project(":linux"))
-	// State shared between threads, each kind as the type that says what it guarantees (Published).
-	implementation(project(":shared"))
+	api("dev.primelibs:ebpf-loader")
+	api("dev.primelibs:linux")
 	add(probeEmitter.name, project(":probe"))
 }
 
@@ -50,8 +51,8 @@ val compileProbes =
 		sources = emitProbes.flatMap { it.outputDirectory }
 		clang =
 			providers
-				.gradleProperty("prism.clang")
-				.orElse(providers.environmentVariable("PRISM_CLANG"))
+				.gradleProperty("prime.clang")
+				.orElse(providers.environmentVariable("PRIME_CLANG"))
 				.orElse("clang")
 		resourcePath = "prism/probe"
 		outputDirectory = layout.buildDirectory.dir("generated/probe-objects")

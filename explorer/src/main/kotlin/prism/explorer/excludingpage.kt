@@ -45,6 +45,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
+import prime.platform.Os
 import prism.browser.Card
 import prism.browser.Changer
 import prism.browser.Emphasis
@@ -76,7 +77,6 @@ import prism.index.Naming
 import prism.index.Unfollowed
 import prism.index.query.Aliases
 import prism.index.query.QueryText
-import prism.platform.Os
 import prism.preferences.DateFormat
 import prism.preferences.Excluded
 import prism.preferences.IndexUpkeep

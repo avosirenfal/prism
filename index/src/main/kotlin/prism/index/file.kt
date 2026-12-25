@@ -10,9 +10,9 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.util.zip.CRC32C
-import prism.platform.Dev
-import prism.platform.KernelDev
-import prism.shared.Snapshot
+import prime.platform.Dev
+import prime.platform.KernelDev
+import prime.stored.Snapshot
 
 /*
  * The index's file (docs/format.md says it byte by byte): a header, then frames. The first frame is a snapshot of the

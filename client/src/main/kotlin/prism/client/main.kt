@@ -9,10 +9,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.Path
 import kotlin.system.exitProcess
-import prism.cli.Category
-import prism.cli.Group
-import prism.cli.Ran
-import prism.cli.execute
+import prime.cli.Category
+import prime.cli.Group
+import prime.cli.Ran
+import prime.cli.execute
 
 /*
  * The prism a shell starts, as a program compiled ahead of time: it starts in a few milliseconds, where a Java

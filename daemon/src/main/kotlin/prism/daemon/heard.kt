@@ -1,9 +1,9 @@
 package prism.daemon
 
+import prime.macos.FsEvent
+import prime.macos.FsFlag
 import prism.index.Act
 import prism.index.ActivityLog
-import prism.macos.FsEvent
-import prism.macos.FsFlag
 import prism.watcher.Done
 import prism.watcher.Observed
 

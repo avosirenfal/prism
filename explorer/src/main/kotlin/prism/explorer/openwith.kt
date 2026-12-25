@@ -43,6 +43,7 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import prime.platform.Os
 import prism.browser.Act
 import prism.browser.ButtonRow
 import prism.browser.Card
@@ -61,7 +62,6 @@ import prism.desktop.Applications
 import prism.desktop.FileTypes
 import prism.desktop.Launched
 import prism.desktop.MimeType
-import prism.platform.Os
 import prism.preferences.LinuxPreferences
 import prism.preferences.preferences
 

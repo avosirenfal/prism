@@ -15,10 +15,10 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.stored.Loaded
+import prime.stored.orElse
 import prism.index.query.QueryBuilder
 import prism.index.query.query
-import prism.shared.Loaded
-import prism.shared.orElse
 
 /**
  * The order a search gives its results in, best first: by how each word matches the name, by how much the user has

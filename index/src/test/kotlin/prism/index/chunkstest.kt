@@ -9,10 +9,10 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import prime.platform.Dev
+import prime.platform.FileId
+import prime.platform.KernelDev
 import prism.index.query.query
-import prism.platform.Dev
-import prism.platform.FileId
-import prism.platform.KernelDev
 
 /**
  * A block held packed, a chunk of entries at a time: that what is read back of it is what it was made from, whichever

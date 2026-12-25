@@ -23,13 +23,13 @@ import kotlin.io.path.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import prime.concurrent.Guarded
 import prism.client.Asking
 import prism.client.InstancePlace
 import prism.client.Reply
 import prism.client.Request
 import prism.client.Wire
 import prism.client.ask
-import prism.shared.Guarded
 
 /*
  * The session's prism, as the one that is it: listening at the place others ask at (the asking, and what is asked

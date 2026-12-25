@@ -3,21 +3,22 @@ package prism.app
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.Path
+import prime.cli.Args
+import prime.cli.Command
+import prime.cli.InputError
+import prime.cli.Outcome
+import prime.cli.ParamType
+import prime.platform.OwnFolders
+import prime.platform.Runtime
 import prism.browser.Action
-import prism.cli.Args
-import prism.cli.Command
-import prism.cli.InputError
-import prism.cli.Outcome
-import prism.cli.ParamType
 import prism.client.Asking
 import prism.client.Caller
 import prism.client.InstancePlace
 import prism.client.Reply
 import prism.client.Request
 import prism.client.ask
-import prism.platform.OwnFolders
-import prism.platform.Runtime
 import prism.portal.pathOf
+import prism.shared.PROGRAM
 
 /**
  * `prism explore`, and `prism` with no command: the file explorer, on a folder: the one it was asked from, where none
@@ -121,7 +122,7 @@ internal object StatusCommand :
 
 	override fun run(args: Args): Outcome {
 		val place =
-			when (val runtime = OwnFolders.of().runtime) {
+			when (val runtime = OwnFolders.of(PROGRAM).runtime) {
 				is Runtime.Missing -> return Outcome(
 					"${runtime.why}, so a running prism can't be reached.",
 					1,

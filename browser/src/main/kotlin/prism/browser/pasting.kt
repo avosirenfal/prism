@@ -19,12 +19,12 @@ import org.jetbrains.skia.Color
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Surface
+import prime.window.SystemClipboard
 import prism.markup.Block
 import prism.markup.Document
 import prism.markup.Inline
 import prism.markup.markdown
 import prism.markup.plain
-import prism.window.SystemClipboard
 
 /*
  * "Paste as file": what is on the clipboard saved as a file of the folder shown, under a name the user gives it.
@@ -229,7 +229,8 @@ sealed interface PasteFormat {
 	fun made(reader: ClipReader): ByteArray? =
 		when (this) {
 			is AsOffered -> reader.read(type)?.takeIf { kind != PasteKind.Png || isWholePng(it) }
-			is AsJpeg -> reader
+			is AsJpeg ->
+				reader
 					.read(type)
 					?.takeIf { essenceOf(type) !in PasteKind.Png.types || isWholePng(it) }
 					?.let(::jpegOf)
@@ -277,7 +278,8 @@ data class ClipContents(
 
 	/** Of this, only what [format] is made from: what is held on to once the format is chosen and the file is saved. */
 	fun holding(format: PasteFormat): ClipContents {
-		fun only(type: String) = copy(read = read.filterKeys { it == type }.toPersistentMap(), text = null)
+		fun only(type: String) =
+			copy(read = read.filterKeys { it == type }.toPersistentMap(), text = null)
 
 		return when (format) {
 			is PasteFormat.AsOffered -> only(format.type)
@@ -304,7 +306,8 @@ data class ClipContents(
 		 * since whichever is chosen is made from this and not from what the clipboard holds by then.
 		 */
 		fun of(reader: ClipReader): ClipContents {
-			val offered = ClipContents(reader.types().distinct().toPersistentList(), persistentMapOf(), null)
+			val offered =
+				ClipContents(reader.types().distinct().toPersistentList(), persistentMapOf(), null)
 
 			val read =
 				PasteKind.entries
@@ -574,7 +577,11 @@ private fun fitForName(said: String): String {
  * What a program stopped writing part way is not, though a reader shows the top of it as if it were.
  */
 fun isWholePng(bytes: ByteArray): Boolean {
-	fun int(at: Int) = (0..3).fold(0L) { sum, i -> sum shl 8 or (bytes[at + i].toLong() and 0xFF) }
+	fun int(at: Int) =
+		(0..3).fold(0L) { sum, i ->
+			sum shl 8 or
+				(bytes[at + i].toLong() and 0xFF)
+		}
 
 	tailrec fun ended(at: Int): Boolean =
 		when {

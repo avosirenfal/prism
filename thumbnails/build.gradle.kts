@@ -3,13 +3,16 @@
 // much and how lately each is used; and the queue that makes what a window shows first. It draws nothing itself: what
 // decodes a picture (Skia, in the browser) is given to it.
 plugins {
-	id("prism.values")
+	id("prime.values")
 	id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 dependencies {
+	api("dev.primelibs:concurrent")
+	api("dev.primelibs:stored")
+	api("dev.primelibs:values")
 	// Which platform this is, and prism's own folders on it.
-	api(project(":platform"))
+	api("dev.primelibs:platform")
 	// What is kept in files, and state shared between threads; how much a thing is used, and how lately.
 	api(project(":shared"))
 	// The settings, as the preferences write them.

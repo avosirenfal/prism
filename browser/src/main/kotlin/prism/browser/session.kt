@@ -33,14 +33,14 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import prime.concurrent.Guarded
+import prime.concurrent.Published
+import prime.values.Handle
+import prime.window.ClipOffer
+import prime.window.SystemClipboard
 import prism.desktop.Launched
 import prism.desktop.Opening
 import prism.preferences.preferences
-import prism.shared.Guarded
-import prism.shared.Handle
-import prism.shared.Published
-import prism.window.ClipOffer
-import prism.window.SystemClipboard
 
 /**
  * A browser running (a picker, or an explorer): its states, folded from its first [Step] by the reducer over every

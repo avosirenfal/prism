@@ -12,13 +12,13 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import prime.platform.Dev
+import prime.platform.KernelDev
 import prism.index.query.Query
 import prism.index.query.QueryText
 import prism.index.query.RegexOn
 import prism.index.query.Since
 import prism.index.query.query
-import prism.platform.Dev
-import prism.platform.KernelDev
 
 /**
  * An index with changes made to it and not compacted since, against what it ought to hold: a tree kept here as plain

@@ -1,11 +1,11 @@
 package prism.daemon
 
+import prime.concurrent.Published
+import prime.macos.BundleDisk
+import prime.macos.BundlePath
+import prime.macos.Catalogue
 import prism.index.Index
 import prism.index.Kind
-import prism.macos.BundleDisk
-import prism.macos.BundlePath
-import prism.macos.Catalogue
-import prism.shared.Published
 
 /*
  * A Mac's applications as a daemon keeps them: what its index holds that is named as a bundle is, read whenever the

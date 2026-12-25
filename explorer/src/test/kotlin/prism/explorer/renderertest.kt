@@ -13,28 +13,28 @@ import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.window.Access
+import prime.window.DeviceNode
+import prime.window.DevicesFound
+import prime.window.Drawing
+import prime.window.Drawn
+import prime.window.Graphics
+import prime.window.GraphicsDevice
+import prime.window.GraphicsDevices
+import prime.window.GraphicsReport
+import prime.window.KernelDriver
+import prime.window.LinuxLibraries
+import prime.window.Loading
+import prime.window.OpenGl
+import prime.window.Rendering
+import prime.window.SearchPath
+import prime.window.Vendor
+import prime.window.Video
 import prism.browser.BrowserTheme
 import prism.browser.Palette
 import prism.browser.Tone
 import prism.browser.renderedPng
 import prism.preferences.Preferences
-import prism.window.Access
-import prism.window.DeviceNode
-import prism.window.DevicesFound
-import prism.window.Drawing
-import prism.window.Drawn
-import prism.window.Graphics
-import prism.window.GraphicsDevice
-import prism.window.GraphicsDevices
-import prism.window.GraphicsReport
-import prism.window.KernelDriver
-import prism.window.LinuxLibraries
-import prism.window.Loading
-import prism.window.OpenGl
-import prism.window.Rendering
-import prism.window.SearchPath
-import prism.window.Vendor
-import prism.window.Video
 
 @OptIn(ExperimentalTestApi::class)
 class RendererTest {

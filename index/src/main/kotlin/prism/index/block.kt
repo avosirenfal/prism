@@ -183,7 +183,10 @@ class Block private constructor(
 	 * this block's and no other's that happens to hold the same (two blocks are equal that do, and telling whether
 	 * they are reads both whole), and is let go of with the block, or with the rules.
 	 */
-	private val hiddenBy = prism.shared.Guarded(java.util.WeakHashMap<Hiding, Hiding.Of>())
+	private val hiddenBy =
+		prime.concurrent.Guarded(
+			java.util.WeakHashMap<Hiding, Hiding.Of>(),
+		)
 
 	/** What [rules] leave out of this block: what [found] says, the first time it is asked. */
 	internal fun hiddenBy(rules: Hiding, found: () -> Hiding.Of): Hiding.Of =

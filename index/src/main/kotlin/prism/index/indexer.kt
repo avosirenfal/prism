@@ -4,15 +4,15 @@ import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.nio.file.Path
-import prism.linux.AtFlags
-import prism.linux.Fd
-import prism.linux.Sys
-import prism.linux.statx
-import prism.platform.Dev
-import prism.platform.FileKind
-import prism.platform.KernelDev
-import prism.platform.Mount
-import prism.platform.Stat
+import prime.linux.AtFlags
+import prime.linux.Fd
+import prime.linux.Sys
+import prime.linux.statx
+import prime.platform.Dev
+import prime.platform.FileKind
+import prime.platform.KernelDev
+import prime.platform.Mount
+import prime.platform.Stat
 
 /**
  * Reads the disk into [Change]s: a folder indexed, with everything under it the rules let in, or one entry read

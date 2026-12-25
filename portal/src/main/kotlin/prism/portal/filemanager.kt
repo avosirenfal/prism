@@ -2,11 +2,11 @@ package prism.portal
 
 import java.nio.file.Path
 import kotlinx.serialization.Serializable
-import prism.dbus.Answer
-import prism.dbus.Connection
-import prism.dbus.Method
-import prism.dbus.Reply
-import prism.dbus.method
+import prime.dbus.Answer
+import prime.dbus.Connection
+import prime.dbus.Method
+import prime.dbus.Reply
+import prime.dbus.method
 
 /*
  * The file manager, as freedesktop.org's applications ask one to show a file: `org.freedesktop.FileManager1`, served by

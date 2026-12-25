@@ -99,8 +99,8 @@ class FileTest {
 	fun anIndexWithMuchPutInSinceItWasCompactIsCompactedThoughThatIsLittleOfIt() {
 		val disk =
 			Device(
-				prism.platform.Dev(259, 1),
-				prism.platform.KernelDev(prism.platform.Dev(259, 1)),
+				prime.platform.Dev(259, 1),
+				prime.platform.KernelDev(prime.platform.Dev(259, 1)),
 				"ext4",
 			)
 

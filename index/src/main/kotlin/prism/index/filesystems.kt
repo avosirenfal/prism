@@ -1,13 +1,13 @@
 package prism.index
 
 import java.nio.file.Path
-import prism.linux.Mounts
-import prism.macos.MacMounts
-import prism.macos.MountFlag
-import prism.macos.contains
-import prism.macos.volumeUuidOf
-import prism.platform.Mount
-import prism.platform.Os
+import prime.linux.Mounts
+import prime.macos.MacMounts
+import prime.macos.MountFlag
+import prime.macos.contains
+import prime.macos.volumeUuidOf
+import prime.platform.Mount
+import prime.platform.Os
 
 /*
  * What the index asks of the platform it runs on: what is mounted, which file system each mount is of (to know it again

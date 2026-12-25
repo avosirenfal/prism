@@ -21,9 +21,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
+import prime.platform.Os
 import prism.index.given
 import prism.index.search
-import prism.platform.Os
 import prism.desktop.Application as DesktopApplication
 
 /*
@@ -1389,7 +1389,7 @@ class TextListed {
 		val rows: TextRows,
 	)
 
-	private val last = prism.shared.Published<Kept?>(null)
+	private val last = prime.concurrent.Published<Kept?>(null)
 
 	internal fun of(hits: Hits, folded: Set<Path>): TextRows =
 		last.now

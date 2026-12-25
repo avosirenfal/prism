@@ -11,8 +11,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import prism.shared.Loaded
-import prism.shared.orElse
+import prime.stored.Loaded
+import prime.stored.orElse
 
 /** How the context menus are arranged: as the file writes it, read back; and which arrangement a menu follows. */
 class MenusTest {

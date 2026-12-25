@@ -33,6 +33,23 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
+import prime.cli.Args
+import prime.cli.Command
+import prime.cli.InputError
+import prime.cli.Invocation
+import prime.cli.Outcome
+import prime.cli.Ran
+import prime.cli.invocation
+import prime.concurrent.Guarded
+import prime.concurrent.Once
+import prime.dbus.Connection
+import prime.platform.Os
+import prime.platform.OwnFolders
+import prime.platform.Runtime
+import prime.window.NoDisplay
+import prime.window.SystemClipboard
+import prime.window.WindowsFailed
+import prime.window.application
 import prism.browser.BrowserState
 import prism.browser.Finder
 import prism.browser.FolderWatcher
@@ -46,27 +63,16 @@ import prism.browser.Thumbnails
 import prism.browser.Unfinished
 import prism.browser.thumbnailsFor
 import prism.browser.watching
-import prism.cli.Args
-import prism.cli.Command
-import prism.cli.InputError
-import prism.cli.Invocation
-import prism.cli.Outcome
-import prism.cli.Ran
-import prism.cli.invocation
 import prism.client.Caller
 import prism.client.InstancePlace
 import prism.client.Reply
 import prism.client.Request
 import prism.client.ask
-import prism.dbus.Connection
 import prism.desktop.Desktop
 import prism.desktop.macos.ApplicationSource
 import prism.explorer.Explorer
 import prism.explorer.ExplorerWindows
 import prism.launcher.LaunchFile
-import prism.platform.Os
-import prism.platform.OwnFolders
-import prism.platform.Runtime
 import prism.portal.FileChooser
 import prism.portal.FileManager
 import prism.portal.Owning
@@ -76,13 +82,8 @@ import prism.portal.serveFileChooser
 import prism.portal.serveFileManager
 import prism.preferences.PreferenceStore
 import prism.preferences.Theme
-import prism.shared.Guarded
-import prism.shared.Once
+import prism.shared.PROGRAM
 import prism.thumbnails.Watching
-import prism.window.NoDisplay
-import prism.window.SystemClipboard
-import prism.window.WindowsFailed
-import prism.window.application
 import prism.browser.Request as Wanted
 
 /*
@@ -809,7 +810,7 @@ internal fun stayed(
 		instance.says += { "other prisms: open their windows here" }
 	}
 
-	when (val runtime = OwnFolders.of().runtime) {
+	when (val runtime = OwnFolders.of(PROGRAM).runtime) {
 		is Runtime.Missing ->
 			warn(command, "${runtime.why}, so other prism commands will open their own windows")
 		is Runtime.At -> {

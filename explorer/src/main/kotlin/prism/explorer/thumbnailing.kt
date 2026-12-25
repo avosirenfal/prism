@@ -12,8 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import prime.values.Value
 import prism.preferences.PreferenceStore
-import prism.shared.Value
 import prism.thumbnails.Budget
 import prism.thumbnails.Ffmpeg
 import prism.thumbnails.Relocated

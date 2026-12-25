@@ -4,9 +4,10 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import prime.macos.Applications
+import prime.platform.OwnFolders
 import prism.desktop.Icons
-import prism.macos.Applications
-import prism.platform.OwnFolders
+import prism.shared.PROGRAM
 
 /**
  * Icons as a Mac draws them: an application's (and any file's) as NSWorkspace has it, drawn at the size asked for and
@@ -16,7 +17,7 @@ import prism.platform.OwnFolders
 class WorkspaceIcons(
 	private val cache: Path =
 		OwnFolders
-			.of()
+			.of(PROGRAM)
 			.cache.path
 			.resolve("icons"),
 ) : Icons {

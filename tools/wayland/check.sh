@@ -42,7 +42,7 @@ sway=$!
 sleep 2
 export WAYLAND_DISPLAY=$(cd "$XDG_RUNTIME_DIR" && ls wayland-* | grep -v lock | head -1)
 
-open() { (env -u DISPLAY PRISM_WINDOW_LOG=1 timeout 90 "$prism" explore "$1" >> "$work/prism.log" 2>&1 &); sleep 6; }
+open() { (env -u DISPLAY PRIME_WINDOW_LOG=1 timeout 90 "$prism" explore "$1" >> "$work/prism.log" 2>&1 &); sleep 6; }
 pointer() { printf '%s\n' "sleep 1" "$@" | timeout 30 "$work/venv/bin/python" "$here/pointer.py" 1280 800 "$work/protocols" >> "$work/pointer.log" 2>&1; }
 # A drag from (x, y) to (x', y'), in steps, let go after a moment over its target; the screen shot there first, to the
 # file a fifth argument names.

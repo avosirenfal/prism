@@ -6,9 +6,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import prism.platform.Dev
-import prism.platform.FileId
-import prism.platform.KernelDev
+import prime.platform.Dev
+import prime.platform.FileId
+import prime.platform.KernelDev
 
 /**
  * Numbers held narrowly: read back as they were given whatever they are held as, and taking no more than they need;

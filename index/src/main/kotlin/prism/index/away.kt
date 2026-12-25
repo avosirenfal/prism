@@ -10,11 +10,11 @@ import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
-import prism.shared.Format
-import prism.shared.Guarded
-import prism.shared.OnDisk
-import prism.shared.Stored
-import prism.shared.orElse
+import prime.concurrent.Guarded
+import prime.stored.Format
+import prime.stored.OnDisk
+import prime.stored.Stored
+import prime.stored.orElse
 
 /**
  * A file system's tree, kept while the file system is not mounted: which it is, where it was mounted, when it was

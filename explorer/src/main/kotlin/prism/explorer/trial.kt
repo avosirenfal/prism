@@ -11,6 +11,7 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
+import prime.values.Value
 import prism.browser.Actions
 import prism.browser.Commands
 import prism.browser.Deed
@@ -45,7 +46,6 @@ import prism.browser.pathOf
 import prism.preferences.ActionSpec
 import prism.preferences.Declared
 import prism.preferences.TextSearchSpec
-import prism.shared.Value
 
 /*
  * An action or a text search tried out from the window that edits it, and what there is to see before it is: whether

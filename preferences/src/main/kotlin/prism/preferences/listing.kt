@@ -22,10 +22,10 @@ import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import prism.shared.PersistentListSerializer
-import prism.shared.PersistentMapSerializer
-import prism.shared.PersistentSetSerializer
-import prism.shared.Value
+import prime.values.PersistentListSerializer
+import prime.values.PersistentMapSerializer
+import prime.values.PersistentSetSerializer
+import prime.values.Value
 
 /*
  * How a listing looks, and what it leaves out. What a window lists is of a kind ([ListingKind]): a folder, a search's

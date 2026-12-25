@@ -3,13 +3,15 @@
 // time (GraalVM's native-image) so that asking costs no Java's start. Knows nothing of windows or of the index
 // itself: what it cannot do by asking, it hands to the prism that can (app), whose commands these are part of.
 plugins {
-	id("prism.kotlin-jvm")
+	id("prime.kotlin-jvm")
 }
 
 dependencies {
-	api(project(":cli"))
+	// The name of prism, as its folders are named for it.
+	implementation(project(":shared"))
+	api("dev.primelibs:cli")
 	// Where the session's prism listens, on each platform.
-	api(project(":platform"))
+	api("dev.primelibs:platform")
 }
 
 // `./gradlew :client:nativeImage`: build/native/prism, the client as a program of its own. Not part of `build`: it

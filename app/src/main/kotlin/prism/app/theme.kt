@@ -21,10 +21,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import prime.cli.ParamType
+import prime.macos.prefersDark
+import prime.platform.Os
 import prism.browser.Palette
-import prism.cli.ParamType
-import prism.macos.prefersDark
-import prism.platform.Os
 import prism.portal.ColorScheme
 import prism.portal.sessionColorScheme
 import prism.preferences.PreferenceStore

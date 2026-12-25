@@ -10,19 +10,19 @@ import kotlin.concurrent.thread
 import kotlin.io.path.Path
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
-import prism.cli.Args
-import prism.cli.Category
-import prism.cli.Command
-import prism.cli.Group
-import prism.cli.InputError
-import prism.cli.Outcome
-import prism.cli.ParamType
+import prime.cli.Args
+import prime.cli.Category
+import prime.cli.Command
+import prime.cli.Group
+import prime.cli.InputError
+import prime.cli.Outcome
+import prime.cli.ParamType
+import prime.platform.Os
 import prism.client.Asking
 import prism.client.Caller
 import prism.client.InstancePlace
 import prism.client.Request
 import prism.client.ask
-import prism.platform.Os
 
 /*
  * `prism agent`: the daemon as a launchd agent, on a Mac, as a systemd user service is on Linux: started as the user

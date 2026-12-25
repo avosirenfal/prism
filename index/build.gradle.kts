@@ -2,17 +2,21 @@
 // memory and on disk, and how it is searched. Nothing here watches the disk: the watcher is a module of its own, and
 // the daemon module runs the two together.
 plugins {
-	id("prism.values")
+	id("prime.values")
 }
 
 dependencies {
-	api(project(":linux"))
+	api("dev.primelibs:concurrent")
+	api("dev.primelibs:platform")
+	api("dev.primelibs:stored")
+	api("dev.primelibs:values")
+	api("dev.primelibs:linux")
 	// macOS's volumes (getfsstat) and their ids, for the index on a Mac.
-	implementation(project(":macos"))
+	implementation("dev.primelibs:macos")
 	// What is kept in files (the usage, what is kept of unmounted file systems), and state shared between threads.
 	api(project(":shared"))
 	// The search language's grammar is made of these.
-	api(project(":parsing"))
+	api("dev.primelibs:parsing")
 	// zstd, for the index's file: the JNI binding, which carries the native library for each platform in its jar.
 	implementation(libs.zstd)
 }

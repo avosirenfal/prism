@@ -5,9 +5,9 @@ import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 import kotlin.io.path.name
 import kotlin.io.path.readLines
+import prime.linux.Mounts
 import prism.desktop.Place
 import prism.desktop.Places
-import prism.linux.Mounts
 
 /**
  * The places freedesktop.org's desktops offer: the home folder and the XDG user directories in it, as

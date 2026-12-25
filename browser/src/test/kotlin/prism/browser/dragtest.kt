@@ -24,10 +24,10 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.window.Video
+import prime.window.Window
+import prime.window.application
 import prism.desktop.freedesktop.XdgPlaces
-import prism.window.Video
-import prism.window.Window
-import prism.window.application
 
 /**
  * A drag between two real windows, made by the pointer: an entry of an archive pressed in the archive's window,

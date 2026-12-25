@@ -5,7 +5,8 @@
 # it up.
 #
 # Gradle fetches nothing while it builds: every artifact it needs is in deps.json, by hash (nixpkgs' way of building
-# with Gradle). After a change to a dependency, or to the Gradle or Kotlin version, write it again:
+# with Gradle), prism's and the libraries' alike, since they are one build. After a change to a dependency, to the
+# Gradle or Kotlin version, or to the revision of the libraries (`nix flake update primelibs`), write it again:
 #
 #   $(nix build .#prism.mitmCache.updateScript --print-out-paths --no-link)
 {
@@ -18,42 +19,20 @@
   addDriverRunpath,
   util-linux,
   libbpf,
-  libGL,
-  wayland,
-  libxkbcommon,
-  libdecor,
-  fontconfig,
-  libx11,
-  libxext,
-  libxrender,
-  libxtst,
-  libxi,
-  libxrandr,
-  libxcursor,
+  # The package set itself, for the libraries to take what their windows load from (primelibs.lib.runtimeLibs).
+  pkgs,
+  # The flake of the libraries prism is built on, as flake.lock pins it (flake.nix: inputs.primelibs).
+  primelibs,
   # More words for the Java that runs prism, after prism's own: `-Xmx2g`, say.
   extraJvmArgs ? [ ],
 }:
 
 let
-  # What the JVM loads at run time and finds by name: libbpf for the watcher, and what SDL's windows (prism.window)
-  # speak and draw with: Wayland and its keyboard, X11, OpenGL and EGL through glvnd, libdecor for title bars where
-  # the compositor draws none, and fontconfig for Skia's fonts. They are prebuilt libraries inside jars (LWJGL's SDL,
-  # Skia), with no run path of their own to find these by, so the wrapper puts these on the loader's path.
-  runtimeLibs = [
-    libbpf
-    libGL
-    wayland
-    libxkbcommon
-    libdecor
-    fontconfig
-    libx11
-    libxext
-    libxrender
-    libxtst
-    libxi
-    libxrandr
-    libxcursor
-  ];
+  # What the JVM loads at run time and finds by name: libbpf for the watcher, and what the libraries' windows speak
+  # and draw with, which the libraries say (primelibs' flake.nix: Wayland and its keyboard, X11, OpenGL and EGL
+  # through glvnd, libdecor, fontconfig). They are prebuilt libraries inside jars (LWJGL's SDL, Skia), with no run
+  # path of their own to find these by, so the wrapper puts these on the loader's path.
+  runtimeLibs = [ libbpf ] ++ primelibs.lib.runtimeLibs pkgs;
 
   # NixOS's graphics drivers (/run/opengl-driver/lib) first: glvnd finds NVIDIA's EGL and GL there by name, and
   # without them only Mesa's is found, which cannot drive an NVIDIA card.
@@ -87,6 +66,7 @@ stdenv.mkDerivation (finalAttrs: {
         (lib.fileset.maybeMissing ../.github)
         (lib.fileset.maybeMissing ../.envrc)
         (lib.fileset.maybeMissing ../.direnv)
+        (lib.fileset.maybeMissing ../.primelibs)
         (lib.fileset.maybeMissing ../.gradle)
         (lib.fileset.maybeMissing ../.kotlin)
         (lib.fileset.maybeMissing ../build)
@@ -94,6 +74,10 @@ stdenv.mkDerivation (finalAttrs: {
       ]
     );
   };
+
+  # The libraries, as the lock pins them, in a copy beside prism's own source that Gradle can build in: the build
+  # is told where by $PRIMELIBS, which settings.gradle.kts includes.
+  postUnpack = primelibs.lib.checkout { into = "$NIX_BUILD_TOP/primelibs"; };
 
   nativeBuildInputs = [
     gradle_9
@@ -104,7 +88,7 @@ stdenv.mkDerivation (finalAttrs: {
     data = ./deps.json;
   };
 
-  # The modules are compiled for Java 25 (gradle/libs.versions.toml), whichever Java runs Gradle: the one here is
+  # The modules are compiled for Java 25 (the libraries' gradle/libs.versions.toml), whichever Java runs Gradle: the one here is
   # nixpkgs', given to Gradle's toolchains, and none is fetched.
   gradleFlags = [
     "-Dfile.encoding=utf-8"
@@ -116,7 +100,7 @@ stdenv.mkDerivation (finalAttrs: {
   ];
 
   # The watcher is compiled by clang's BPF target; the wrapped clang adds hardening flags that target refuses.
-  env.PRISM_CLANG = "${llvmPackages.clang-unwrapped}/bin/clang";
+  env.PRIME_CLANG = "${llvmPackages.clang-unwrapped}/bin/clang";
 
   # The client is compiled ahead of time by GraalVM's native-image, which Gradle is told the place of.
   env.GRAALVM_HOME = "${graalvmPackages.graalvm-ce}";

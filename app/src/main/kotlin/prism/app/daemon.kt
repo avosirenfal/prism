@@ -22,16 +22,28 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
+import prime.cli.Args
+import prime.cli.Command
+import prime.cli.InputError
+import prime.cli.Outcome
+import prime.cli.ParamType
+import prime.dbus.Connection
+import prime.dbus.Opening
+import prime.macos.DiskAccess
+import prime.macos.FULL_DISK_ACCESS_REFUSED
+import prime.macos.FULL_DISK_ACCESS_SETTINGS
+import prime.macos.fullDiskAccess
+import prime.macos.protectedFolders
+import prime.platform.Os
+import prime.platform.OwnFolders
+import prime.stored.Loaded
+import prime.stored.Stored
+import prime.stored.orElse
 import prism.browser.Action
 import prism.browser.FolderWatcher
 import prism.browser.IndexSource
 import prism.browser.Search
 import prism.browser.watching
-import prism.cli.Args
-import prism.cli.Command
-import prism.cli.InputError
-import prism.cli.Outcome
-import prism.cli.ParamType
 import prism.daemon.Daemon
 import prism.daemon.DaemonSettings
 import prism.daemon.KeptCatalogue
@@ -40,8 +52,6 @@ import prism.daemon.LiveIndex
 import prism.daemon.LiveSearch
 import prism.daemon.Telling
 import prism.daemon.Upkeep
-import prism.dbus.Connection
-import prism.dbus.Opening
 import prism.desktop.asChildOfPrism
 import prism.desktop.macos.ApplicationSource
 import prism.index.ActivityLog
@@ -57,18 +67,9 @@ import prism.index.Unfollowed
 import prism.index.Usage
 import prism.index.UsageFile
 import prism.index.query.QueryText
-import prism.macos.DiskAccess
-import prism.macos.FULL_DISK_ACCESS_REFUSED
-import prism.macos.FULL_DISK_ACCESS_SETTINGS
-import prism.macos.fullDiskAccess
-import prism.macos.protectedFolders
-import prism.platform.Os
-import prism.platform.OwnFolders
 import prism.preferences.IndexUpkeep
 import prism.preferences.preferences
-import prism.shared.Loaded
-import prism.shared.Stored
-import prism.shared.orElse
+import prism.shared.PROGRAM
 import prism.thumbnails.Watching
 
 /**
@@ -691,7 +692,7 @@ object DaemonCommand : Command(
  * ([OwnFolders.state]): `$XDG_STATE_HOME/prism` (`~/.local/state/prism`) on Linux, `~/Library/Application
  * Support/prism` on macOS.
  */
-internal fun stateFolder(): Path = OwnFolders.of().state.path
+internal fun stateFolder(): Path = OwnFolders.of(PROGRAM).state.path
 
 /**
  * That this process is the one keeping an index's file: a lock on a file beside it, which the kernel lets go of when

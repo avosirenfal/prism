@@ -3,12 +3,12 @@ package prism.desktop.macos
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.name
+import prime.macos.MacMounts
+import prime.macos.MountFlag
+import prime.macos.contains
+import prime.platform.Mount
 import prism.desktop.Place
 import prism.desktop.Places
-import prism.macos.MacMounts
-import prism.macos.MountFlag
-import prism.macos.contains
-import prism.platform.Mount
 
 /**
  * The places a Mac's Finder offers: the home folder and the well-known folders in it (Desktop, Documents, Downloads,
@@ -56,4 +56,4 @@ class FinderPlaces(
 }
 
 /** What Finder calls the file or folder at [path], in the user's language ("Macintosh HD", "Schreibtisch"). */
-fun displayName(path: Path): String? = prism.macos.displayNameOf(path)
+fun displayName(path: Path): String? = prime.macos.displayNameOf(path)

@@ -1,7 +1,7 @@
 package prism.desktop
 
+import prime.platform.Os
 import prism.desktop.macos.QuickLookPictures
-import prism.platform.Os
 import prism.thumbnails.SystemPictures
 
 /**

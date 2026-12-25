@@ -1,27 +1,27 @@
 package prism.probe
 
-import prism.ebpf.Body
-import prism.ebpf.Counters
-import prism.ebpf.Expr
-import prism.ebpf.HookNaming
-import prism.ebpf.KernelFunction
-import prism.ebpf.KernelVersion
-import prism.ebpf.ProgramBuilder
-import prism.ebpf.Ptr
-import prism.ebpf.Record
-import prism.ebpf.Returned
-import prism.ebpf.RingBuffer
-import prism.ebpf.S32
-import prism.ebpf.U32
-import prism.ebpf.U64
-import prism.ebpf.convertedTo
-import prism.ebpf.declared
-import prism.ebpf.get
-import prism.ebpf.hasBits
-import prism.ebpf.isErrorOrNull
-import prism.ebpf.ne
-import prism.ebpf.of
-import prism.ebpf.shr
+import prime.ebpf.Body
+import prime.ebpf.Counters
+import prime.ebpf.Expr
+import prime.ebpf.HookNaming
+import prime.ebpf.KernelFunction
+import prime.ebpf.KernelVersion
+import prime.ebpf.ProgramBuilder
+import prime.ebpf.Ptr
+import prime.ebpf.Record
+import prime.ebpf.Returned
+import prime.ebpf.RingBuffer
+import prime.ebpf.S32
+import prime.ebpf.U32
+import prime.ebpf.U64
+import prime.ebpf.convertedTo
+import prime.ebpf.declared
+import prime.ebpf.get
+import prime.ebpf.hasBits
+import prime.ebpf.isErrorOrNull
+import prime.ebpf.ne
+import prime.ebpf.of
+import prime.ebpf.shr
 
 /*
  * The watcher: a hook on the way out of each VFS function that adds an entry to a directory or takes one away, which

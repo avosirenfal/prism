@@ -12,11 +12,11 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import prime.window.ClipOffer
+import prime.window.SystemClipboard
+import prime.window.Window
+import prime.window.application
 import prism.browser.Fixtures.picker
-import prism.window.ClipOffer
-import prism.window.SystemClipboard
-import prism.window.Window
-import prism.window.application
 
 /** What a notice says, selected with the pointer and copied with Ctrl+C, as text is anywhere. */
 class SelectionTest {

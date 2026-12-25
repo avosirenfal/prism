@@ -5,26 +5,26 @@ import java.nio.file.Path
 import kotlin.io.path.Path
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import prism.cli.Args
-import prism.cli.Category
-import prism.cli.Command
-import prism.cli.Group
-import prism.cli.InputError
-import prism.cli.Outcome
-import prism.cli.Param
-import prism.cli.ParamType
+import prime.cli.Args
+import prime.cli.Category
+import prime.cli.Command
+import prime.cli.Group
+import prime.cli.InputError
+import prime.cli.Outcome
+import prime.cli.Param
+import prime.cli.ParamType
+import prime.dbus.Connection
+import prime.dbus.Opening
+import prime.stored.Format
+import prime.stored.OnDisk
+import prime.stored.Writers
 import prism.client.Caller
 import prism.client.Request
-import prism.dbus.Connection
-import prism.dbus.Opening
 import prism.desktop.MimeType
 import prism.desktop.freedesktop.Freedesktop
 import prism.desktop.freedesktop.Xdg
 import prism.portal.pathOf
 import prism.portal.showInFileManager
-import prism.shared.Format
-import prism.shared.OnDisk
-import prism.shared.Writers
 
 /*
  * `prism portal`: prism as the desktop's file chooser and file manager (docs/portal.md). `serve` is the process that
@@ -123,7 +123,7 @@ object PortalShow : Command(
 	private val items =
 		arguments(
 			"ITEM",
-			ParamType("PATH|URI") { prism.cli.Parsed.Value(it) },
+			ParamType("PATH|URI") { prime.cli.Parsed.Value(it) },
 			help = "a path or a file:// URI (default your home folder)",
 		)
 	private val theme = themeOption()

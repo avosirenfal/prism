@@ -16,8 +16,8 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import prism.shared.PersistentMapSerializer
-import prism.shared.PersistentSetSerializer
+import prime.values.PersistentMapSerializer
+import prime.values.PersistentSetSerializer
 
 /**
  * A whole number of one kind, kept within its kind's bounds: there is none outside them, whatever it was made from (a

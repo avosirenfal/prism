@@ -7,7 +7,7 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
-import prism.shared.PersistentMapSerializer
+import prime.values.PersistentMapSerializer
 
 /*
  * What is asked of Linux's desktop alone. Written to the preferences file on every platform, as every preference is,

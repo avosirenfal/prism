@@ -9,8 +9,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.platform.Os
 import prism.index.query.QueryText
-import prism.platform.Os
 
 /**
  * What the index leaves out, as the user says it: rules that name a folder by its path or entries by a query, each

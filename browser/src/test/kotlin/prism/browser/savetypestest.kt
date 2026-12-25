@@ -7,8 +7,8 @@ import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import prime.stored.Loaded
 import prism.preferences.AppKey
-import prism.shared.Loaded
 
 /**
  * Choosing what a file is saved as: a filter found by typing what it is called or its extension, the name given the

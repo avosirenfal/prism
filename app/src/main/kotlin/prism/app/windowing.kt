@@ -4,18 +4,21 @@ import java.nio.file.Path
 import java.time.Instant
 import kotlin.io.path.Path
 import kotlin.io.path.isDirectory
+import prime.cli.Args
+import prime.cli.Command
+import prime.cli.Given
+import prime.cli.Param
+import prime.cli.ParamType
+import prime.cli.Parsed
+import prime.stored.Loaded
+import prime.stored.orElse
+import prime.window.activationToken
 import prism.browser.Action
 import prism.browser.BrowserState
 import prism.browser.Finder
 import prism.browser.IndexSource
 import prism.browser.Search
 import prism.browser.StaticFinder
-import prism.cli.Args
-import prism.cli.Command
-import prism.cli.Given
-import prism.cli.Param
-import prism.cli.ParamType
-import prism.cli.Parsed
 import prism.desktop.Activation
 import prism.desktop.ActivationToken
 import prism.desktop.Desktop
@@ -26,9 +29,6 @@ import prism.index.IndexRead
 import prism.index.Usage
 import prism.index.UsageFile
 import prism.preferences.Theme
-import prism.shared.Loaded
-import prism.shared.orElse
-import prism.window.activationToken
 
 /*
  * What the commands that open windows (`prism pick`, `prism explore`) take alike: the index Ctrl+Shift+F searches, the

@@ -5,7 +5,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
-import prism.platform.Os
+import prime.platform.Os
 
 /*
  * The environment of a program prism starts. A program started from a file manager is the user's, not the file

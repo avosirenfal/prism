@@ -1,8 +1,8 @@
 package prism.desktop.macos
 
 import java.nio.file.Path
-import prism.macos.QuickLook
-import prism.macos.UniformTypes
+import prime.macos.QuickLook
+import prime.macos.UniformTypes
 import prism.thumbnails.SystemPictures
 
 /**
@@ -31,7 +31,7 @@ object Packages {
 	fun holds(name: String): Boolean {
 		val extension = name.substringAfterLast('.', "").lowercase()
 
-		if (prism.platform.Os.current != prism.platform.Os.MacOS || extension.isEmpty() ||
+		if (prime.platform.Os.current != prime.platform.Os.MacOS || extension.isEmpty() ||
 			extension == name.lowercase()
 		)
 			return false

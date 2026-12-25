@@ -82,8 +82,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import kotlin.math.roundToInt
+import prime.window.WindowLocals
 import prism.preferences.Held
-import prism.window.WindowLocals
 
 /*
  * Menus, drawn (menu.kt has them as data). One component, [MenuPopup], draws any menu wherever it opens; the rest

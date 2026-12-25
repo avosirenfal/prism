@@ -5,12 +5,12 @@ import java.io.FileDescriptor
 import java.io.FileOutputStream
 import java.io.PrintStream
 import kotlin.system.exitProcess
-import prism.cli.Category
-import prism.cli.Group
-import prism.cli.execute
-import prism.linux.freedMemoryGivenBack
-import prism.platform.Os
-import prism.shared.Published
+import prime.cli.Category
+import prime.cli.Group
+import prime.cli.execute
+import prime.concurrent.Published
+import prime.linux.freedMemoryGivenBack
+import prime.platform.Os
 
 /**
  * The command line: every command, in its category, in the order `prism --help` lists them. `prism` with no command

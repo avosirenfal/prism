@@ -1,7 +1,7 @@
 package prism.calc
 
-import prism.parsing.Parsed
-import prism.parsing.Span
+import prime.parsing.Parsed
+import prime.parsing.Span
 
 /*
  * What the calculator makes of a text: read ([Grammar]), worked out ([evaluated]), and, for a text typed where it may

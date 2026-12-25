@@ -4,7 +4,7 @@ import java.nio.file.Path
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
-import prism.shared.Value
+import prime.values.Value
 
 /*
  * The machine's storage, as the System page shows it: what holds files, and how full it is.

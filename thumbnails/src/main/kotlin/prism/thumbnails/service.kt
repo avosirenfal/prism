@@ -21,8 +21,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import prism.shared.Guarded
-import prism.shared.Published
+import prime.concurrent.Guarded
+import prime.concurrent.Published
 
 /*
  * The thumbnails of one prism: found in the cache, made where they are not, and kept within their budget. Every window

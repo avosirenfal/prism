@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.stored.Loaded
 import prism.browser.BrowserTheme
 import prism.browser.Palette
 import prism.browser.renderedPng
@@ -47,7 +48,6 @@ import prism.preferences.MemoryPreferences
 import prism.preferences.PreferenceFormat
 import prism.preferences.Preferences
 import prism.preferences.preferences
-import prism.shared.Loaded
 import prism.thumbnails.Budget
 import prism.thumbnails.Ffmpeg
 import prism.thumbnails.Png

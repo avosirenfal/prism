@@ -9,6 +9,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.parsing.Span
+import prime.parsing.end
+import prime.parsing.map
 import prism.index.query.BodySyntax
 import prism.index.query.Case
 import prism.index.query.Depth
@@ -24,9 +27,6 @@ import prism.index.query.RegexOn
 import prism.index.query.Since
 import prism.index.query.ValueSyntax
 import prism.index.query.query
-import prism.parsing.Span
-import prism.parsing.end
-import prism.parsing.map
 
 /**
  * The search language's text, read: every example of it reads to the query the DSL builds for it; every text it can

@@ -9,9 +9,9 @@ import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import java.time.Instant
 import java.time.ZoneId
+import prime.platform.Os
 import prism.desktop.freedesktop.FreedesktopTrash
 import prism.desktop.macos.SystemTrash
-import prism.platform.Os
 
 /*
  * The user's trash, as their platform keeps it, so that what prism moves there is in the trash the desktop's own file

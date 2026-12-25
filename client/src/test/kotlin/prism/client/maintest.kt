@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import prism.cli.Ran
+import prime.cli.Ran
 
 /**
  * The client, as the program a shell starts: what it does itself, what it asks of the prism listening, and what it

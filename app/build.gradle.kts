@@ -1,5 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
-import prism.Host
+import prime.Host
 
 // prism itself: the command line (prism.app), the picker's and the explorer's windows, the index and its watcher. Compose Desktop's
 // application packaging, not Gradle's `application` plugin: Compose ships two different jars of one file name
@@ -7,13 +7,22 @@ import prism.Host
 // side and Compose's renames apart. `./gradlew :app:run --args="..."` runs it; `createDistributable` makes the
 // app image (with its own JRE) under build/compose/binaries.
 plugins {
-	id("prism.compose")
+	id("prime.compose")
 	// The app declares D-Bus messages of its own (its tests' now, the portal backend's to come).
 	id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 dependencies {
-	implementation(project(":cli"))
+	api("dev.primelibs:concurrent")
+	api("dev.primelibs:ebpf")
+	api("dev.primelibs:ebpf-loader")
+	api("dev.primelibs:linux")
+	api("dev.primelibs:platform")
+	api("dev.primelibs:stored")
+	api("dev.primelibs:window")
+	// What reads the compiled classes for a composable given something that is not a value (StabilityTest).
+	testImplementation(testFixtures("dev.primelibs:values"))
+	implementation("dev.primelibs:cli")
 	implementation(project(":client"))
 	implementation(project(":browser"))
 	implementation(project(":explorer"))
@@ -21,9 +30,9 @@ dependencies {
 	implementation(project(":daemon"))
 	implementation(project(":portal"))
 	// A Mac's own: its appearance, and the rest of what the app asks of the system there.
-	implementation(project(":macos"))
+	implementation("dev.primelibs:macos")
 
-	testImplementation(testFixtures(project(":dbus")))
+	testImplementation(testFixtures("dev.primelibs:dbus"))
 	testImplementation(libs.kotlinx.coroutines.test)
 }
 

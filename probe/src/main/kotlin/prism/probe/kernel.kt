@@ -1,19 +1,19 @@
 package prism.probe
 
-import prism.ebpf.Bytes
-import prism.ebpf.KernelFunction
-import prism.ebpf.KernelStruct
-import prism.ebpf.KernelVersion
-import prism.ebpf.Opaque
-import prism.ebpf.Parameter
-import prism.ebpf.Ptr
-import prism.ebpf.Returned
-import prism.ebpf.S32
-import prism.ebpf.Shape
-import prism.ebpf.U16
-import prism.ebpf.U32
-import prism.ebpf.U64
-import prism.ebpf.U8
+import prime.ebpf.Bytes
+import prime.ebpf.KernelFunction
+import prime.ebpf.KernelStruct
+import prime.ebpf.KernelVersion
+import prime.ebpf.Opaque
+import prime.ebpf.Parameter
+import prime.ebpf.Ptr
+import prime.ebpf.Returned
+import prime.ebpf.S32
+import prime.ebpf.Shape
+import prime.ebpf.U16
+import prime.ebpf.U32
+import prime.ebpf.U64
+import prime.ebpf.U8
 
 /*
  * The part of the kernel's VFS the watcher reads: the structures a change is described by, and the functions every

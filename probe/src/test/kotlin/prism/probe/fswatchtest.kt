@@ -6,9 +6,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import prism.ebpf.Btf
-import prism.ebpf.Clang
-import prism.ebpf.kernelCoverage
+import prime.ebpf.Btf
+import prime.ebpf.Clang
+import prime.ebpf.kernelCoverage
 
 /**
  * The watcher as declared: free of errors, compiled by clang as the build compiles it, and in agreement with the
@@ -59,7 +59,7 @@ class FsWatchTest {
 		assertEquals(304, layout.sizeBytes)
 		assertTrue(
 			layout.members.none {
-				it is prism.ebpf.Layout.Member.Padding
+				it is prime.ebpf.Layout.Member.Padding
 			},
 			"${layout.members}",
 		)

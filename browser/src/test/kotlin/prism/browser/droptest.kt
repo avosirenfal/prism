@@ -16,9 +16,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.window.DragKeys
 import prism.desktop.freedesktop.FreedesktopTrash
 import prism.desktop.freedesktop.XdgPlaces
-import prism.window.DragKeys
 
 /**
  * Files dropped on the browser: what a drop is made with no key held and with one; what the line under the listing says

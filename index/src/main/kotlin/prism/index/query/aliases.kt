@@ -5,7 +5,7 @@ import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
-import prism.shared.Value
+import prime.values.Value
 
 /*
  * The user's aliases: a name for a query written often, used in another by its name and an `@`. `projects@ prism/`,

@@ -39,17 +39,17 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
-import prism.window.DragKeys
-import prism.window.DragOver
-import prism.window.DragPicture
-import prism.window.DropEffect
-import prism.window.DropTarget
-import prism.window.Dropped
-import prism.window.LocalNativeWindow
-import prism.window.Outgoing
-import prism.window.Video
-import prism.window.dropTarget
-import prism.window.startDrag
+import prime.window.DragKeys
+import prime.window.DragOver
+import prime.window.DragPicture
+import prime.window.DropEffect
+import prime.window.DropTarget
+import prime.window.Dropped
+import prime.window.LocalNativeWindow
+import prime.window.Outgoing
+import prime.window.Video
+import prime.window.dropTarget
+import prime.window.startDrag
 
 /*
  * Files dragged out of the browser and dropped into it. A drag of the browser's own carries what it drags as itself

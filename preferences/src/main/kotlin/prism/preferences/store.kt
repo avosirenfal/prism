@@ -8,16 +8,17 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import prism.platform.OwnFolders
-import prism.shared.Format
-import prism.shared.Loaded
-import prism.shared.OnDisk
-import prism.shared.Parsed
-import prism.shared.Stored
+import prime.platform.OwnFolders
+import prime.stored.Format
+import prime.stored.Loaded
+import prime.stored.OnDisk
+import prime.stored.Parsed
+import prime.stored.Stored
+import prism.shared.PROGRAM
 
 /*
  * Where the preferences are kept, and how a change reaches every window. They are a value kept in a file
- * (prism.shared.Stored): the store holds what they are now as a state every window collects, and a change is made
+ * (prime.stored.Stored): the store holds what they are now as a state every window collects, and a change is made
  * through the store alone, which reads the file as it is, makes the change to that, writes it whole, and hands it
  * to every window. No window reads the file, and nothing reads it again because it changed. A process has one
  * store of the file, read once as it starts; a file changed by hand while prism runs is as it was written the next
@@ -128,7 +129,7 @@ object PreferenceFile {
 	 */
 	fun defaultFile(): Path =
 		OwnFolders
-			.of()
+			.of(PROGRAM)
 			.config.path
 			.resolve("preferences.json")
 

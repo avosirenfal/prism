@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.window.ScrollDirection
 import prism.browser.Action
 import prism.browser.BrowserTheme
 import prism.browser.Chord
@@ -63,7 +64,6 @@ import prism.preferences.Reach
 import prism.preferences.Role
 import prism.preferences.ScrollSpeed
 import prism.preferences.Spot
-import prism.shared.ScrollDirection
 
 /**
  * The bindings window as a player rebinds a game's keys: a binding clicked waits, and the next chord pressed, a key with

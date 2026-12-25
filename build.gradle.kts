@@ -2,5 +2,5 @@
 // root only lints. Nothing here reaches into a module, which is what lets Gradle configure and run them in
 // parallel and cache the configuration.
 plugins {
-	id("prism.ktlint")
+	id("prime.ktlint")
 }

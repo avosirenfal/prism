@@ -1,8 +1,8 @@
 package prism.index
 
 import java.nio.file.Path
-import prism.shared.Guarded
-import prism.shared.Published
+import prime.concurrent.Guarded
+import prime.concurrent.Published
 
 /**
  * An index and its file. Changes are made to the index in memory at once; the file is written when [write] is asked

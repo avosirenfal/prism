@@ -9,8 +9,8 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
-import prism.shared.PersistentMapSerializer
-import prism.shared.PersistentSetSerializer
+import prime.values.PersistentMapSerializer
+import prime.values.PersistentSetSerializer
 
 /** What a rule does with what it names: as the index's `Exclusion` is, kept here by its name. */
 @Serializable

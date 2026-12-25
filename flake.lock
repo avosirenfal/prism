@@ -16,9 +16,30 @@
         "type": "github"
       }
     },
+    "primelibs": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798171224,
+        "narHash": "sha256-nrUjZ+4JaxjhqwuTzQTK2+x2uU+miur1krOGO8rYhsA=",
+        "owner": "avosirenfal",
+        "repo": "primelibs",
+        "rev": "c2bc18681d8a32bdaf6fc866ff9efe01cb6b3e6f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "avosirenfal",
+        "repo": "primelibs",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "primelibs": "primelibs"
       }
     }
   },

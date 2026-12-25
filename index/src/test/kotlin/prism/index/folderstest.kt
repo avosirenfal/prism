@@ -11,6 +11,12 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
+import prime.linux.Fd
+import prime.linux.orThrow
+import prime.linux.statx
+import prime.platform.Dev
+import prime.platform.KernelDev
+import prime.platform.Mount
 import prism.index.query.Aliases
 import prism.index.query.Flag
 import prism.index.query.Problem
@@ -19,12 +25,6 @@ import prism.index.query.QueryText
 import prism.index.query.Term
 import prism.index.query.Test.Folders
 import prism.index.query.Test.Is
-import prism.linux.Fd
-import prism.linux.orThrow
-import prism.linux.statx
-import prism.platform.Dev
-import prism.platform.KernelDev
-import prism.platform.Mount
 
 /**
  * What a query of folder terms finds ([Query.aimed]): the folders themselves where nothing is asked of an entry, and

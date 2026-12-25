@@ -2,8 +2,8 @@ package prism.index
 
 import java.nio.file.Path
 import kotlin.io.path.Path
-import prism.platform.Mount
-import prism.platform.Os
+import prime.platform.Mount
+import prime.platform.Os
 
 /**
  * A directory the index leaves out, with everything in it, written as a person writes one:

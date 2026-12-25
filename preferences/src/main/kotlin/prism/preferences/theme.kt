@@ -1,7 +1,7 @@
 package prism.preferences
 
 import kotlinx.serialization.Serializable
-import prism.platform.Os
+import prime.platform.Os
 
 /**
  * Which palette every window is drawn in: the light one, the dark one, or whichever the desktop's colour scheme asks

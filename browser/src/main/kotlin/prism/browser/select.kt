@@ -56,7 +56,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.collections.immutable.PersistentList
-import prism.window.WindowLocals
+import prime.window.WindowLocals
 
 /*
  * A choice of one of many, as a desktop's drop-down list: a control that shows what is chosen, and a list that opens

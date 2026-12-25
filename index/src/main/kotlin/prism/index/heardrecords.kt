@@ -4,7 +4,7 @@ import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout
 import java.time.Instant
-import prism.platform.KernelDev
+import prime.platform.KernelDev
 
 /*
  * The changes the index monitor keeps ([ActivityLog]), as records in memory outside the JVM's heap: so that a log of

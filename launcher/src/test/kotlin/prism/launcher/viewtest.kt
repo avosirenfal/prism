@@ -42,6 +42,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.window.OpenWindow
+import prime.window.OpenWindows
 import prism.browser.BrowserTheme
 import prism.browser.Category
 import prism.browser.Finder
@@ -56,8 +58,6 @@ import prism.index.Indexer
 import prism.index.Searched
 import prism.index.query.Own
 import prism.index.query.Query
-import prism.window.OpenWindow
-import prism.window.OpenWindows
 
 /**
  * The launcher drawn and worked as a user works it: typed into, moved through with the arrows, and what is chosen

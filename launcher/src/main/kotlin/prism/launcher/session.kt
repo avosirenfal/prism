@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import prime.concurrent.Guarded
+import prime.values.Handle
+import prime.window.OpenWindows
 import prism.browser.Category
 import prism.browser.Change
 import prism.browser.ChangeResult
@@ -28,9 +31,6 @@ import prism.index.Searched
 import prism.index.query.Aliases
 import prism.index.query.Query
 import prism.preferences.LauncherPreferences
-import prism.shared.Guarded
-import prism.shared.Handle
-import prism.window.OpenWindows
 
 /*
  * The launcher running: its state as it changes, and what its reducer asks for carried out. Applications are started

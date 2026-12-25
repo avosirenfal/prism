@@ -5,13 +5,13 @@ import java.time.Instant
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prime.window.OpenWindow
 import prism.browser.ActionMenu
 import prism.desktop.Application
 import prism.index.query.Aliases
 import prism.index.query.Own
 import prism.index.query.Query
 import prism.preferences.LauncherPreferences
-import prism.window.OpenWindow
 
 /*
  * What the launcher does with what happens to it: a pure function from a state and an event to the next state and

@@ -6,6 +6,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
+import prime.values.Value
 import prism.browser.Count
 import prism.browser.HitRead
 import prism.browser.On
@@ -25,7 +26,6 @@ import prism.preferences.TextSearchSpec
 import prism.preferences.ThenSpec
 import prism.preferences.WaySpec
 import prism.preferences.WhenSpec
-import prism.shared.Value
 
 /*
  * An action and a text search as their windows edit them: every part as it is typed, so that what is half typed (a

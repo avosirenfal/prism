@@ -13,10 +13,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
+import prime.macos.UniformType
 import prism.desktop.MimeType
 import prism.desktop.Place
 import prism.desktop.TrashFor
-import prism.macos.UniformType
 
 /**
  * A Mac's desktop: how a uniform type is said as a MIME type (on any platform), and on a Mac the system itself

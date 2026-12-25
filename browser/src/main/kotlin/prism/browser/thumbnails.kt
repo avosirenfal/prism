@@ -30,13 +30,14 @@ import org.jetbrains.skia.MipmapMode
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 import org.jetbrains.skia.makeFromFileName
+import prime.concurrent.Guarded
+import prime.platform.OwnFolders
 import prism.desktop.Desktop
 import prism.desktop.SessionEnvironment
 import prism.desktop.systemPictures
-import prism.platform.OwnFolders
 import prism.preferences.PreferenceStore
 import prism.preferences.preferences
-import prism.shared.Guarded
+import prism.shared.PROGRAM
 import prism.thumbnails.Encoded
 import prism.thumbnails.Extent
 import prism.thumbnails.Ffmpeg
@@ -394,7 +395,7 @@ fun thumbnailsFor(
 	watching: Watching,
 	usage: Path? =
 		OwnFolders
-			.of()
+			.of(PROGRAM)
 			.state.path
 			.resolve("thumbnails.used"),
 	report: (String, Throwable) -> Unit = { _, _ -> },

@@ -70,8 +70,8 @@ there), makes buffers in a memfd that Skia draws into, and attaches, damages and
 using a buffer again once the compositor has let it go. On X11, SDL is told to give its shared-memory image to the X
 server as it is, rather than first trying a GPU renderer.
 
-Which one is found by a hidden OpenGL window, asked for its renderer's name. `PRISM_DRAWING=gpu` or `cpu` (or
-`-Dprism.window.drawing=`) says otherwise. OpenGL's library is loaded once, before that window, and kept for as long
+Which one is found by a hidden OpenGL window, asked for its renderer's name. `PRIME_DRAWING=gpu` or `cpu` (or
+`-Dprime.window.drawing=`) says otherwise. OpenGL's library is loaded once, before that window, and kept for as long
 as windows are drawn with it, rather than unloaded with the hidden window and loaded again for the first real one, as
 SDL would.
 
@@ -276,7 +276,7 @@ and each platform makes of it what it has:
 | Windows, when prism is on it | a topmost tool window, in no taskbar |
 
 `WindowRole.Normal`, the default, is a window as the platform has them. Which a window turned out to be is
-`NativeWindow.overlaid`, and `PRISM_WINDOW_LOG=1` says it as each is made, with why where it is a window after all.
+`NativeWindow.overlaid`, and `PRIME_WINDOW_LOG=1` says it as each is made, with why where it is a window after all.
 The decision is one function of the role, the platform and what the compositor has (`surfaceFor`), made before any
 window is, and tested without either (`RoleTest`).
 
@@ -360,7 +360,7 @@ Whether it is asked for at all is decided before the window is made, from the pl
 compositing manager owns the selection one takes (`_NET_WM_CM_S0`, asked of libX11 directly): `mayBeClear`. Whether
 it was got is read back from the pixels the window ended up with (`Pixels.alpha`: the alpha bits of the OpenGL
 context, the format of the buffers): `backdropOf`. So `NativeWindow.backdrop` is `Clear` only where a pixel left
-unpainted really shows what is behind it, and what draws in the window can believe it. `PRISM_WINDOW_LOG=1` says how
+unpainted really shows what is behind it, and what draws in the window can believe it. `PRIME_WINDOW_LOG=1` says how
 each window that asked turned out, and why where it is opaque:
 
 ```
@@ -381,7 +381,7 @@ xcompmgr, where it is clear drawn by OpenGL and opaque drawn on the CPU.
 ## When a window stutters
 
 A window stutters when its thread is kept from the next frame: by its own work, or by the whole process being stopped
-for a moment (Java collecting garbage). `PRISM_STALL_LOG=12` has every turn of the windows' loop that took longer
+for a moment (Java collecting garbage). `PRIME_STALL_LOG=12` has every turn of the windows' loop that took longer
 than that many milliseconds said on standard error, with what each part of it took:
 
 ```
@@ -395,7 +395,7 @@ comparison a turn.
 
 ## When no window opens
 
-`PRISM_WINDOW_LOG=1` says on standard error which display server SDL speaks to, what OpenGL's renderer is (or that
+`PRIME_WINDOW_LOG=1` says on standard error which display server SDL speaks to, what OpenGL's renderer is (or that
 there is none), how windows are drawn, and with what. A window that cannot be drawn at all fails, with SDL's reason,
 as any window that fails does (above), rather than staying empty: a Wayland window shows nothing until it is given a
 buffer.

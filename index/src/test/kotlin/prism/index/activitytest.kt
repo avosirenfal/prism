@@ -6,8 +6,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import prism.platform.Dev
-import prism.platform.KernelDev
+import prime.platform.Dev
+import prime.platform.KernelDev
 
 class ActivityTest {
 	/** The time the log is told it is, in milliseconds; moved on by the tests. */

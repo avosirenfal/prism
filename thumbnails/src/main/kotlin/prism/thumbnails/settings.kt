@@ -11,8 +11,8 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.json.JsonElement
-import prism.shared.PersistentListSerializer
-import prism.shared.PersistentSetSerializer
+import prime.values.PersistentListSerializer
+import prime.values.PersistentSetSerializer
 
 /*
  * What the user has set of thumbnails, as the preferences keep it: where they are kept, how much may be, how large

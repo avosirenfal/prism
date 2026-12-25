@@ -593,7 +593,10 @@ class TextTest {
 				mapOf("line" to "12", "column" to "5", "text" to "", "query" to "").toPersistentMap(),
 			)
 
-		fun words(application: prism.desktop.Application, exists: (Path) -> Boolean = { false }) =
+		fun words(
+			application: prism.desktop.Application,
+			exists: (Path) -> Boolean = { false },
+		) =
 			Editor.told(application, exists)?.launch("the editor", filling, Path.of("/f"))?.let {
 				it.job.invocations
 					.single()
@@ -634,8 +637,8 @@ class TextTest {
 
 		// Each platform has its own editors, so two can share a program's name: `xed` is Linux Mint's editor, and
 		// what opens a file in Xcode.
-		val mac = Editor.known(prism.platform.Os.MacOS)
-		val linux = Editor.known(prism.platform.Os.Linux)
+		val mac = Editor.known(prime.platform.Os.MacOS)
+		val linux = Editor.known(prime.platform.Os.Linux)
 		val xcode = Path.of("/Applications/Xcode.app")
 		val xed = xcode.resolve("Contents/Developer/usr/bin/xed")
 

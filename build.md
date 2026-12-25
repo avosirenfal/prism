@@ -31,7 +31,13 @@ GraalVM for the client):
 nix develop
 ```
 
-Without Nix, the build needs a JDK to run Gradle, which fetches JDK 25 for the modules itself. On Linux it also needs
+The shell also puts the libraries prism is built on ([primelibs](https://github.com/avosirenfal/primelibs)), at the
+revision `flake.lock` pins, in `.primelibs` at the top of the checkout, and names that in `$PRIMELIBS`: Gradle
+builds them from there, with prism. To build against a checkout of the libraries that is being worked on, enter the
+shell with it named (`PRIMELIBS=~/src/primelibs nix develop`).
+
+Without Nix, the build needs a checkout of primelibs beside prism's (`../primelibs`, or wherever `$PRIMELIBS`
+says), and a JDK to run Gradle, which fetches JDK 25 for the modules itself. On Linux it also needs
 a clang with the BPF target, and libbpf at run time (`sudo apt-get install clang libbpf1` on Debian or Ubuntu). On a
 Mac it needs nothing more.
 

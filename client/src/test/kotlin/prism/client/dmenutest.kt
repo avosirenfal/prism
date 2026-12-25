@@ -15,11 +15,11 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import prism.cli.Invocation
-import prism.cli.Outcome
-import prism.cli.Ran
-import prism.cli.execute
-import prism.cli.invocation
+import prime.cli.Invocation
+import prime.cli.Outcome
+import prime.cli.Ran
+import prime.cli.execute
+import prime.cli.invocation
 
 /**
  * `prism dmenu`, as the program that reads the lines and asks: what its options are read as, what it asks the prism

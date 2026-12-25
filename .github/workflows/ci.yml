@@ -11,6 +11,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The libraries prism is built on, at the revision flake.lock pins, where the shell would put them. While that
+      # repository is private, PRIMELIBS_TOKEN is a token that reads it.
+      - name: Which primelibs
+        id: primelibs
+        run: echo "rev=$(jq -r .nodes.primelibs.locked.rev flake.lock)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: avosirenfal/primelibs
+          ref: ${{ steps.primelibs.outputs.rev }}
+          path: .primelibs
+          token: ${{ secrets.PRIMELIBS_TOKEN || github.token }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -25,8 +36,12 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang libbpf1 dbus-daemon dbus-bin libglib2.0-bin systemd
       - name: Build and test
         run: ./gradlew build --no-daemon
+        env:
+          PRIMELIBS: ${{ github.workspace }}/.primelibs
       - name: Draw the picker
         run: ./gradlew :picker:test -Pbrowser.screenshots=build/shots --no-daemon
+        env:
+          PRIMELIBS: ${{ github.workspace }}/.primelibs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -41,6 +56,17 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      # The libraries prism is built on, at the revision flake.lock pins, where the shell would put them. While that
+      # repository is private, PRIMELIBS_TOKEN is a token that reads it.
+      - name: Which primelibs
+        id: primelibs
+        run: echo "rev=$(jq -r .nodes.primelibs.locked.rev flake.lock)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: avosirenfal/primelibs
+          ref: ${{ steps.primelibs.outputs.rev }}
+          path: .primelibs
+          token: ${{ secrets.PRIMELIBS_TOKEN || github.token }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -48,9 +74,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build
         run: ./gradlew assemble testClasses --no-daemon
-      # What is macOS's own, against the system itself; and what stands apart from any platform.
+        env:
+          PRIMELIBS: ${{ github.workspace }}/.primelibs
+      # What is macOS's own, against the system itself; and what stands apart from any platform: the libraries'
+      # (primelibs' ffi, platform and macos), run from prism's build, which includes theirs.
       - name: Test macOS's own
-        run: ./gradlew :ffi:test :platform:test :macos:test --no-daemon
+        run: ./gradlew :primelibs:ffi:test :primelibs:platform:test :primelibs:macos:test --no-daemon
+        env:
+          PRIMELIBS: ${{ github.workspace }}/.primelibs
+
+  # The three jobs below build with Nix, which fetches the libraries as the flake's input: while that repository is
+  # private, they need Nix given a token that reads it (`access-tokens` in its settings).
 
   # What is published for a Linux with no Nix: prism's jars, a Java to run them and the statically linked client, in
   # one archive, built by the flake (nix/package-portable.nix) and kept with the run.

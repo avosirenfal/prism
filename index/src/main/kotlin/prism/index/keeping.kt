@@ -1,7 +1,7 @@
 package prism.index
 
 import kotlin.time.Duration
-import prism.platform.Os
+import prime.platform.Os
 
 /*
  * How an index is kept as the disk changes, as whoever shows it says it: what follows the changes as they happen,

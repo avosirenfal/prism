@@ -6,6 +6,7 @@ import java.time.Instant
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prime.window.OpenWindow
 import prism.browser.Category
 import prism.desktop.Application
 import prism.desktop.ApplicationAction
@@ -17,7 +18,6 @@ import prism.index.query.QueryText
 import prism.index.query.ReadQuery
 import prism.index.query.completing
 import prism.preferences.LauncherPreferences
-import prism.window.OpenWindow
 
 /*
  * The launcher, as one immutable value: what is typed, what is installed, what was found for what is typed, and which

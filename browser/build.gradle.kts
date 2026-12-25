@@ -2,7 +2,7 @@
 // from one state to the next, a composable view of it, and a session that runs the effects the reducer asks for
 // against a disk (browser.source), an index, and the desktop.
 plugins {
-	id("prism.compose")
+	id("prime.compose")
 	`java-test-fixtures`
 }
 
@@ -23,6 +23,13 @@ tasks.test {
 }
 
 dependencies {
+	// How often and how lately a thing was used (Uses), which is prism's own.
+	api(project(":shared"))
+	api("dev.primelibs:concurrent")
+	api("dev.primelibs:linux")
+	api("dev.primelibs:platform")
+	api("dev.primelibs:stored")
+	api("dev.primelibs:values")
 	// The index the picker searches (Ctrl+Shift+F), and its search language.
 	api(project(":index"))
 	// The desktop's file types, applications and places, and the user's preferences (pins, bindings).
@@ -32,13 +39,13 @@ dependencies {
 	// "Paste as file" saves it as.
 	implementation(project(":markup"))
 	// FSEvents, which says what changed in a folder shown on a Mac (the JVM's watcher there only polls).
-	implementation(project(":macos"))
+	implementation("dev.primelibs:macos")
 	// Native functions as typed Kotlin functions: libX11's.
-	implementation(project(":ffi"))
+	implementation("dev.primelibs:ffi")
 	// A session's states and outcome are coroutines' flows and deferreds.
 	api(libs.kotlinx.coroutines.core)
 	// The windows the browser is drawn in, and their clipboard and drag and drop: SDL's, native on every platform.
-	api(project(":window"))
+	api("dev.primelibs:window")
 
 	// Compose's own test harness: the picker composed headless, and pressed and typed at as a user would.
 	@OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)

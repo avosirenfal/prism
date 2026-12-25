@@ -27,12 +27,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
+import prime.values.Handle
 import prism.desktop.Trashed
 import prism.desktop.asChildOfPrism
 import prism.index.Given
 import prism.index.Index
 import prism.index.given
-import prism.shared.Handle
 
 /*
  * Places: what a window shows that is not a folder on disk (docs/menus.md). A place is listed by a command, once: it

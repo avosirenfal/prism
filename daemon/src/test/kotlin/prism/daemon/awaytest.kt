@@ -18,6 +18,12 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.linux.Fd
+import prime.linux.orThrow
+import prime.linux.statx
+import prime.platform.Dev
+import prime.platform.KernelDev
+import prime.platform.Mount
 import prism.index.FileId
 import prism.index.IgnoreRules
 import prism.index.Index
@@ -26,12 +32,6 @@ import prism.index.Name
 import prism.index.Volume
 import prism.index.VolumeId
 import prism.index.Where
-import prism.linux.Fd
-import prism.linux.orThrow
-import prism.linux.statx
-import prism.platform.Dev
-import prism.platform.KernelDev
-import prism.platform.Mount
 
 /**
  * File systems that come and go under a live index: one unmounted has its tree kept, whatever takes its entries out

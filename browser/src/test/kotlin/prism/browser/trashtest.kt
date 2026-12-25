@@ -15,14 +15,14 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.platform.Dev
+import prime.platform.KernelDev
+import prime.platform.Mount
 import prism.desktop.TrashFor
 import prism.desktop.Trashed
 import prism.desktop.freedesktop.Bin
 import prism.desktop.freedesktop.FreedesktopTrash
 import prism.desktop.freedesktop.MountTable
-import prism.platform.Dev
-import prism.platform.KernelDev
-import prism.platform.Mount
 
 /**
  * The trash of each mount, as the freedesktop.org specification lays them out: the home trash for what is on its mount,
@@ -33,7 +33,7 @@ class TrashTest {
 	@TempDir
 	lateinit var root: Path
 
-	private val uid = prism.linux.uid()
+	private val uid = prime.linux.uid()
 
 	private val home get() = root.resolve("home")
 	private val homeTrash get() = home.resolve(".local/share/Trash")

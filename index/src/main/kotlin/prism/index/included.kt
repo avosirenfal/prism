@@ -1,7 +1,7 @@
 package prism.index
 
 import java.nio.file.Path
-import prism.platform.Os
+import prime.platform.Os
 
 /*
  * Places the index holds though the rules leave out a folder above them: each read as a root of its own, which a scan

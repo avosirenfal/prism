@@ -7,8 +7,8 @@ import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.Serializable
-import prism.shared.Guarded
-import prism.shared.Snapshot
+import prime.concurrent.Guarded
+import prime.stored.Snapshot
 import prism.shared.Used
 
 /*

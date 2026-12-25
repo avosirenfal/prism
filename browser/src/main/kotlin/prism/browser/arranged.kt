@@ -3,7 +3,7 @@ package prism.browser
 import androidx.compose.runtime.Immutable
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
-import prism.platform.Os
+import prime.platform.Os
 import prism.preferences.Held
 import prism.preferences.ListingKind
 import prism.preferences.MenuKey

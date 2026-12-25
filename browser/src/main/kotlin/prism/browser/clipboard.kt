@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
-import prism.window.ClipOffer
-import prism.window.SystemClipboard
+import prime.window.ClipOffer
+import prime.window.SystemClipboard
 
 /*
  * Files on the clipboard, as the desktop's file managers put them there, so a file copied here pastes in any of them and

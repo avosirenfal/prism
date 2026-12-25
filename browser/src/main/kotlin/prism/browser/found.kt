@@ -9,6 +9,9 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
+import prime.concurrent.Published
+import prime.values.Handle
+import prime.values.Value
 import prism.index.ActivityLog
 import prism.index.Exclusion
 import prism.index.Exclusions
@@ -38,9 +41,6 @@ import prism.preferences.ColumnId
 import prism.preferences.Excluded
 import prism.preferences.Excluding
 import prism.preferences.Order
-import prism.shared.Handle
-import prism.shared.Published
-import prism.shared.Value
 import prism.index.Kind as EntryKind
 
 /*

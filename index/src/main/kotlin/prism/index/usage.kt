@@ -10,11 +10,11 @@ import java.time.Duration
 import java.time.Instant
 import java.util.zip.CRC32C
 import kotlinx.collections.immutable.toPersistentMap
-import prism.shared.Format
-import prism.shared.Loaded
-import prism.shared.OnDisk
-import prism.shared.Parsed
-import prism.shared.Stored
+import prime.stored.Format
+import prime.stored.Loaded
+import prime.stored.OnDisk
+import prime.stored.Parsed
+import prime.stored.Stored
 import prism.shared.Used
 import prism.shared.Uses
 

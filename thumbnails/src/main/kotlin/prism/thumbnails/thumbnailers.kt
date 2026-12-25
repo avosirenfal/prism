@@ -17,9 +17,9 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import prism.shared.PersistentListSerializer
-import prism.shared.PersistentSetSerializer
-import prism.shared.Value
+import prime.values.PersistentListSerializer
+import prime.values.PersistentSetSerializer
+import prime.values.Value
 
 /*
  * The programs that make thumbnails. One is a command line and the files it is for, by the extensions of their names

@@ -8,18 +8,18 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
+import prime.concurrent.Published
+import prime.macos.Bundle
+import prime.macos.BundlePath
+import prime.macos.Catalogue
+import prime.macos.KeptBundles
+import prime.macos.Revision
+import prime.macos.UniformTypes
 import prism.desktop.Application
 import prism.desktop.ApplicationAction
 import prism.desktop.Applications
 import prism.desktop.MimeType
-import prism.macos.Bundle
-import prism.macos.BundlePath
-import prism.macos.Catalogue
-import prism.macos.KeptBundles
-import prism.macos.Revision
-import prism.macos.UniformTypes
-import prism.shared.Published
-import prism.macos.Applications as LaunchServices
+import prime.macos.Applications as LaunchServices
 
 /*
  * The applications of a Mac: the bundles in the folders applications are installed in, each as its Info.plist says

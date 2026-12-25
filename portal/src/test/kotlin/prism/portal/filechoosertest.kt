@@ -19,14 +19,14 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
-import prism.dbus.AnyVariant
-import prism.dbus.Connection
-import prism.dbus.Method
-import prism.dbus.ObjectPath
-import prism.dbus.PrivateBus
-import prism.dbus.Reply
-import prism.dbus.method
-import prism.dbus.orThrow
+import prime.dbus.AnyVariant
+import prime.dbus.Connection
+import prime.dbus.Method
+import prime.dbus.ObjectPath
+import prime.dbus.PrivateBus
+import prime.dbus.Reply
+import prime.dbus.method
+import prime.dbus.orThrow
 
 /**
  * The file chooser and the file manager, served on a bus of the tests' own and called as the portal calls them: by
@@ -167,8 +167,8 @@ class FileChooserTest {
 		}
 	}
 
-	private fun <T> prism.dbus.Decoded<T>.orThrow(): T =
-		(this as prism.dbus.Decoded.Read).value
+	private fun <T> prime.dbus.Decoded<T>.orThrow(): T =
+		(this as prime.dbus.Decoded.Read).value
 
 	@Test
 	fun savingIsAskedWithANameAFolderAndTheFileSavedOverAndManyWithTheirNames() {

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.stored.Loaded
 
 /** What is used, how much and how lately ([Uses]): the weight, what is kept of a full store, and its file. */
 class FrecencyTest {

@@ -65,12 +65,12 @@ import androidx.compose.ui.window.PopupProperties
 import java.nio.file.Path
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prime.window.WindowLocals
 import prism.index.query.Problem
 import prism.index.query.QueryHelp
 import prism.index.query.QueryText
 import prism.index.query.ReadQuery
 import prism.index.query.Role
-import prism.window.WindowLocals
 import prism.preferences.Role as WindowRole
 
 /*

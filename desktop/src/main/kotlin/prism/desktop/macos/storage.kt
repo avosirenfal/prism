@@ -5,6 +5,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prime.macos.MacMounts
+import prime.macos.MountFlag
+import prime.macos.contains
+import prime.platform.Mount
 import prism.desktop.Boot
 import prism.desktop.Part
 import prism.desktop.Reached
@@ -13,10 +17,6 @@ import prism.desktop.Storage
 import prism.desktop.StorageReader
 import prism.desktop.Store
 import prism.desktop.StoreKind
-import prism.macos.MacMounts
-import prism.macos.MountFlag
-import prism.macos.contains
-import prism.platform.Mount
 
 /*
  * A Mac's storage, as the System page shows it: each volume Finder shows, and how full it is.

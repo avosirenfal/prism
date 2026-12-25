@@ -58,7 +58,7 @@ import androidx.compose.ui.window.PopupProperties
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
-import prism.window.WindowLocals
+import prime.window.WindowLocals
 
 /*
  * How prism's windows are laid out, as parts that space themselves: a page and its sections; a card, which sets a line
