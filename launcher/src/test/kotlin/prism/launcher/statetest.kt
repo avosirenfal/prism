@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.keys.Chord
 import prism.browser.Category
 import prism.index.query.Own
 import prism.preferences.LauncherPreferences
@@ -708,5 +709,5 @@ class LauncherStateTest {
 	}
 
 	private fun chord(text: String) =
-		prism.browser.Chord.parse(text) ?: error("“$text” is not a chord")
+		prime.keys.Chord.parse(text) ?: error("“$text” is not a chord")
 }

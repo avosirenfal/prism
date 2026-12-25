@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.keys.Bindings
 import prime.ui.Menu
 import prime.ui.MenuAnchor
 import prime.ui.MenuEntry
@@ -998,7 +999,7 @@ class PlacesTest {
 				it.then(BrowserEvent.Activated(it.row("src").id))
 			}
 		val chosen = inside.then(BrowserEvent.Clicked(inside.row("main.c").id, Click.Only))
-		val bindings = Bindings.of(prism.preferences.Preferences())
+		val bindings = browserBindings(prism.preferences.Preferences())
 
 		kept(
 			"archive-menu-of-a-file",

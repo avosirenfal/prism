@@ -44,6 +44,10 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.withContext
+import prime.keys.Bindings
+import prime.keys.Chord
+import prime.keys.isPrimaryPressed
+import prime.keys.mouseChords
 import prime.macos.Dock
 import prime.platform.Os
 import prime.ui.Edits
@@ -65,17 +69,14 @@ import prime.window.LocalScrollDirection
 import prime.window.NativeWindow
 import prime.window.Window
 import prime.window.WindowRole
-import prism.browser.Bindings
 import prism.browser.BrowserEvent
-import prism.browser.Chord
 import prism.browser.HostedBrowser
 import prism.browser.HostedWindow
 import prism.browser.IndexReading
 import prism.browser.LocalIndexReading
 import prism.browser.LocalJumpPause
 import prism.browser.LocalThumbnails
-import prism.browser.isPrimaryPressed
-import prism.browser.mouseChords
+import prism.browser.browserBindings
 import prism.browser.sidebarOf
 import prism.browser.toClipboard
 import prism.browser.zoomedByWheel
@@ -468,7 +469,7 @@ private fun LauncherSettingsWindow(
 			},
 			onClose = onClose,
 			mouseChords = chords,
-			keys = remember(applied) { Bindings.of(applied) },
+			keys = remember(applied) { browserBindings(applied) },
 			onUndo = { stepped(edits.undo(settings)) },
 			onRedo = { stepped(edits.redo(settings)) },
 		)

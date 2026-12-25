@@ -6,6 +6,11 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.keys.Bindable
+import prime.keys.Bindings
+import prime.keys.Chord
+import prime.keys.Keyboard
+import prime.keys.Trigger
 import prism.preferences.Preferences
 
 /**
@@ -38,7 +43,7 @@ class BindingsTest {
 
 	@Test
 	fun aWindowsActionActsFromAnywhereOnlyForAChordNoTextFieldTypes() {
-		val bindings = Bindings.DEFAULT
+		val bindings = DEFAULT_BINDINGS
 
 		assertEquals(Action.SearchIndex, bindings.window(chord("Ctrl+Shift+F")))
 		// Shift+F types an F, in a field and into the listing's own search by letters: it is nothing's chord.
@@ -70,7 +75,7 @@ class BindingsTest {
 				.binding(Action.Back.name, listOf("Mouse Back"))
 				.binding(Action.Refresh.name, emptyList())
 				.binding("NoLongerAnAction", listOf("Ctrl+Q"))
-		val bindings = Bindings.of(preferences)
+		val bindings = browserBindings(preferences)
 
 		assertEquals(Action.SearchIndex, bindings.window(chord("Ctrl+Space")))
 		assertNull(bindings.window(chord("Ctrl+Shift+F")))
@@ -85,14 +90,14 @@ class BindingsTest {
 			),
 			bindings.differences(),
 		)
-		assertEquals(emptyMap<String, List<String>>(), Bindings.DEFAULT.differences())
+		assertEquals(emptyMap<String, List<String>>(), DEFAULT_BINDINGS.differences())
 	}
 
 	@Test
 	fun aChordWrittenTwiceForAnActionIsOneOfItsChords() {
 		// A preferences file written by hand: the same chord twice, once in another case.
 		val bindings =
-			Bindings.of(
+			browserBindings(
 				Preferences.DEFAULT.binding(
 					Action.Refresh.name,
 					listOf("F5", "Ctrl+R", "F5", "ctrl+r"),
@@ -104,7 +109,7 @@ class BindingsTest {
 
 	@Test
 	fun aChordDoesOneThing() {
-		val bindings = Bindings.DEFAULT
+		val bindings = DEFAULT_BINDINGS
 
 		assertEquals(listOf(Action.Refresh), bindings.clashes(Action.SearchIndex, chord("F5")))
 		assertTrue(bindings.clashes(Action.Refresh, chord("F5")).isEmpty())

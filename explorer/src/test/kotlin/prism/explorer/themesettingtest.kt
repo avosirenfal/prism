@@ -12,9 +12,9 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import prime.appearance.Theme
 import prime.ui.PrimeTheme
 import prism.preferences.Preferences
-import prism.preferences.Theme
 
 /**
  * The theme, which is one setting chosen in two windows: the preferences' Display page and the launcher's settings.

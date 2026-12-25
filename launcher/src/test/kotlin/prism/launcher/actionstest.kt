@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.keys.Chord
 import prime.window.OpenWindow
 import prism.browser.Category
 import prism.index.query.Own
@@ -421,8 +422,8 @@ class LauncherActionsTest {
 	@Test
 	fun showingActionsIsAKeyOfTheLaunchersLikeAnyOther() {
 		val defaults = launcherBindings()
-		val right = prism.browser.Chord.parse("Right")!!
-		val other = prism.browser.Chord.parse("Ctrl+O")!!
+		val right = prime.keys.Chord.parse("Right")!!
+		val other = prime.keys.Chord.parse("Ctrl+O")!!
 
 		assertEquals(LauncherAction.ShowActions, defaults.action(right))
 		// The right arrow types nothing, so the page that binds the launcher's keys takes it.

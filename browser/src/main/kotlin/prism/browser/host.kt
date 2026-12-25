@@ -12,6 +12,8 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import prime.keys.Chord
+import prime.keys.mouseChords
 import prime.ui.Palette
 import prime.ui.PrimeTheme
 import prime.ui.TitleBarTone

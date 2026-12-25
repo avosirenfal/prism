@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.keys.Bindings
 import prime.ui.LocalMotion
 import prime.ui.PrimeTheme
 import prism.desktop.freedesktop.FreedesktopTrash
@@ -102,7 +103,7 @@ class TextViewTest {
 			running[0] = session
 			PrimeTheme {
 				CompositionLocalProvider(
-					LocalBindings provides Bindings.of(preferences),
+					LocalBindings provides browserBindings(preferences),
 					LocalMotion provides false,
 				) { SessionBrowser(session) }
 			}

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prime.keys.Chord
 import prime.ui.Divider
 import prime.ui.Glyph
 import prime.ui.GlyphIcon

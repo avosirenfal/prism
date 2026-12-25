@@ -10,13 +10,14 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.keys.Bindable
+import prime.keys.Bindings
+import prime.keys.Chord
 import prime.ui.ScrollSpeed
 import prime.window.ScrollDirection
 import prism.browser.Action
-import prism.browser.Bindable
-import prism.browser.Bindings
 import prism.browser.Bound
-import prism.browser.Chord
+import prism.browser.DEFAULT_BINDINGS
 import prism.browser.Sidebar
 import prism.desktop.Place
 import prism.desktop.TerminalChoice
@@ -94,7 +95,7 @@ class SettingsTest {
 
 	@Test
 	fun aChordPressedWhereOneIsAwaitedIsBoundThereAndTakenFromWhateverHadIt() {
-		val start = Rebinding(Bindings.DEFAULT)
+		val start = Rebinding(DEFAULT_BINDINGS)
 
 		// Nothing awaited, nothing pressed is taken.
 		assertEquals(start, start.pressed(chord("F5")))
@@ -142,7 +143,7 @@ class SettingsTest {
 
 	@Test
 	fun thePageListensForAChordToBindOrAShortcutToFindAndNeverBoth() {
-		val start = Rebinding(Bindings.DEFAULT)
+		val start = Rebinding(DEFAULT_BINDINGS)
 
 		assertFalse(start.listening)
 
@@ -186,15 +187,15 @@ class SettingsTest {
 	fun anActionResetHasItsDefaultsBackTakenFromWhateverHasThemMeanwhile() {
 		val swapped =
 			Rebinding(
-				Bindings.DEFAULT,
+				DEFAULT_BINDINGS,
 			).awaiting(first(Action.ToggleHidden)).pressed(chord("F5"))
 
 		val reset = swapped.reset(Action.Refresh)
 
 		assertEquals(Action.Refresh.defaults, reset.bindings.of(Action.Refresh))
 		assertEquals(emptyList<Chord>(), reset.bindings.of(Action.ToggleHidden))
-		assertEquals(Bindings.DEFAULT, reset.reset(Action.ToggleHidden).bindings)
-		assertEquals(Bindings.DEFAULT, swapped.resetAll().bindings)
+		assertEquals(DEFAULT_BINDINGS, reset.reset(Action.ToggleHidden).bindings)
+		assertEquals(DEFAULT_BINDINGS, swapped.resetAll().bindings)
 	}
 
 	@Test

@@ -7,6 +7,8 @@ import kotlinx.collections.immutable.toPersistentMap
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import prime.keys.Chord
+import prime.keys.Keyboard
 import prism.desktop.Place
 import prism.preferences.AppKey
 import prism.preferences.Builtin

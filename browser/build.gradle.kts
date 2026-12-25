@@ -47,6 +47,8 @@ dependencies {
 	// The windows the browser is drawn in, and their clipboard and drag and drop: SDL's, native on every platform.
 	api("dev.primelibs:window")
 	api("dev.primelibs:ui")
+	// Chords, and what each is bound to, as the libraries keep them; the browser's own actions are bound with them.
+	api("dev.primelibs:keys")
 
 	// Compose's own test harness: the picker composed headless, and pressed and typed at as a user would.
 	@OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)

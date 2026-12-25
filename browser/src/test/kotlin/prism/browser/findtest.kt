@@ -19,6 +19,9 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.keys.Bindable
+import prime.keys.Bindings
+import prime.keys.Chord
 import prime.ui.Menu
 import prime.ui.MenuAnchor
 import prime.ui.MenuEntry
@@ -888,7 +891,7 @@ class FindTest {
 
 	@Test
 	fun showingActionsIsAChordOfTheSearchWindowsAloneAndTheUsersToBindAgain() {
-		val bindings = Bindings.DEFAULT
+		val bindings = DEFAULT_BINDINGS
 		val right = Chord.parse("Right")!!
 
 		assertEquals(Action.ShowActions, bindings.search(right))

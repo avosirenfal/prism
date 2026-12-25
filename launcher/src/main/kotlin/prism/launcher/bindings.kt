@@ -1,11 +1,12 @@
 package prism.launcher
 
-import prism.browser.Bindable
-import prism.browser.Bindings
-import prism.browser.Chord
-import prism.browser.KeyGroup
-import prism.browser.Keyboard
-import prism.browser.defaultChords
+import prime.keys.Bindable
+import prime.keys.Bindings
+import prime.keys.Chord
+import prime.keys.KeyGroup
+import prime.keys.Keyboard
+import prime.keys.Scope
+import prime.keys.defaultChords
 import prism.preferences.LauncherPreferences
 
 /*
@@ -13,6 +14,12 @@ import prism.preferences.LauncherPreferences
  * bound others. They are bindings as the browser's are ([Bindings]), so the same page rebinds them; kept in the
  * launcher's own preferences, each action by its name, written as a chord is shown (`Ctrl+Enter`, `Cmd+Enter` on a Mac).
  */
+
+/**
+ * The launcher's window, whose keyboard is always in its field: a key that types a character is the field's, whatever
+ * it is bound to.
+ */
+val LAUNCHER = Scope.Modal("launcher", types = true, said = null)
 
 /** The groups the launcher's actions are listed in. */
 object LauncherGroups {
@@ -49,6 +56,7 @@ enum class LauncherAction(
 	;
 
 	override val key: String get() = name
+	override val scope: Scope get() = LAUNCHER
 
 	/** The chords that do it by default on [keyboard]: a Mac's own where it has them, and these otherwise. */
 	override fun defaultsOn(keyboard: Keyboard): List<Chord> {

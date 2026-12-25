@@ -4,6 +4,7 @@ import java.nio.file.Path
 import java.time.Instant
 import kotlin.io.path.Path
 import kotlin.io.path.isDirectory
+import prime.appearance.Theme
 import prime.cli.Args
 import prime.cli.Command
 import prime.cli.Given
@@ -28,7 +29,6 @@ import prism.index.IndexFile
 import prism.index.IndexRead
 import prism.index.Usage
 import prism.index.UsageFile
-import prism.preferences.Theme
 
 /*
  * What the commands that open windows (`prism pick`, `prism explore`) take alike: the index Ctrl+Shift+F searches, the

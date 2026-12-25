@@ -5,6 +5,8 @@ import java.nio.file.Path
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prime.keys.Bindable
+import prime.keys.Bindings
 import prime.ui.Held
 import prime.ui.Menu
 import prime.ui.MenuBuilder
@@ -61,7 +63,7 @@ sealed interface Target {
 fun contextMenuOf(
 	state: BrowserState,
 	target: Target,
-	bindings: Bindings = Bindings.DEFAULT,
+	bindings: Bindings = DEFAULT_BINDINGS,
 	world: World = World.Bare(state.home),
 	held: Set<Held> = emptySet(),
 ): Menu<BrowserEvent> {
@@ -226,7 +228,7 @@ private fun ownActions(
 fun textMenuOf(
 	state: BrowserState,
 	row: TextRow,
-	bindings: Bindings = Bindings.DEFAULT,
+	bindings: Bindings = DEFAULT_BINDINGS,
 	world: World = World.Bare(state.home),
 ): Menu<BrowserEvent> {
 	val text = state.text ?: return Menu(persistentListOf())
@@ -779,7 +781,7 @@ private fun spaceSlots(
  */
 fun appMenuOf(
 	state: BrowserState,
-	bindings: Bindings = Bindings.DEFAULT,
+	bindings: Bindings = DEFAULT_BINDINGS,
 ): Menu<BrowserEvent> =
 	menu {
 		item(
@@ -955,7 +957,7 @@ const val PINNED_SEARCH = "Pinned search"
  */
 fun resultsMenuOf(
 	results: Location.Results,
-	bindings: Bindings = Bindings.DEFAULT,
+	bindings: Bindings = DEFAULT_BINDINGS,
 ): Menu<BrowserEvent> =
 	menu {
 		item(

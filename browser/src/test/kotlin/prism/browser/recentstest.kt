@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.keys.Bindings
 import prime.stored.orElse
 import prime.ui.LocalMotion
 import prime.ui.MenuEntry
@@ -1531,7 +1532,7 @@ class RecentsTest {
 			contextMenuOf(
 				exploring,
 				Target.Rows(listOf(exploring.rows[new]!!).toPersistentList()),
-				Bindings.of(Preferences()),
+				browserBindings(Preferences()),
 			)
 
 		val items = menu.entries.filterIsInstance<MenuEntry.Item<BrowserEvent>>()
@@ -1554,7 +1555,7 @@ class RecentsTest {
 			contextMenuOf(
 				revealed,
 				Target.Rows(revealed.chosenRows.toPersistentList()),
-				Bindings.of(Preferences()),
+				browserBindings(Preferences()),
 			).entries
 				.filterIsInstance<MenuEntry.Item<BrowserEvent>>()
 				.any { it.label == "Show in folder" },
@@ -1611,7 +1612,7 @@ class RecentsTest {
 				running[0] = session
 				PrimeTheme {
 					CompositionLocalProvider(
-						LocalBindings provides Bindings.of(Preferences()),
+						LocalBindings provides browserBindings(Preferences()),
 						LocalMotion provides false,
 					) { SessionBrowser(session) }
 				}

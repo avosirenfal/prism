@@ -29,6 +29,7 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonElement
+import prime.appearance.Theme
 import prime.ui.ScrollSpeed
 import prime.ui.Typography
 import prime.values.PersistentListSerializer

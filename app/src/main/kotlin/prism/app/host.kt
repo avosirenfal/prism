@@ -33,6 +33,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
+import prime.appearance.Appearance
+import prime.appearance.Theme
 import prime.cli.Args
 import prime.cli.Command
 import prime.cli.InputError
@@ -81,7 +83,6 @@ import prism.portal.own
 import prism.portal.serveFileChooser
 import prism.portal.serveFileManager
 import prism.preferences.PreferenceStore
-import prism.preferences.Theme
 import prism.shared.PROGRAM
 import prism.thumbnails.Watching
 import prism.browser.Request as Wanted
@@ -430,7 +431,7 @@ internal class Windows(
 
 		Appearance.follow(themeOf(hosting.theme, preferences)).use { appearance ->
 			application(APP_ID) {
-				val palette by appearance.palettes.collectAsState(appearance.first)
+				val palette by appearance.palettes.collectAsState(appearance.opening)
 				val scope = rememberCoroutineScope()
 
 				val explorer =

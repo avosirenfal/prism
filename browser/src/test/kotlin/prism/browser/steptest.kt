@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.keys.MouseButton
+import prime.keys.mouseButtonOf
 import prism.browser.Fixtures.home
 import prism.browser.Fixtures.picker
 import prism.desktop.Trashed

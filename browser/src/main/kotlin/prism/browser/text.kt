@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
+import prime.keys.Chord
 import prime.platform.Os
 import prime.ui.InkedLine
 import prime.ui.inked

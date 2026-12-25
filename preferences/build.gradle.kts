@@ -16,6 +16,8 @@ dependencies {
 	api("dev.primelibs:window")
 	// The font of each part of a window, how far the wheel scrolls and an order rearranged are the components' own.
 	api("dev.primelibs:ui")
+	// The theme: light, dark, or the desktop's, as the libraries follow it.
+	api("dev.primelibs:appearance")
 	api(libs.kotlinx.serialization.json)
 	api(libs.kotlinx.coroutines.core)
 	// The terminal chosen is the desktop's description of one (prism.desktop.TerminalChoice), written here.

@@ -69,6 +69,8 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import prime.keys.Bindings
+import prime.keys.Chord
 import prime.ui.ActionMenuLayer
 import prime.ui.ActionMenuPanel
 import prime.ui.Divider
@@ -86,8 +88,6 @@ import prime.ui.Space
 import prime.ui.Spinner
 import prime.window.Backdrop
 import prime.window.LocalNativeWindow
-import prism.browser.Bindings
-import prism.browser.Chord
 import prism.browser.KeyHint
 import prism.browser.KindIcon
 import prism.browser.LocalIndexReading

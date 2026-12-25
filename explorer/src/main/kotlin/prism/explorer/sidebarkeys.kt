@@ -31,6 +31,7 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
+import prime.keys.Chord
 import prime.ui.Card
 import prime.ui.Chip
 import prime.ui.Divider
@@ -42,7 +43,6 @@ import prime.ui.LocalType
 import prime.ui.Radius
 import prime.ui.Space
 import prism.browser.Bound
-import prism.browser.Chord
 import prism.browser.Clash
 import prism.browser.Keymap
 import prism.browser.Sidebar

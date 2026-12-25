@@ -2,6 +2,10 @@ package prism.app
 
 import kotlinx.coroutines.runBlocking
 import prime.cli.Command
+import prime.keys.Chord
+import prime.keys.Keyboard
+import prime.keys.ModifierKey
+import prime.keys.Trigger
 import prime.macos.AppEvents
 import prime.macos.Dock
 import prime.macos.HotKey
@@ -10,10 +14,6 @@ import prime.macos.HotKeyRegistered
 import prime.macos.KEYBOARD_SETTINGS
 import prime.macos.MacKeys
 import prime.macos.spotlightHolds
-import prism.browser.Chord
-import prism.browser.Keyboard
-import prism.browser.ModifierKey
-import prism.browser.Trigger
 import prism.explorer.ExplorerWindow
 import prism.preferences.DEFAULT_HOT_KEY
 

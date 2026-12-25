@@ -144,6 +144,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import prime.keys.Bindings
+import prime.keys.Chord
+import prime.keys.Keyboard
+import prime.keys.isPrimaryPressed
 import prime.ui.Act
 import prime.ui.ButtonRow
 import prime.ui.CellText

@@ -32,14 +32,16 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.keys.Bindable
+import prime.keys.Bindings
+import prime.keys.Chord
 import prime.ui.Palette
 import prime.ui.PrimeTheme
 import prime.ui.renderedPng
 import prism.browser.Action
-import prism.browser.Bindable
-import prism.browser.Bindings
-import prism.browser.Chord
+import prism.browser.DEFAULT_BINDINGS
 import prism.browser.KeyGroups
+import prism.browser.browserBindings
 import prism.browser.renderedPng
 import prism.desktop.Application
 import prism.launcher.LauncherAction
@@ -123,21 +125,21 @@ class KeysTest {
 						}.toPersistentMap(),
 			)
 
-		assertEquals(Bindings.of(shared), Bindings.of(shared, Role.Picker))
+		assertEquals(browserBindings(shared), browserBindings(shared, Role.Picker))
 
 		val own =
 			shared.copy(
 				pickerBindings = mapOf("Up" to listOf("Ctrl+U")).toPersistentMap(),
 			)
 
-		val picker = Bindings.of(own, Role.Picker)
+		val picker = browserBindings(own, Role.Picker)
 
 		// Its own: what an explorer's say of Back is nothing to it, and what it does not do, it has no key for.
 		assertEquals(Action.Back.defaults, picker.of(Action.Back))
 		assertEquals(listOf(chord("Ctrl+U")), picker.of(Action.Up))
 		assertEquals(Action.PICKING, picker.actions)
 		assertFalse(Action.NewWindow in picker.actions)
-		assertEquals(listOf(chord("Ctrl+B")), Bindings.of(own).of(Action.Back))
+		assertEquals(listOf(chord("Ctrl+B")), browserBindings(own).of(Action.Back))
 
 		// In the window: switched on, they start as the explorer's are there; changed, they are written apart.
 		val settings = Settings(shared, keys = KeyTab.Picker)
@@ -209,7 +211,7 @@ class KeysTest {
 		// An explorer's take any: a letter acts from the listing, where nothing is typed.
 		assertEquals(
 			listOf(chord("K")),
-			Rebinding(Bindings.DEFAULT)
+			Rebinding(DEFAULT_BINDINGS)
 				.awaiting(first(Action.Refresh))
 				.pressed(chord("K"))
 				.bindings

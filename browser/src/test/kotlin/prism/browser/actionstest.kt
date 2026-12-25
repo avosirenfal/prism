@@ -14,6 +14,9 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.keys.Bindable
+import prime.keys.Bindings
+import prime.keys.Chord
 import prime.ui.Menu
 import prime.ui.MenuEntry
 import prism.browser.Fixtures.home
@@ -475,7 +478,7 @@ class ActionsTest {
 			contextMenuOf(
 				state,
 				rowsOf(state, "notes.md"),
-				Bindings.of(Preferences(), actions = state.actions),
+				browserBindings(Preferences(), actions = state.actions),
 				Known(),
 			)
 
@@ -548,7 +551,7 @@ class ActionsTest {
 	fun aUsersActionIsBoundLikeAnyOtherAndItsChordIsThePreferencesToChange() {
 		val actions = read(mine)
 		val upper = Custom(actions["upper"]!!)
-		val defaults = Bindings.of(Preferences(), actions = actions)
+		val defaults = browserBindings(Preferences(), actions = actions)
 
 		assertEquals(listOf(Chord.parse("Ctrl+U")), defaults.of(upper))
 		assertEquals(listOf<Bindable>(upper), defaults.listings(Chord.parse("Ctrl+U")!!))
@@ -558,11 +561,10 @@ class ActionsTest {
 		assertEquals(mapOf("action:upper" to listOf("F8")), rebound.differences())
 		assertEquals(
 			listOf(Chord.parse("F8")),
-			Bindings
-				.of(
-					Preferences(bindings = rebound.differences()),
-					actions = actions,
-				).of(upper),
+			browserBindings(
+				Preferences(bindings = rebound.differences()),
+				actions = actions,
+			).of(upper),
 		)
 	}
 

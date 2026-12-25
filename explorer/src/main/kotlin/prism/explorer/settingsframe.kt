@@ -35,6 +35,9 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import prime.keys.Bindings
+import prime.keys.Chord
+import prime.keys.isPrimaryPressed
 import prime.ui.Act
 import prime.ui.ButtonRow
 import prime.ui.Dims
@@ -45,9 +48,8 @@ import prime.ui.LocalPalette
 import prime.ui.LocalType
 import prime.ui.Space
 import prism.browser.Action
-import prism.browser.Bindings
-import prism.browser.Chord
-import prism.browser.isPrimaryPressed
+import prism.browser.DEFAULT_BINDINGS
+import prism.browser.leftover
 
 /*
  * What every window of settings is: its pages listed down the left, the one chosen beside them, and along the bottom
@@ -83,7 +85,7 @@ internal fun <P> SettingsFrame(
 	onApply: () -> Unit,
 	onClose: () -> Unit,
 	mouseChords: Flow<Chord> = emptyFlow(),
-	keys: Bindings = Bindings.DEFAULT,
+	keys: Bindings = DEFAULT_BINDINGS,
 	onUndo: () -> Unit = {},
 	onRedo: () -> Unit = {},
 	filter: FocusRequester = remember { FocusRequester() },

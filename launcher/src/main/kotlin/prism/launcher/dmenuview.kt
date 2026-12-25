@@ -19,14 +19,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.flow.map
+import prime.keys.Bindings
+import prime.keys.Chord
 import prime.ui.Divider
 import prime.ui.EmptyState
 import prime.ui.Glyph
 import prime.ui.ResultList
 import prime.ui.ResultText
 import prime.ui.Scaled
-import prism.browser.Bindings
-import prism.browser.Chord
 
 /*
  * A dmenu drawn: the launcher's window with the lines it was given in place of what the launcher finds. The field,

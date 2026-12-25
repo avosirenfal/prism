@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.keys.Bindings
+import prime.keys.Chord
 import prime.ui.AnsiColor
 import prime.ui.Held
 import prime.ui.Ink
@@ -1440,7 +1442,7 @@ class TextTest {
 
 		val actions = Actions.read(listOf(Actions.SHIPPED, own), installed = world::installed)
 		val folder = exploring(actions = actions)
-		val bindings = Bindings.of(prism.preferences.Preferences(), actions = actions)
+		val bindings = browserBindings(prism.preferences.Preferences(), actions = actions)
 		val search = actions.search("text.search")!!
 
 		assertEquals(emptyList<Broken>(), actions.broken)
@@ -2071,7 +2073,8 @@ class TextTest {
 			)
 
 		val found = opened.then(BrowserEvent.TextTyped("class"))
-		val bindings = Bindings.of(prism.preferences.Preferences(), actions = folder.actions)
+		val bindings =
+			browserBindings(prism.preferences.Preferences(), actions = folder.actions)
 		val text = found.text!!
 		val far = TextRowId.Line(root.resolve("linux/files.kt"), 0)
 		val scrolled =

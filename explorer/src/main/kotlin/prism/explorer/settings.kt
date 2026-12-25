@@ -9,6 +9,10 @@ import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import prime.appearance.Theme
+import prime.keys.Bindable
+import prime.keys.Bindings
+import prime.keys.Chord
 import prime.ui.Edits
 import prime.ui.Held
 import prime.ui.ScrollSpeed
@@ -17,13 +21,11 @@ import prime.values.Value
 import prime.window.ScrollDirection
 import prism.browser.Action
 import prism.browser.Actions
-import prism.browser.Bindable
-import prism.browser.Bindings
 import prism.browser.Bound
-import prism.browser.Chord
 import prism.browser.Clash
 import prism.browser.Keymap
 import prism.browser.Sidebar
+import prism.browser.browserBindings
 import prism.desktop.TerminalChoice
 import prism.preferences.ClipMarks
 import prism.preferences.DateFormat
@@ -42,7 +44,6 @@ import prism.preferences.Role
 import prism.preferences.Rows
 import prism.preferences.Scales
 import prism.preferences.TerminalChoiceSerializer
-import prism.preferences.Theme
 import prism.preferences.WhenSpec
 
 /*
@@ -324,10 +325,10 @@ data class Settings(
 	/** Which program the Programs page shows. */
 	val programs: ProgramTab = ProgramTab.Terminal,
 	/** An explorer's keys, and a picker's where pickers have none of their own. */
-	val rebinding: Rebinding = Rebinding(Bindings.of(base)),
+	val rebinding: Rebinding = Rebinding(browserBindings(base)),
 	/** A picker's own keys; null where an explorer's are a picker's too. */
 	val picking: Rebinding? =
-		base.pickerBindings?.let { Rebinding(Bindings.of(base, Role.Picker)) },
+		base.pickerBindings?.let { Rebinding(browserBindings(base, Role.Picker)) },
 	/** Whose keys the bindings page shows. */
 	val keys: KeyTab = KeyTab.Explorer,
 	/** Quick access, as its keys are bound here: the pins', and the drives'. */
@@ -555,8 +556,8 @@ data class Settings(
 			else
 				field(current)
 
-		val bindings = rebinding.bindings.takeIf { it != Bindings.of(base) }?.differences()
-		val pickersWere = base.pickerBindings?.let { Bindings.of(base, Role.Picker) }
+		val bindings = rebinding.bindings.takeIf { it != browserBindings(base) }?.differences()
+		val pickersWere = base.pickerBindings?.let { browserBindings(base, Role.Picker) }
 
 		return current
 			.copy(

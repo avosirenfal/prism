@@ -29,6 +29,8 @@ dependencies {
 	implementation(project(":index"))
 	implementation(project(":daemon"))
 	implementation(project(":portal"))
+	// Which palette the windows are drawn in follows the theme and the desktop, as the libraries do.
+	implementation("dev.primelibs:appearance")
 	// A Mac's own: its appearance, and the rest of what the app asks of the system there.
 	implementation("dev.primelibs:macos")
 

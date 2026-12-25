@@ -53,6 +53,12 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
+import prime.keys.Bindable
+import prime.keys.Chord
+import prime.keys.KeyGroup
+import prime.keys.Keyboard
+import prime.keys.ModifierKey
+import prime.keys.mouseChords
 import prime.ui.Act
 import prime.ui.ButtonRow
 import prime.ui.Card
@@ -71,12 +77,6 @@ import prime.ui.Tip
 import prime.ui.ToolButton
 import prime.ui.rememberChanger
 import prime.window.WindowLocals
-import prism.browser.Bindable
-import prism.browser.Chord
-import prism.browser.KeyGroup
-import prism.browser.Keyboard
-import prism.browser.ModifierKey
-import prism.browser.mouseChords
 import prime.ui.Page as PageLayout
 
 /*
@@ -370,7 +370,7 @@ private fun FindShortcut(chord: Chord?, onPressed: (Chord) -> Unit, onClose: () 
 						.background(
 							palette.sunken,
 							RoundedCornerShape(bottomStart = Radius.large, bottomEnd = Radius.large),
-						).mouseChords(onPressed)
+						).mouseChords(onChord = onPressed)
 						.padding(horizontal = Space.l, vertical = Space.m)
 						.testTag("mouse-shortcut"),
 					verticalAlignment = Alignment.CenterVertically,

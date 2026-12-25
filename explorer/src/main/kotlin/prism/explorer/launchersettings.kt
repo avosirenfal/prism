@@ -31,6 +31,9 @@ import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import prime.appearance.Theme
+import prime.keys.Bindings
+import prime.keys.Chord
 import prime.ui.Card
 import prime.ui.Changer
 import prime.ui.Edits
@@ -45,15 +48,13 @@ import prime.ui.Stepper
 import prime.ui.Switch
 import prime.ui.rememberChanger
 import prime.ui.rememberPart
-import prism.browser.Bindings
-import prism.browser.Chord
+import prism.browser.DEFAULT_BINDINGS
 import prism.desktop.Application
 import prism.launcher.LocalIconImages
 import prism.launcher.launcherBindings
 import prism.preferences.LauncherPreferences
 import prism.preferences.Preferences
 import prism.preferences.Scales
-import prism.preferences.Theme
 import prism.preferences.least
 import prism.preferences.most
 import prism.preferences.plus
@@ -183,7 +184,7 @@ fun LauncherSettingsView(
 	onApply: () -> Unit,
 	onClose: () -> Unit,
 	mouseChords: Flow<Chord> = emptyFlow(),
-	keys: Bindings = Bindings.DEFAULT,
+	keys: Bindings = DEFAULT_BINDINGS,
 	onUndo: () -> Unit = {},
 	onRedo: () -> Unit = {},
 ) {

@@ -65,6 +65,7 @@ import androidx.compose.ui.window.PopupProperties
 import java.nio.file.Path
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import prime.keys.Chord
 import prime.ui.Act
 import prime.ui.ActionMenuLayer
 import prime.ui.ActionMenuPanel

@@ -14,6 +14,8 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.writeBytes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import prime.appearance.Appearance
+import prime.appearance.Theme
 import prime.cli.Args
 import prime.cli.Command
 import prime.cli.Given
@@ -54,7 +56,6 @@ import prism.index.IndexFile
 import prism.index.IndexRead
 import prism.index.UsageFile
 import prism.preferences.Role
-import prism.preferences.Theme
 import prism.preferences.preferences
 import prism.browser.Outcome as Ended
 
@@ -199,7 +200,7 @@ object PickCommand : Command(
 
 		Appearance.follow(themeOf(theme, services.preferences)).use { appearance ->
 			application(APP_ID) {
-				val palette by appearance.palettes.collectAsState(appearance.first)
+				val palette by appearance.palettes.collectAsState(appearance.opening)
 				val scope = rememberCoroutineScope()
 				val session = remember { Session(first, services, scope) }
 				val state by session.state.collectAsState()
@@ -273,7 +274,7 @@ object SnapshotCommand : Command(
 
 	override fun run(args: Args): Outcome {
 		val themes = themeOf(picking.theme(args), preferencesHere)
-		val palette = Appearance.follow(themes).use { it.first }
+		val palette = Appearance.follow(themes).use { it.opening }
 
 		val png =
 			renderedPng(

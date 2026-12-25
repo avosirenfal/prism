@@ -36,6 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
+import prime.keys.Chord
+import prime.keys.mouseChords
 import prime.ui.Act
 import prime.ui.ButtonRow
 import prime.ui.Chip

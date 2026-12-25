@@ -615,7 +615,7 @@ Most mice have two buttons at the side, back and forward. They go back and forwa
 wherever the pointer is over it.
 
 The window gives Compose each button as the platform names it, so they arrive as Compose's own Back and Forward, and
-a sideways scroll (a tilted wheel, a touchpad) as a scroll (`mouseChords`, `browser/mousebuttons.kt`).
+a sideways scroll (a tilted wheel, a touchpad) as a scroll (`mouseChords`, primelibs' `keys`).
 
 ## Searching the index
 

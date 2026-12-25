@@ -60,6 +60,7 @@ import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import prime.keys.isPrimaryPressed
 import prime.ui.Act
 import prime.ui.ButtonRow
 import prime.ui.Chip
@@ -82,7 +83,6 @@ import prime.ui.felt
 import prime.ui.tabular
 import prime.values.Value
 import prism.browser.LocalDateFormat
-import prism.browser.isPrimaryPressed
 import prism.index.ActKind
 import prism.index.Activity
 import prism.index.ActivityLog

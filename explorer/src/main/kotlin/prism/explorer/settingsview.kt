@@ -62,6 +62,13 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import prime.appearance.Theme
+import prime.keys.Bindable
+import prime.keys.Bindings
+import prime.keys.Chord
+import prime.keys.Keyboard
+import prime.keys.Scope
+import prime.keys.mouseChords
 import prime.ui.Act
 import prime.ui.ButtonRow
 import prime.ui.Card
@@ -113,25 +120,20 @@ import prime.window.WindowLocals
 import prism.browser.Action
 import prism.browser.Actions
 import prism.browser.BindLayer
-import prism.browser.Bindable
-import prism.browser.Bindings
 import prism.browser.Bound
-import prism.browser.Chord
 import prism.browser.Commands
 import prism.browser.Editor
 import prism.browser.EditorOption
 import prism.browser.Finder
 import prism.browser.IndexSource
-import prism.browser.Keyboard
 import prism.browser.Keymap
 import prism.browser.Notice
 import prism.browser.ProcessCommands
-import prism.browser.Scope
 import prism.browser.Sidebar
 import prism.browser.World
+import prism.browser.browserBindings
 import prism.browser.clipCopy
 import prism.browser.clipCut
-import prism.browser.mouseChords
 import prism.desktop.SessionEnvironment
 import prism.desktop.TerminalChoice
 import prism.desktop.TerminalCommand
@@ -152,7 +154,6 @@ import prism.preferences.Order
 import prism.preferences.Role
 import prism.preferences.Rows
 import prism.preferences.Sort
-import prism.preferences.Theme
 import prime.ui.Page as PageLayout
 
 /*
@@ -212,7 +213,7 @@ fun SettingsView(
 	environment: (String) -> String? = SessionEnvironment::get,
 ) {
 	// The keys as they are applied, not as the bindings page is changing them.
-	val bindings = remember(settings.base) { Bindings.of(settings.base) }
+	val bindings = remember(settings.base) { browserBindings(settings.base) }
 	val filter = remember { FocusRequester() }
 	// What every page changes the settings by, made to them as they are when each change is: the same one for as long
 	// as the window is open, so a page is not composed again for every change to settings it does not show.

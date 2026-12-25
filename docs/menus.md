@@ -605,7 +605,7 @@ Places themselves are not edited here: a place's listing command is written in t
 | `browser/places.kt` | what a row is, a place's tree, what a command prints read into it, and running commands |
 | `browser/acting.kt` | the reducer's part: an action asked, confirmed and done; a place gone about; the way out and in |
 | `browser/menus.kt` | prism's own entries, with ids, and the user's among them |
-| `browser/bindings.kt` | `Bindable`: prism's actions and the user's, bound alike |
+| `browser/bindings.kt` | prism's actions and the user's, each a `Bindable` (primelibs' `keys`), bound alike |
 | `explorer/explorer.kt` | a window on a place, and the folder picker a question opens |
 | `explorer/acting.kt` | the catalogue the pages list: where each comes from, whether it is on, what it wants; and what a change writes |
 | `explorer/actionform.kt` | an action and a search as their windows edit them, and what is said of each in words |

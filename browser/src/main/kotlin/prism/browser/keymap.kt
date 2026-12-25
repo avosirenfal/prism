@@ -5,6 +5,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import java.nio.file.Path
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import prime.keys.Bindable
+import prime.keys.Bindings
+import prime.keys.Chord
+import prime.keys.KeyGroup
+import prime.keys.Keyboard
+import prime.keys.Scope
 import prism.preferences.AppKey
 import prism.preferences.Builtin
 import prism.preferences.Context
@@ -144,7 +150,7 @@ sealed interface Bound {
 data class OpenPlace(
 	val bound: Bound,
 	val item: SidebarItem,
-) : Scoped {
+) : Bindable {
 	override val key: String get() = "place:$bound"
 	override val label: String get() = item.label
 	override val group: KeyGroup get() = KeyGroups.Sidebar
@@ -466,15 +472,21 @@ class Keymap(
 			actions: Actions = Actions.of(preferences),
 		): Keymap =
 			Keymap(
-				Bindings.of(preferences, Role.Explorer, actions),
-				preferences.pickerBindings?.let { Bindings.of(preferences, Role.Picker, actions) },
+				browserBindings(preferences, Role.Explorer, actions),
+				preferences.pickerBindings?.let {
+					browserBindings(
+						preferences,
+						Role.Picker,
+						actions,
+					)
+				},
 				sidebar,
 			)
 
 		/** Prism's own keys, and a sidebar of nothing but quick access as it comes. */
 		val DEFAULT =
 			Keymap(
-				Bindings.DEFAULT,
+				DEFAULT_BINDINGS,
 				null,
 				Sidebar(QuickAccess.DEFAULT, persistentMapOf(), persistentListOf()),
 			)

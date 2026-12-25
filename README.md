@@ -89,7 +89,7 @@ it up on a Mac").
 | `watcher` | probe, ebpf-loader, linux | the watcher: the probe's program compiled into the module, loaded, attached, and its ring read on a thread of its own |
 | `daemon` | index, watcher | the index kept current: a live index that reads places again when told, makes the changes it is told of (again, once a scan they happened during lands), and reads places the rules leave out for searches alone, in memory; and the daemon, which starts the watcher before the index is read |
 | `thumbnails` | platform, shared, kotlinx.serialization, coroutines | small pictures of files (docs/thumbnails.md): freedesktop.org's thumbnail cache read and written; what makes a thumbnail (a picture decoded, the preview a raw photograph carries, ffmpeg or a declared program run in a process of its own); the queue that makes what a window shows first and stops what is no longer wanted; and which thumbnails are kept within a budget, by how much and how lately each is used |
-| `portal` | dbus | the desktop portal as prism speaks to it: the appearance settings (the colour scheme, and its changes), the file chooser backend it serves, and `org.freedesktop.FileManager1` |
+| `portal` | dbus | the desktop portal as prism speaks to it: the file chooser backend it serves, and `org.freedesktop.FileManager1` |
 | `preferences` | kotlinx.serialization, coroutines | what the user has set (pinned places, key bindings, the terminal) as one immutable value, in a JSON file read once by the one store a process has of it and written whole at each change, which the store hands every window |
 | `desktop` | linux, macos | the desktop as interfaces (file types, applications and defaults, launching, places, a file's facts), and freedesktop.org's implementation: shared-mime-info, desktop entries and their `Exec` lines, `mimeapps.list`, and starting applications detached from prism |
 | `browser` | index, desktop, preferences, window, coroutines | browsing, as the picker and the explorer both do: an immutable state, a pure reducer from one state to the next, a session that carries out what it asks for, and a view made of controls of its own, worked by the pointer and the keyboard alike; a filter menu of kinds, a gallery with thumbnails, zoom, context menus (menus as data, one component to draw them) that rename, trash, copy, cut, paste and make files and folders, with undo; every key an action the user can bind again; and Ctrl+Shift+F's search of the index, its results shown as a folder holding them all |
@@ -114,14 +114,18 @@ libraries, and what the table above says a module depends on that is not in it i
 | `dbus` | D-Bus: the bus's socket, messages as data, bodies by kotlinx.serialization |
 | `window` | Compose in native windows on every platform, through SDL3 and OpenGL (docs/window.md) |
 | `ui` | the components: the theme (palette, type, spacing), the controls, the layouts, context menus, glyphs, lists that reorder and lists of results, drawing headless |
+| `keys` | chords of keys and mouse buttons, read and written as they are shown; what each is bound to, where it is heard, and what binding one takes from another (`Bindings`) |
+| `appearance` | the theme (light, dark, or the desktop's), and the desktop's colour scheme followed as it changes: the portal's on Linux, the appearance chosen on a Mac |
 
 The modules share their Gradle setup through primelibs' convention plugins (`prime.kotlin-jvm`, `prime.compose`,
 `prime.values`), and its versions of Kotlin, Compose and the rest; style is its house ktlint rules
 (`./gradlew ktlintCheck`, `./gradlew ktlintFormat`). The components the windows are drawn with (the controls, the layouts, the
 menus, the glyphs, the theme) are primelibs' `ui`; `browser` keeps what a file manager alone draws: a kind of file's
-colour and its mark on a file's icon, a listing's sizes. The key bindings and the preferences window are still
-prism's own (`browser`, `explorer`, `preferences`), which the libraries' `keys` and `settings` were lifted from:
-moving prism onto those is the next step.
+colour and its mark on a file's icon, a listing's sizes. Chords, and the rules of what is bound to what and
+heard where, are primelibs' `keys`; `browser` keeps what is bound (`Action`, the user's own actions, the sidebar's
+places), which windows hear which keys (`Keymap`), and what each part of its window asks of a key. Light or dark is
+followed by primelibs' `appearance`. The preferences window, its page that binds keys, and the preferences' file are
+still prism's own (`explorer`, `preferences`), which the libraries' `settings` was lifted from.
 
 ## The eBPF DSL
 
