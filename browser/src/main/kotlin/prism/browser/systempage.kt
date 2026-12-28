@@ -174,7 +174,14 @@ internal fun SystemPane(
 		Rowing(menus, { onEvent(BrowserEvent.Opened(it)) }) { name, at, held ->
 			contextMenuOf(
 				state,
-				Target.Sidebar(SidebarItem.Drive(Place(name, Place.Kind.Drive, at))),
+				// With what the volume service knows of it, where it is one of its volumes: taken away from here too.
+				Target.Sidebar(
+					SidebarItem.Drive(
+						Place(name, Place.Kind.Drive, at),
+						state.sidebar.volumes.volumes
+							.firstOrNull { it.at == at },
+					),
+				),
 				bindings,
 				held = held,
 			)

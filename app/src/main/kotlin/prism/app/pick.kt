@@ -154,7 +154,7 @@ object PickCommand : Command(
 
 		val services =
 			Services(
-				JvmDisk(),
+				JvmDisk(flushed = desktop.volumes::removable),
 				finder,
 				desktop,
 				SystemFileClipboard,

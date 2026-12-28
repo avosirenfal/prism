@@ -200,7 +200,10 @@ import prime.ui.ring
 import prime.ui.tabular
 import prime.ui.wheelScrolled
 import prime.window.WindowLocals
+import prism.desktop.DriveAct
+import prism.desktop.Offer
 import prism.desktop.Place
+import prism.desktop.Volume
 import prism.index.query.AliasProblem
 import prism.preferences.Align
 import prism.preferences.Builtin
@@ -505,6 +508,7 @@ fun FileBrowser(
 					latest(made?.let { BrowserEvent.Rebound(keymap, it) } ?: BrowserEvent.Binding(null))
 				}
 			}
+			state.driving?.let { DriveLayer(it, state.sidebar.volumes, onEvent) }
 			state.notice?.let { NoticeLayer(it, onEvent) }
 			// What is waited on, over everything, where nothing is asking: a notice is answered first.
 			if (state.notice == null)
@@ -1551,7 +1555,13 @@ private fun PlaceRow(
 		)
 		Text(
 			item.label,
-			style = if (current) type.strong else type.body,
+			// What is not mounted is somewhere to go only once it is, and is drawn so.
+			style =
+				when {
+					current -> type.strong
+					item is SidebarItem.Unmounted -> type.body.copy(color = palette.textMuted)
+					else -> type.body
+				},
 			maxLines = 1,
 			overflow = TextOverflow.Ellipsis,
 			modifier = Modifier.weight(1f),
@@ -1563,6 +1573,30 @@ private fun PlaceRow(
 				maxLines = 1,
 				modifier = Modifier.testTag("place-keys:${item.label}"),
 			)
+		}
+		// A drive that can be taken away says so on its row, where every file manager has it; and while something is
+		// being done to it, that it is.
+		item.known?.let { volume ->
+			when {
+				volume.doing != null ->
+					Box(Modifier.testTag("drive-busy:${item.label}")) {
+						Spinner(
+							palette.textMuted,
+							type.icon * 0.8f,
+							2.dp,
+						)
+					}
+				Offer.Remove in volume.offers ->
+					ToolButton(
+						Glyph.Eject,
+						volume.blocked ?: volume.labelOf(Offer.Remove),
+						enabled = volume.blocked == null,
+						Modifier.testTag("eject:${item.label}"),
+						size = type.line + Space.xs,
+						icon = type.icon * 0.8f,
+					) { onEvent(BrowserEvent.Drive(DriveAct.Remove(volume.key))) }
+				else -> Unit
+			}
 		}
 	}
 }
@@ -1576,6 +1610,14 @@ internal fun openingOf(item: SidebarItem): BrowserEvent =
 		is SidebarItem.Own -> BrowserEvent.Opened(item.path)
 		is SidebarItem.Pinned -> BrowserEvent.Opened(item.path)
 		is SidebarItem.Drive -> BrowserEvent.Opened(item.path)
+		// Nowhere to go yet: mounted first, and gone to once it is; or unlocked, or formatted, by the window that asks.
+		is SidebarItem.Unmounted ->
+			when (item.volume.state) {
+				Volume.State.Locked -> BrowserEvent.AskingDrive(Driving(item.volume, Offer.Unlock))
+				Volume.State.Blank -> BrowserEvent.AskingDrive(Driving(item.volume, Offer.Format))
+				Volume.State.Unmounted, is Volume.State.Mounted ->
+					BrowserEvent.Drive(DriveAct.Mount(item.volume.key), open = true)
+			}
 	}
 
 /** The icon of what the sidebar shows. */
@@ -1586,7 +1628,14 @@ internal fun glyphOf(item: SidebarItem): Glyph =
 		SidebarItem.Recents -> Glyph.Recents
 		is SidebarItem.Own -> glyphOf(item.place.kind)
 		is SidebarItem.Pinned -> glyphOf(item.place.kind)
-		is SidebarItem.Drive -> glyphOf(item.place.kind)
+		is SidebarItem.Drive ->
+			if (item.volume?.kind ==
+				Volume.Kind.Network
+			)
+				Glyph.Network
+			else
+				glyphOf(item.place.kind)
+		is SidebarItem.Unmounted -> Glyph.Drive
 	}
 
 /** The icon of one of prism's own places. */

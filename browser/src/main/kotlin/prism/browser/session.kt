@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -164,11 +165,16 @@ class Session(
 		val home = first.state.home
 		val places = services.desktop?.places
 
+		// The sidebar again whenever what it is made of changes: the preferences, in any window, and the drives, as
+		// they are plugged in, mounted and taken away.
 		if (places != null)
 			scope.launch(io) {
-				services.preferences.preferences.collect {
-					inputs.send(Answer.Placed(sidebarOf(places, home, it)))
-				}
+				services.preferences.preferences
+					.combine(
+						services.volumes.drives,
+					) { preferences, drives -> sidebarOf(places, home, preferences, drives) }
+					.distinctUntilChanged()
+					.collect { inputs.send(Answer.Placed(it)) }
 			}
 
 		// The search aliases, as the preferences now define them.
@@ -556,6 +562,15 @@ class Session(
 					}
 				}
 			is Effect.Ask -> requests(effect.request)
+			// Begun, it is finished though the window is closed meanwhile: a stick half taken away is no state to leave.
+			is Effect.Drive -> {
+				val done =
+					services.unfinished.finished(io) {
+						kotlinx.coroutines.runBlocking { services.volumes.perform(effect.act) }
+					}
+
+				scope.launch { inputs.send(Answer.Drove(effect.act, done.await(), effect.open)) }
+			}
 			is Effect.Finish -> {
 				(effect.outcome as? Outcome.Chosen)?.let { chosen ->
 					services.finder?.let { scope.launch(io) { it.picked(chosen.paths, clock()) } }

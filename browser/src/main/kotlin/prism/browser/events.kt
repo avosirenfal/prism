@@ -11,6 +11,8 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
+import prism.desktop.DriveAct
+import prism.desktop.DriveOutcome
 import prism.desktop.Launched
 import prism.desktop.Opening
 import prism.desktop.Storage
@@ -609,6 +611,20 @@ sealed interface BrowserEvent : Input {
 	) : BrowserEvent
 
 	/**
+	 * [act] asked of a volume: mounted, taken away, renamed, formatted. With [open], where it ends mounted is gone
+	 * to: a volume opened from the sidebar that was not mounted.
+	 */
+	data class Drive(
+		val act: DriveAct,
+		val open: Boolean = false,
+	) : BrowserEvent
+
+	/** The window that formats, renames or unlocks a volume opened ([driving]), or closed, where it is none. */
+	data class AskingDrive(
+		val driving: Driving?,
+	) : BrowserEvent
+
+	/**
 	 * Keys bound as [to] has them, where they were as [from] had them: a preference, so every window hears them; and
 	 * the window that binds them closed.
 	 */
@@ -966,6 +982,13 @@ sealed interface Answer : Input {
 	/** The sidebar, as the places pinned (which another window may have changed) and the drives now make it. */
 	data class Placed(
 		val sidebar: Sidebar,
+	) : Answer
+
+	/** How [act] ended; with [open], where it left the volume mounted is to be gone to. */
+	data class Drove(
+		val act: DriveAct,
+		val outcome: DriveOutcome,
+		val open: Boolean,
 	) : Answer
 
 	/** Whether files are shown by their thumbnails, as the preferences now say: changed here, or in another window. */
@@ -1745,6 +1768,15 @@ sealed interface Effect {
 	/** [request] made of the application around the browser. */
 	data class Ask(
 		val request: Request,
+	) : Effect
+
+	/**
+	 * [act] asked of the desktop's volume service, which every window shares and which decides whether it may be
+	 * done now: answered with [Answer.Drove].
+	 */
+	data class Drive(
+		val act: DriveAct,
+		val open: Boolean,
 	) : Effect
 
 	/** [text] put on the clipboard. */

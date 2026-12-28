@@ -12,7 +12,10 @@ import prime.ui.Menu
 import prime.ui.MenuBuilder
 import prime.ui.MenuEntry
 import prime.ui.menu
+import prism.desktop.DriveAct
+import prism.desktop.Offer
 import prism.desktop.TerminalChoice
+import prism.desktop.Volume
 import prism.desktop.macos.Packages
 import prism.preferences.ColumnId
 import prism.preferences.Context
@@ -817,7 +820,11 @@ private fun sidebarSlots(
 	val exploring = state.choosing is Choosing.Exploring
 
 	return slots {
-		slot("builtin.open") { item("Open", openingOf(item), id = "builtin.open") }
+		// What is mounted nowhere is not opened but mounted, unlocked or formatted, each by its own name below.
+		if (item !is SidebarItem.Unmounted)
+			slot("builtin.open") { item("Open", openingOf(item), id = "builtin.open") }
+
+		item.known?.let { drive(it) }
 		when (val path = item.path) {
 			null ->
 				if (exploring && item == SidebarItem.Trash)
@@ -848,7 +855,7 @@ private fun sidebarSlots(
 				item("Bind shortcut…", BrowserEvent.Binding(bound), id = "builtin.bind")
 			}
 		}
-		if (item !is SidebarItem.Drive) {
+		if (item !is SidebarItem.Drive && item !is SidebarItem.Unmounted) {
 			unpinning(item)
 			slot("builtin.arrange") {
 				item(
@@ -858,6 +865,34 @@ private fun sidebarSlots(
 				)
 			}
 		}
+	}
+}
+
+/**
+ * What can be asked of [volume] as it is: each thing it offers, in the slot of its own, by the name it has for this
+ * volume ("Safely remove" of a stick, "Eject" of a disc, "Disconnect" of a share). Greyed while something is being
+ * done to it or prism is at work on it: the volume service would refuse it, and says why if asked.
+ */
+private fun Slots.drive(volume: Volume) {
+	val free = volume.blocked == null
+
+	for (offer in volume.offers) {
+		val (id, event) =
+			when (offer) {
+				Offer.Mount ->
+					"builtin.mount" to
+						BrowserEvent.Drive(DriveAct.Mount(volume.key), open = true)
+				Offer.Unmount -> "builtin.unmount" to BrowserEvent.Drive(DriveAct.Unmount(volume.key))
+				Offer.Remove -> "builtin.eject" to BrowserEvent.Drive(DriveAct.Remove(volume.key))
+				Offer.Lock -> "builtin.lock" to BrowserEvent.Drive(DriveAct.Lock(volume.key))
+				Offer.Unlock -> "builtin.unlock" to BrowserEvent.AskingDrive(Driving(volume, offer))
+				Offer.Rename ->
+					"builtin.rename-drive" to
+						BrowserEvent.AskingDrive(Driving(volume, offer))
+				Offer.Format -> "builtin.format" to BrowserEvent.AskingDrive(Driving(volume, offer))
+			}
+
+		slot(id) { item(volume.labelOf(offer), event, enabled = free, id = id) }
 	}
 }
 

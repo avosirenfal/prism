@@ -438,7 +438,7 @@ internal class Windows(
 				val explorer =
 					remember {
 						Explorer(
-							JvmDisk(),
+							JvmDisk(flushed = desktop.volumes::removable),
 							hosting.finder,
 							desktop,
 							SystemFileClipboard,

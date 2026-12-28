@@ -64,7 +64,10 @@ import prime.platform.Os
 import prime.values.Value
 import prism.desktop.Activation
 import prism.desktop.Desktop
+import prism.desktop.Drives
+import prism.desktop.FileSystem
 import prism.desktop.FileTypes
+import prism.desktop.Holding
 import prism.desktop.Launched
 import prism.desktop.MimeType
 import prism.desktop.Opening
@@ -76,6 +79,7 @@ import prism.desktop.Trash
 import prism.desktop.TrashEntry
 import prism.desktop.TrashFor
 import prism.desktop.Trashed
+import prism.desktop.Volumes
 import prism.desktop.currentDesktop
 import prism.desktop.erased
 import prism.index.SearchContext
@@ -467,15 +471,25 @@ fun Services.answer(
 		is Effect.Make ->
 			Answer.Changed(
 				asking.change,
-				when (val change = asking.change) {
-					is Change.Pasted -> pasted(change)
-					else ->
-						Task.carrying(change)?.let { disk.make(change, watching(it)) }
-							?: disk.make(change)
+				held(
+					asking.change.touched,
+					Task.carrying(asking.change)?.label ?: "Changing files",
+					ChangeResult::Failed,
+				) {
+					when (val change = asking.change) {
+						is Change.Pasted -> pasted(change)
+						else ->
+							Task.carrying(change)?.let { disk.make(change, watching(it)) }
+								?: disk.make(change)
+					}
 				},
 				asking.doing,
 			)
-		is Effect.Erase -> Answer.Erased(asking.erasing, disk.erase(asking.erasing))
+		is Effect.Erase ->
+			Answer.Erased(
+				asking.erasing,
+				held(asking.erasing.touched, "Deleting files", { it }) { disk.erase(asking.erasing) },
+			)
 		Effect.ReadTrash -> Answer.TrashRead(disk.trash())
 		is Effect.ReadRecents -> Answer.RecentsRead(recentPage(asking))
 		Effect.ReadStorage ->
@@ -619,9 +633,61 @@ fun Finder?.findingOf(search: Effect.Search): Finding =
 		is Searched.Refused -> Finding.Refused(search.text, found.why)
 	}
 
+/**
+ * [work] done with every volume one of [paths] is on held for it ([doing] says what, to whoever asks why a drive
+ * cannot leave): nothing is taken away from under it. Not begun at all, and [refused] with why, where one of them is
+ * being taken away or formatted this moment.
+ */
+private fun <T> Services.held(
+	paths: List<Path>,
+	doing: String,
+	refused: (String) -> T,
+	work: () -> T,
+): T =
+	when (val hold = volumes.hold(paths, doing)) {
+		is Holding.Refused -> refused(hold.why)
+		is Holding.Held -> hold.use { work() }
+	}
+
+/** Every path [this] change reads or writes: what the volumes they are on are held for while it is made. */
+private val Change.touched: List<Path>
+	get() =
+		when (this) {
+			is Change.Rename -> listOf(from, to)
+			is Change.Trash -> paths
+			is Change.PutBack -> originals
+			is Change.MakeFolder -> listOf(path)
+			is Change.RemoveFolder -> listOf(path)
+			is Change.MakeFile -> listOf(path)
+			is Change.RemoveFile -> listOf(path)
+			is Change.Pasted -> listOf(path)
+			// A path is itself a list of its names: added to a list as one path, it is given as a list of one.
+			is Change.Copy -> sources + listOf(into)
+			is Change.Link -> sources + listOf(into)
+			is Change.Move -> sources + listOf(into)
+			is Change.Relocate -> moves.flatMap { listOf(it.from, it.to) }
+		}
+
+private val Erasing.touched: List<Path>
+	get() =
+		when (this) {
+			is Erasing.Files -> paths
+			is Erasing.FromTrash -> entries.map { it.original }
+			// The whole trash: every trash there is, which no one drive stands for.
+			Erasing.Everything -> emptyList()
+		}
+
 /** The file system through the JVM, with [trash], the user's trashes. */
 class JvmDisk(
 	private val trash: Trash = Trash.ofUser(),
+	/**
+	 * Whether what is written to the volume a path is on is made to reach it as it is written, and not left in memory
+	 * for the system to write when it will: so of a drive that may be pulled out. How far a copy has come is then how
+	 * much is on the drive, and taking the drive away afterwards has nothing left to wait for.
+	 */
+	private val flushed: (Path) -> Boolean = { false },
+	/** What the volume a folder is on has room for: the system's word, unless a test has no small volume to fill. */
+	private val room: (Path) -> Room? = ::roomAt,
 	/**
 	 * How an entry is renamed from one path to another, which the system refuses between volumes
 	 * ([AtomicMoveNotSupportedException]): the system's own, unless a test has no second volume to move to.
@@ -649,26 +715,46 @@ class JvmDisk(
 			is Change.Trash -> trashed(change.paths)
 			// What undoes copies is trashing them, which can be undone in turn.
 			is Change.Copy ->
-				Hauling(change.sources, watch, rename).each(Change::Trash) { source ->
-					refuseInto(source, change.into)
-					change.into.resolve(freeName(change.into, source.fileName.toString())).takeIf {
-						copied(source, it)
+				Hauling(change.sources, watch, rename, flushed, room).fitting(
+					mapOf(change.into to change.sources.filterNot { cloned(it, change.into) }),
+				) {
+					each(Change::Trash) { source ->
+						refuseInto(source, change.into)
+						change.into.resolve(freeName(change.into, source.fileName.toString())).takeIf {
+							copied(source, it)
+						}
 					}
 				}
+			// Only what goes to another volume is copied there, and is what there must be room for.
 			is Change.Move ->
-				Hauling(change.sources.filter { it.parent != change.into }, watch, rename)
-					.each(::relocating) { source ->
-						refuseInto(source, change.into)
-						moved(
-							source,
-							change.into.resolve(freeName(change.into, source.fileName.toString())),
-						)
-					}
+				change.sources.filter { it.parent != change.into }.let { sources ->
+					Hauling(sources, watch, rename, flushed, room)
+						.fitting(mapOf(change.into to sources.filterNot { sameVolume(it, change.into) })) {
+							each(::relocating) { source ->
+								refuseInto(source, change.into)
+								moved(
+									source,
+									change.into.resolve(freeName(change.into, source.fileName.toString())),
+								)
+							}
+						}
+				}
 			is Change.Relocate -> {
 				val to = change.moves.associate { it.from to it.to }
 
-				Hauling(change.moves.map { it.from }, watch, rename).each(::relocating) {
-					moved(it, to.getValue(it))
+				val crossing =
+					change.moves
+						.filterNot { sameVolume(it.from, it.to) }
+						.groupBy({ it.to.parent ?: it.to }, { it.from })
+
+				Hauling(
+					change.moves.map { it.from },
+					watch,
+					rename,
+					flushed,
+					room,
+				).fitting(crossing) {
+					each(::relocating) { moved(it, to.getValue(it)) }
 				}
 			}
 			is Change.Rename, is Change.MakeFolder, is Change.RemoveFolder, is Change.PutBack,
@@ -799,6 +885,14 @@ class JvmDisk(
 	override fun stat(paths: List<Path>): List<Stat> = paths.map(::statOf)
 
 	/**
+	 * Whether a copy of [from] into [into] takes no room of its own: within one volume of a file system that gives
+	 * a copy the blocks its original has until one of them is written to. Such a copy is not counted against the
+	 * room there, which it would be refused for and does not need.
+	 */
+	private fun cloned(from: Path, into: Path): Boolean =
+		sameVolume(from, into) && room(into)?.type in CLONING
+
+	/**
 	 * By the device each is on, where the platform says (Linux and macOS, through the JVM's unix view), or else by the
 	 * file store; the nearest folder that is there stands for a path that is not.
 	 */
@@ -869,6 +963,8 @@ private class Hauling(
 	private val sources: List<Path>,
 	private val watch: Watch,
 	private val rename: (Path, Path) -> Path,
+	private val flushed: (Path) -> Boolean = { false },
+	private val room: (Path) -> Room? = ::roomAt,
 ) {
 	private val stopped = AtomicBoolean(false)
 
@@ -940,6 +1036,53 @@ private class Hauling(
 	}
 
 	/**
+	 * [carry] done, where what is to be copied fits where it is going ([copying]: into each folder, which sources);
+	 * and where it does not, nothing done at all and why said. Asked before the first byte is carried, so that a copy
+	 * that cannot end well is not begun: one that runs out of room half way has spent the time and left a drive full
+	 * of half of what was wanted.
+	 *
+	 * What is asked is what can be known beforehand: that the volume has as many bytes free as the files hold, and
+	 * that none is larger than the file system there can hold (FAT32's four gigabytes). A volume's own bookkeeping
+	 * takes room too, so a copy that fits by a hair can still be refused by the system as it runs: that is said then,
+	 * and what was copied of that entry is removed.
+	 */
+	fun fitting(
+		copying: Map<Path, List<Path>>,
+		carry: Hauling.() -> ChangeResult,
+	): ChangeResult =
+		copying
+			.firstNotNullOfOrNull { (into, these) ->
+				unfit(into, these)
+			}?.let(ChangeResult::Failed)
+			?: carry()
+
+	private fun unfit(into: Path, these: List<Path>): String? {
+		if (these.isEmpty())
+			return null
+
+		// Somewhere that does not say how full it is: the copy is tried, and fails as it would have.
+		val (free, type) = room(into) ?: return null
+		val where = "“${into.fileName ?: into}”"
+		val limit = FileSystem.of(type)
+		val over =
+			limit?.largest?.let { most ->
+				these.firstNotNullOfOrNull { largestOver(it, most) }
+			}
+		val needed = these.sumOf { sizes.getValue(it) }
+
+		return when {
+			over != null ->
+				"“${over.first.fileName}” is ${sizeOf(
+					over.second,
+				)}, and $where is on a ${limit.label} volume, " +
+					"which holds no file over ${sizeOf(limit.largest!!)}"
+			needed > free ->
+				"There is not room in $where: ${sizeOf(needed)} to copy, and ${sizeOf(free)} free"
+			else -> null
+		}
+	}
+
+	/**
 	 * [source] moved to [target], never over something there: renamed, or, where they are on different volumes,
 	 * copied and then removed. Where it went, or nothing where it was stopped, and is where it was.
 	 */
@@ -988,6 +1131,9 @@ private class Hauling(
 			else
 				FileVisitResult.CONTINUE
 
+		// Asked once, of where it is going: whether each piece is made to reach the drive before the next is carried.
+		val flushing = flushed(target.parent ?: target)
+
 		try {
 			Files.walkFileTree(
 				source,
@@ -1013,7 +1159,7 @@ private class Hauling(
 
 						tell(file, 0, now = file == source)
 						if (read.isRegularFile)
-							poured(file, at(file)) { tell(file, it) }
+							poured(file, at(file), flushing) { tell(file, it) }
 						else
 							Files.copy(
 								file,
@@ -1053,7 +1199,7 @@ private class Hauling(
 	 * [file]'s bytes written to a new file at [to], a piece at a time, [carried] told of each, until it is all there or
 	 * the work is stopped; then given what [file] had. Nobody else reads it while it is being written.
 	 */
-	private fun poured(file: Path, to: Path, carried: (Long) -> Unit) {
+	private fun poured(file: Path, to: Path, flushing: Boolean, carried: (Long) -> Unit) {
 		FileChannel.open(file, StandardOpenOption.READ).use { from ->
 			FileChannel
 				.open(
@@ -1072,11 +1218,18 @@ private class Hauling(
 						// A file cut short while it is read has no more to give.
 						if (went <= 0)
 							return
+
+						// On a drive that may be pulled out, a piece counts as carried once it is on the drive.
+						if (flushing)
+							into.force(false)
+
 						carried(went)
 						pour(at + went)
 					}
 
 					pour(0)
+					if (flushing)
+						into.force(true)
 				}
 		}
 		if (!stopped.get())
@@ -1121,6 +1274,43 @@ private data class Hauled(
 /** What takes [hauled] back: each moved to where it was, and how much that copies. */
 private fun relocating(hauled: List<Hauled>): Change.Relocate =
 	Change.Relocate(hauled.map { it.moved }.toPersistentList(), hauled.sumOf { it.carried })
+
+/** The file systems whose copies within a volume share their originals' blocks, as the system names them. */
+private val CLONING = setOf("btrfs", "xfs", "bcachefs", "zfs", "ocfs2", "apfs")
+
+/** What the volume a folder is on has room for: how many bytes are [free], and which file system it is ([type]). */
+data class Room(
+	val free: Long,
+	val type: String,
+)
+
+/** The room on the volume [folder] is on, as the system says; null where it does not say. */
+private fun roomAt(folder: Path): Room? =
+	try {
+		Files.getFileStore(folder).let { Room(it.usableSpace, it.type()) }
+	} catch (unknown: IOException) {
+		null
+	}
+
+/** The first file in [path] larger than [most], with its size; null where none is. */
+private fun largestOver(path: Path, most: Long): Pair<Path, Long>? =
+	try {
+		Files.walk(path).use { entries ->
+			entries
+				.filter {
+					Files.isRegularFile(
+						it,
+						LinkOption.NOFOLLOW_LINKS,
+					) && Files.size(it) > most
+				}.findFirst()
+				.map { it to Files.size(it) }
+				.orElse(null)
+		}
+	} catch (unreadable: IOException) {
+		null
+	} catch (unreadable: java.io.UncheckedIOException) {
+		null
+	}
 
 /** How many bytes the files at and under [path] hold; what cannot be read, or is gone, counts for nothing. */
 private fun measured(path: Path): Long {
@@ -1318,6 +1508,38 @@ tailrec fun Step.settled(services: Services): BrowserState {
 				effects.filterNot {
 					it is Effect.FindText
 				} + told.effects + ended.effects
+			).toPersistentList(),
+		).settled(services)
+	}
+
+	// What is asked of a volume is asked here and waited for, and the sidebar is as the volumes then are.
+	val driving = effects.filterIsInstance<Effect.Drive>().firstOrNull()
+
+	if (driving != null) {
+		val outcome = kotlinx.coroutines.runBlocking { services.volumes.perform(driving.act) }
+		val drove = step(state, Answer.Drove(driving.act, outcome, driving.open))
+
+		val placed =
+			services.desktop?.places?.let {
+				step(
+					drove.state,
+					Answer.Placed(
+						sidebarOf(
+							it,
+							state.home,
+							services.preferences.preferences.value,
+							services.volumes.drives.value,
+						),
+					),
+				)
+			} ?: Step(drove.state)
+
+		return Step(
+			placed.state,
+			(
+				effects.filterNot {
+					it === driving
+				} + drove.effects + placed.effects
 			).toPersistentList(),
 		).settled(services)
 	}
@@ -1650,6 +1872,7 @@ fun sidebarOf(
 	places: Places,
 	home: Path,
 	preferences: Preferences = Preferences.DEFAULT,
+	volumes: Drives = Drives(),
 ): Sidebar {
 	val known =
 		places
@@ -1664,9 +1887,15 @@ fun sidebarOf(
 	return Sidebar(
 		quickAccessOf(preferences, known),
 		known.toPersistentMap(),
-		places.drives(home).toPersistentList(),
+		// The drives are the volume service's where it has found any: what it lists changes as drives come and go, and
+		// follows the system's hints. Until it has, and on a desktop with none, they are what is mounted where drives are.
+		volumes.shown
+			.mapNotNull { volume -> volume.at?.let { Place(volume.label, Place.Kind.Drive, it) } }
+			.ifEmpty { places.drives(home) }
+			.toPersistentList(),
 		preferences.sidebarShown,
 		preferences.sidebarFolded,
+		volumes,
 	)
 }
 
@@ -1704,3 +1933,6 @@ private fun builtinOf(kind: Place.Kind): Builtin? =
 		Place.Kind.Videos -> Builtin.Videos
 		Place.Kind.Folder, Place.Kind.Drive -> null
 	}
+
+/** The desktop's volumes: none known, and nothing to ask, where there is no desktop. */
+val Services.volumes: Volumes get() = desktop?.volumes ?: Volumes.NONE

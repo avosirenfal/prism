@@ -13,11 +13,16 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import prime.concurrent.Published
+import prism.desktop.Drives
+import prism.desktop.Managing
+import prism.desktop.Offer
 import prism.desktop.Place
 import prism.desktop.Storage
 import prism.desktop.StoreKind
 import prism.desktop.TerminalChoice
 import prism.desktop.Trashed
+import prism.desktop.Volume
+import prism.desktop.VolumeKey
 import prism.index.query.AliasProblem
 import prism.index.query.Aliases
 import prism.preferences.AppKey
@@ -1635,7 +1640,7 @@ sealed interface SidebarItem {
 				Trash -> Spot.Own(Builtin.Trash)
 				System -> Spot.Own(Builtin.System)
 				Recents -> Spot.Own(Builtin.Recents)
-				is Drive -> null
+				is Drive, is Unmounted -> null
 			}
 
 	/** One of prism's own folders: the home folder, or one of its well-known folders, at [place]. */
@@ -1673,13 +1678,53 @@ sealed interface SidebarItem {
 		override val path: Path? get() = null
 	}
 
-	/** A drive. */
+	/**
+	 * A drive, at [place]; and what the desktop's volume service says of it ([volume]), where it knows it: what can be
+	 * asked of it, and what is being done to it now.
+	 */
 	data class Drive(
 		val place: Place,
+		val volume: Volume? = null,
 	) : SidebarItem {
 		override val label: String get() = place.label
 		override val path: Path get() = place.path
 	}
+
+	/**
+	 * A volume that is nowhere yet: plugged in and not mounted, locked, or with nothing on it. Opened, it is mounted
+	 * and then gone to (or unlocked first, or formatted).
+	 */
+	data class Unmounted(
+		val volume: Volume,
+	) : SidebarItem {
+		override val label: String get() = volume.label
+		override val path: Path? get() = null
+	}
+
+	/** What the desktop's volume service says of this, where it is one of its volumes. */
+	val known: Volume?
+		get() =
+			when (this) {
+				is Drive -> volume
+				is Unmounted -> volume
+				else -> null
+			}
+}
+
+/**
+ * The window open over the browser that asks how [volume] is to be formatted, what it is to be called, or what
+ * unlocks it ([asking]): [running] once it was answered and the answer is being carried out, and [failed] with why
+ * where it could not be, to be answered again.
+ */
+@Immutable
+data class Driving(
+	/** The volume as it was when the window opened: what it is called and what it is on, though it changes under it. */
+	val of: Volume,
+	val asking: Offer,
+	val running: Boolean = false,
+	val failed: String? = null,
+) {
+	val volume: VolumeKey get() = of.key
 }
 
 /** The group of quick access a pin for this reach is in: an explorer's alone is in every window's, which it shows. */
@@ -1713,7 +1758,26 @@ data class Sidebar(
 	/** Which windows start with their sidebar open, as the preferences say: the explorer's, the pickers'. */
 	val open: ShownIn = ShownIn.EVERYWHERE,
 	val folded: PersistentSet<Fold> = persistentSetOf(),
+	/**
+	 * The volumes the desktop's volume service knows, as they are now: what each drive listed can be asked, and the
+	 * volumes that are listed though they are mounted nowhere.
+	 */
+	val volumes: Drives = Drives(),
 ) {
+	/** The file systems listed: each drive with what is known of it, then the volumes plugged in and not mounted. */
+	val filesystems: List<SidebarItem>
+		get() =
+			drives.map { place ->
+				SidebarItem.Drive(
+					place,
+					volumes.volumes.firstOrNull {
+						it.at ==
+							place.path
+					},
+				)
+			} +
+				volumes.shown.filter { it.at == null }.map(SidebarItem::Unmounted)
+
 	/**
 	 * A group of the sidebar: under [heading] ([tip] says whose it is, where the heading alone does not), its [items];
 	 * what folds it away ([fold]), and whether it is ([folded]: its heading alone shown); and whether the user arranges
@@ -1786,11 +1850,16 @@ data class Sidebar(
 					Group(
 						fold,
 						FILESYSTEMS,
-						"Mounted drives",
-						drives.map(SidebarItem::Drive).toPersistentList(),
+						// Why nothing can be asked of them, where nothing can: no volume service to ask.
+						(volumes.managing as? Managing.Unmanaged)?.why?.takeIf {
+							volumes.volumes
+								.isNotEmpty()
+						}
+							?: "Mounted drives",
+						filesystems.toPersistentList(),
 						arranged = false,
 						folded = fold in folded,
-					).takeIf { quick.filesystems[context.role] && drives.isNotEmpty() }
+					).takeIf { quick.filesystems[context.role] && filesystems.isNotEmpty() }
 				},
 			)
 	}
@@ -1857,6 +1926,8 @@ data class Sidebar(
 	fun boundOf(item: SidebarItem, context: Context): Bound? =
 		when (item) {
 			is SidebarItem.Drive -> Bound.Drive(item.path)
+			// Nowhere yet: there is no place for a key to go to.
+			is SidebarItem.Unmounted -> null
 			else ->
 				item.spot?.let { spot ->
 					quick
@@ -2188,6 +2259,8 @@ data class BrowserState(
 	val arrangingQuick: Boolean = false,
 	/** What the window that binds a key is open for, over the browser: none, where it is not open. */
 	val binding: Bound? = null,
+	/** The window that formats, renames or unlocks a volume, open over the browser: none, where it is not open. */
+	val driving: Driving? = null,
 	/**
 	 * The program the picker is for, where the desktop could tell which: whose recent folders are its own, and whose
 	 * pins its sidebar shows.

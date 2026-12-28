@@ -10,6 +10,8 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
 import prime.ui.ActionMenu
+import prism.desktop.DriveAct
+import prism.desktop.DriveOutcome
 import prism.desktop.Launched
 import prism.desktop.Trashed
 import prism.index.query.AliasName
@@ -601,6 +603,21 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 		is BrowserEvent.Arranged -> state.arranging(event.quick)
 		is BrowserEvent.ArrangingQuickAccess -> Step(state.copy(arrangingQuick = event.open))
 		is BrowserEvent.Binding -> Step(state.copy(binding = event.bound))
+		is BrowserEvent.AskingDrive -> Step(state.copy(driving = event.driving))
+		// Asked of the volume service, which decides; the window that asked how, where it is open, waits on it.
+		is BrowserEvent.Drive ->
+			Step(
+				state.copy(
+					driving =
+						state.driving?.let {
+							if (it.volume == event.act.volume)
+								it.copy(running = true, failed = null)
+							else
+								it
+						},
+				),
+				persistentListOf(Effect.Drive(event.act, event.open)),
+			)
 		// The sidebar shows what the keys of its places are at once, as quick access arranged does.
 		is BrowserEvent.Rebound ->
 			Step(
@@ -1601,7 +1618,8 @@ private fun answered(state: BrowserState, answer: Answer): Step =
 					menus = answer.menus,
 				),
 			)
-		is Answer.Placed -> Step(state.copy(sidebar = answer.sidebar))
+		is Answer.Placed -> state.placed(answer.sidebar)
+		is Answer.Drove -> state.drove(answer)
 		is Answer.Relisted ->
 			Step(
 				state.copy(looks = state.looks.relisted(state.role, answer.listings)),
@@ -2966,3 +2984,83 @@ private fun Step.then(next: (BrowserState) -> Step): Step =
 			(effects + it.effects).toPersistentList(),
 		)
 	}
+
+/**
+ * The sidebar as it now is. A window showing a folder of a drive that is no longer mounted goes home: what it showed
+ * is gone, and a folder that is not there is nowhere to be left. The window that asks about a volume closes with
+ * the volume, unless what it asked is under way, which ends by saying how.
+ */
+private fun BrowserState.placed(sidebar: Sidebar): Step {
+	val gone =
+		this.sidebar.drives.map { it.path }.filter { was ->
+			was.nameCount > 0 &&
+				sidebar.drives.none { it.path == was }
+		}
+	val here = (at as? Location.Folder)?.path
+
+	val next =
+		copy(
+			sidebar = sidebar,
+			driving = driving?.takeIf { it.running || sidebar.volumes.volume(it.volume) != null },
+		)
+
+	return if (here != null && gone.any(here::startsWith))
+		next.went(home)
+	else
+		Step(next)
+}
+
+/**
+ * How an act on a volume ended. Done, the window that asked how closes, and where it left the volume mounted is gone
+ * to where that was asked. Refused, the window that asked says why and is answered again; with no such window, why
+ * is a notice. A password prompt the user dismissed is nothing to tell them.
+ */
+private fun BrowserState.drove(answer: Answer.Drove): Step {
+	val asked = driving?.takeIf { it.volume == answer.act.volume && it.running }
+
+	return when (val outcome = answer.outcome) {
+		is DriveOutcome.Done -> {
+			val closed = if (asked != null) copy(driving = null) else this
+
+			// Done, though what follows it was not: the window that asked is answered, and what was not is said.
+			val told =
+				outcome.but?.let {
+					val done =
+						when (answer.act) {
+							is DriveAct.Format -> "formatted"
+							is DriveAct.Rename -> "renamed"
+							else -> "done"
+						}
+
+					closed.copy(notice = Notice.Failed("The drive is $done, but was not mounted", it))
+				} ?: closed
+
+			outcome.at?.takeIf { answer.open }?.let { told.went(it) } ?: Step(told)
+		}
+		DriveOutcome.Dismissed -> Step(copy(driving = asked?.copy(running = false) ?: driving))
+		is DriveOutcome.Refused ->
+			if (asked != null) {
+				Step(copy(driving = asked.copy(running = false, failed = outcome.why)))
+			} else {
+				val volume = sidebar.volumes.volume(answer.act.volume)
+
+				val verb =
+					when (answer.act) {
+						is DriveAct.Remove -> volume?.removal?.label?.lowercase() ?: "unmount"
+						else ->
+							answer.act.offer.name
+								.lowercase()
+					}
+
+				Step(
+					copy(
+						notice =
+							Notice.Failed(
+								"Couldn't $verb ${volume?.label ?: "the drive"}",
+								outcome.why,
+							),
+					),
+				)
+			}
+	}
+}
