@@ -27,7 +27,9 @@ import prism.preferences.QuickAccess
 import prism.preferences.RecentSection
 import prism.preferences.Role
 import prism.preferences.Rows
+import prism.preferences.SidebarCollapse
 import prism.preferences.Spot
+import prism.preferences.ThemeName
 import prism.preferences.WindowKind
 
 /**
@@ -75,6 +77,9 @@ class WrittenTest {
 				{ copy(scales = scales.copy(explorer = 1.5f, picker = 1.25f, sidebar = 2f)) },
 			"dates" to { copy(dates = DateFormat.Iso) },
 			"theme" to { copy(theme = Theme.Dark) },
+			"themes" to { copy(themes = themes.copy(dark = ThemeName("Dusk"))) },
+			"sidebarCollapse" to { copy(sidebarCollapse = SidebarCollapse.Narrower(640)) },
+			"compactActions" to { copy(compactActions = true) },
 			"clipMarks" to { copy(clipMarks = clipMarks.copy(cutFades = false)) },
 			"titlebar" to { copy(titlebar = false) },
 			"scrolling" to { copy(scrolling = ScrollDirection.Reversed) },

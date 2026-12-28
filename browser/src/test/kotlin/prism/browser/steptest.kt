@@ -702,7 +702,9 @@ class StepTest {
 
 		// Words alone are found anywhere in a name; a pattern is the whole of one, as a shell has it.
 		assertEquals(
-			shown.rows.list.map { it.name }.filter { it.endsWith(".txt", ignoreCase = true) },
+			shown.rows.list
+				.map { it.name }
+				.filter { it.endsWith(".txt", ignoreCase = true) },
 			after(shown, BrowserEvent.Searched("*.TXT")).rows.list.map { it.name },
 		)
 		assertEquals(

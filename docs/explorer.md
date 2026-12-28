@@ -122,6 +122,57 @@ drawing or from its work.
 Each window has the title bar the window manager draws only with `--decorated`; without it, the dialogs show their
 title at the top and close with their own buttons or Escape.
 
+## A narrow window
+
+A window made narrow keeps the path readable by giving up what is beside it, a part at a time (`Fit`, in
+`browser/view.kt`):
+
+- **The buttons at the toolbar's end** (thumbnails, filters, list or gallery) go under one button, in a menu
+  (`viewMenuOf`), once the window is narrower than 960 dp; always, where the preferences say so ("Always use compact
+  action area", on the Display page: `Preferences.compactActions`).
+- **The field that searches the folder** goes too, below 600 dp, leaving a button: the button, or Ctrl+F, brings the
+  field back, and it stays while the keyboard is in it. With something typed it stays as well, as wide as what is
+  typed and no wider, the text cut short where it is too long.
+- **The sidebar** closes on its own once it would take a quarter of the window's width or more, and opens again as the
+  window is widened. When is the user's (`SidebarCollapse`, on the Display page): never, a share of the window in
+  hundredths, or a window narrower than so many pixels. A window's sidebar is in one of three states
+  (`BrowserState.sidebarSet`): left to the window's width (null), or closed or opened there by the user, which is
+  then how it stays whatever the width.
+
+## Themes
+
+Light and dark are each drawn in a theme: prism's own, which are never changed, or one the user made
+(`prism.preferences.ThemeStore`). The preferences say which theme is light's and which is dark's (`ToneThemes`), by
+name. A theme the user made is a whole palette in a file of its own, `themes/<name>.json` in prism's folder for what
+the user sets (`$XDG_CONFIG_HOME/prism/themes` on Linux, `~/Library/Application Support/prism/themes` on a Mac),
+named for the theme:
+
+```json
+{
+	"dark": true,
+	"colours": {
+		"Window": "#2b2d30",
+		"Accent": "#aa5500",
+		"Hover": "#ffffff14"
+	}
+}
+```
+
+Each colour is written by its name in primelibs' table of the palette's colours (`PaletteColour`), as `#rrggbb`, or
+`#rrggbbaa` where it can be seen through. One the file leaves out is prism's own light or dark theme's, whichever
+`dark` says, so a file written by hand, or by an older version, still reads.
+
+The preferences window's Themes page (`explorer/themespage.kt`, `theming.kt`) chooses the two themes in use, makes a
+new theme as a copy of whichever is shown, names and deletes those the user made, and lists every colour of the
+theme shown. A colour is picked in primelibs' chooser (`ColourChooser`: a square and a strip, and the numbers of HSV,
+RGB, OKLCH or OKLab, with how much of the colour there is). While the chooser is open every window, the preferences
+window among them, is drawn in the theme being edited with the colour as picked (`ThemeStore.tried`), whichever
+theme is in use; Cancel leaves the colour as it was. Nothing of a theme is written, or drawn once the chooser has
+closed, until the preferences are applied.
+
+A window of preferences closed with something changed in it and not applied asks first ("Exit without saving
+preferences?"): by its Close button, its frame's, or Escape.
+
 ## Quick access, and preferences every window shares
 
 The sidebar's quick access is the user's preference, not a window's (`QuickAccess`, in `preferences/quick.kt`). It is
@@ -786,6 +837,12 @@ opened, and as the user has made them since, through the column headings (clicke
 when clicked again) and the headings' menu (a column shown or hidden; the heading pressed aligned). Going from folder
 to folder keeps a folder's look; a search's results, the trash and each type of place have their own. What the window
 shows is worked out from its looks for what it shows (`BrowserState.arrangement`), never kept beside them.
+
+**Dragged in a window.** A heading dragged along the row moves its column to where it is let go, and the edge after
+a heading dragged makes its column wider or narrower (double-clicked, as wide as it is by itself again), as a file
+manager's headings do. Both are that window's alone and are kept nowhere (`ColumnsDragged`, laid over the look as
+`Looks.columns` and `Looks.widths` read it): the order set on the preferences' Layout page is every other window's,
+and a new window's, and a window whose columns were dragged keeps its own order when that one is changed.
 
 When a file was made is its birth time, which statx(2) gives where the file system keeps it (ext4, btrfs, XFS, tmpfs
 do; FAT and NFS do not, and those show "—"); it is not Unix's "ctime", which is when the file's inode last changed. It

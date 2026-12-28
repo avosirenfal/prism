@@ -33,6 +33,7 @@ import prism.index.query.QueryText
 import prism.preferences.Excluding
 import prism.preferences.PreferenceFile
 import prism.preferences.PreferenceStore
+import prism.preferences.ThemeStore
 import prism.preferences.preferences
 
 /*
@@ -48,6 +49,9 @@ import prism.preferences.preferences
  * that is every window there is; a command run with no prism to serve it has its own, as the file was when it began.
  */
 internal val preferencesHere: PreferenceStore by lazy { PreferenceFile.open() }
+
+/** The themes the user has made, read once from their folder beside the preferences. */
+internal val themesHere: ThemeStore by lazy { ThemeStore.open() }
 
 /**
  * The search aliases as the preferences define them now: what this process's store holds, so that one changed in a

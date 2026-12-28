@@ -61,6 +61,7 @@ enum class Page(
 	val label: String,
 ) {
 	Display("Display"),
+	Themes("Themes"),
 	Renderer("Renderer"),
 	Indexing("Indexing"),
 	Thumbnails("Thumbnails"),
@@ -141,6 +142,8 @@ data class Settings(
 	val searchesShown: Narrowing = Narrowing(),
 	/** The window open over those pages, where one is: an action or a search being edited, or moved. */
 	val modal: ActingModal? = null,
+	/** The themes the user made, as the Themes page has them, and the colour it is picking. */
+	val theming: Theming = Theming(),
 ) {
 	/** These, with the preferences as the window has them made what [change] makes of them. */
 	fun edit(change: Preferences.() -> Preferences): Settings =
@@ -314,11 +317,11 @@ data class Settings(
 		)
 
 	/** Whether anything is changed from what the window opened on, or last applied. */
-	val changed: Boolean get() = written != base
+	val changed: Boolean get() = written != base || theming.changed
 
 	/**
-	 * These, applied: the preferences as they now are ([now]) what the window edits from, the page, and where on it,
-	 * kept; and what the bindings page shows.
+	 * These, applied: the preferences as they now are ([now]) and the themes as the window made them what it edits
+	 * from, the page, and where on it, kept; and what the bindings page shows.
 	 */
 	fun applied(now: Preferences): Settings =
 		Settings(
@@ -333,6 +336,8 @@ data class Settings(
 			keys = keys,
 			actionsShown = actionsShown,
 			searchesShown = searchesShown,
+			// The themes were written as the window has them, as the preferences were.
+			theming = Theming(theming.made, shown = theming.shown),
 		).let {
 			it.copy(
 				rebinding = it.rebinding.finding(rebinding.finding),
@@ -346,10 +351,10 @@ data class Settings(
 
 /**
  * [edits] with the window's settings changed [from] one [to] another: a step to undo where what the window would write
- * changed; none where only where the window is did (its page, the menu it shows).
+ * or the themes it made changed; none where only where the window is did (its page, the menu it shows).
  */
 fun Edits<Settings>.changed(from: Settings, to: Settings): Edits<Settings> =
-	if (to.written != from.written)
+	if (to.written != from.written || to.theming.made != from.theming.made)
 		edited(from)
 	else
 		this

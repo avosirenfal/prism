@@ -3,6 +3,7 @@ package prism.explorer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
@@ -40,9 +41,11 @@ import prime.keys.Finding
 import prime.keys.Hearing
 import prime.keys.Trigger
 import prime.ui.Palette
+import prime.ui.PaletteColour
 import prime.ui.PrimeTheme
 import prime.ui.ScrollSpeed
 import prime.ui.renderedPng
+import prime.ui.with
 import prime.window.ScrollDirection
 import prism.browser.Action
 import prism.browser.Thing
@@ -60,13 +63,16 @@ import prism.preferences.EditorSpec
 import prism.preferences.JumpPause
 import prism.preferences.Layout
 import prism.preferences.ListingKind
+import prism.preferences.NamedTheme
 import prism.preferences.OpenSpec
 import prism.preferences.PickerKind
 import prism.preferences.Preferences
 import prism.preferences.QuickAccess
 import prism.preferences.Reach
 import prism.preferences.Role
+import prism.preferences.SidebarCollapse
 import prism.preferences.Spot
+import prism.preferences.ThemeName
 
 /**
  * The bindings window as a player rebinds a game's keys: a binding clicked waits, and the next chord pressed, a key with
@@ -320,7 +326,8 @@ class SettingsViewTest {
 
 	@Test
 	fun theDisplayPageSlidesHowLongTypingToANameLasts() =
-		runComposeUiTest {
+		// Tall enough that the slider is in the window, to be pressed.
+		runDesktopComposeUiTest(1024, 2400) {
 			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Display))
 
 			setContent {
@@ -603,6 +610,203 @@ class SettingsViewTest {
 			)
 			assertEquals(emptyList<String>(), written.bindings["ToggleHidden"])
 		}
+
+	@Test
+	fun theDisplayPageSaysWhenTheSidebarClosesOnItsOwn_AndKeepsTheToolbarsButtonsUnderOne() =
+		runDesktopComposeUiTest(1024, 2400) {
+			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Display))
+
+			setContent {
+				PrimeTheme {
+					SettingsView(settings, { settings = it }, onApply = {}, onClose = {})
+				}
+			}
+
+			// A quarter of the window at first, stepped five hundredths at a time.
+			assertEquals(SidebarCollapse.Share(25), settings.edited.sidebarCollapse)
+			onNodeWithTag("sidebar-collapse-at:larger").performClick()
+			waitForIdle()
+			assertEquals(SidebarCollapse.Share(30), settings.edited.sidebarCollapse)
+
+			// By the window's width in pixels instead, typed; or never.
+			onNodeWithText("Pixels").performClick()
+			waitForIdle()
+			assertEquals(SidebarCollapse.Narrower(720), settings.edited.sidebarCollapse)
+			onNodeWithTag("sidebar-collapse-at:typed").performTextReplacement("650")
+			onNodeWithTag("sidebar-collapse-at:typed").performKeyInput { pressKey(Key.Enter) }
+			waitForIdle()
+			assertEquals(SidebarCollapse.Narrower(650), settings.edited.sidebarCollapse)
+			onNodeWithText("Off").performClick()
+			waitForIdle()
+			assertEquals(SidebarCollapse.Never, settings.edited.sidebarCollapse)
+
+			assertFalse(settings.edited.compactActions)
+			onNodeWithTag("compact-actions").performClick()
+			waitForIdle()
+			assertTrue(settings.over(Preferences.DEFAULT).compactActions)
+			assertEquals(SidebarCollapse.Never, settings.over(Preferences.DEFAULT).sidebarCollapse)
+		}
+
+	@Test
+	fun aThemeIsACopyOfAnother_ItsColoursPickedAndTriedInEveryWindow_AndCancelLeavesOneAsItWas() =
+		runDesktopComposeUiTest(1100, 3200) {
+			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Themes))
+
+			setContent {
+				PrimeTheme {
+					SettingsView(settings, { settings = it }, onApply = {}, onClose = {})
+				}
+			}
+
+			fun hex(text: String) {
+				onNode(
+					hasSetTextAction() and (hasTestTag("hex") or hasAnyAncestor(hasTestTag("hex"))),
+					useUnmergedTree = true,
+				).performTextReplacement(text)
+				waitForIdle()
+			}
+
+			// Prism's own cannot be changed: nothing of the light theme is picked.
+			onNodeWithTag("pick:Accent").assertIsNotEnabled()
+			onNodeWithTag("theme-delete").assertIsNotEnabled()
+			onNodeWithText("Apply").assertIsNotEnabled()
+
+			// A new theme is a copy of the one shown, and is the one then shown.
+			onNodeWithTag("theme-new").performClick()
+			waitForIdle()
+			assertEquals(
+				listOf(NamedTheme(ThemeName("Light copy"), Palette.Light)),
+				settings.theming.made,
+			)
+			assertEquals(ThemeName("Light copy"), settings.theming.shown)
+			onNodeWithText("Apply").assertIsEnabled()
+
+			// A colour picked is tried, and is not the theme's; cancelled, it is as it was.
+			onNodeWithTag("pick:Accent").assertIsEnabled().performClick()
+			waitForIdle()
+			hex("#aa5500")
+			assertEquals(Color(0xFFAA5500), settings.theming.tried?.accent)
+			assertEquals(Palette.Light.accent, settings.theming.theme.palette.accent)
+			onNodeWithTag("colour-cancel").performClick()
+			waitForIdle()
+			assertEquals(null, settings.theming.tried)
+			assertEquals(Palette.Light, settings.theming.theme.palette)
+
+			// Accepted, it is the theme's, and nothing is tried any more.
+			onNodeWithTag("pick:Accent").performClick()
+			waitForIdle()
+			hex("#aa5500")
+			onNodeWithTag("colour-ok").performClick()
+			waitForIdle()
+			assertEquals(null, settings.theming.tried)
+			assertEquals(
+				Palette.Light.with(PaletteColour.Accent, Color(0xFFAA5500)),
+				settings.theming.theme.palette,
+			)
+		}
+
+	@Test
+	fun aThemeRenamedIsStillTheOneChosen_AndOneDeletedGivesWayToPrismsOwn() {
+		val made = Settings(Preferences.DEFAULT).let { it.copy(theming = it.theming.copied()) }
+		val chosen = made.edit { copy(themes = themes.copy(dark = ThemeName("Light copy"))) }
+
+		// A name no theme can have is kept as typed, and the theme is called what it was.
+		val mistyped = chosen.themeNamed("Dark")
+
+		assertEquals(ThemeName("Light copy"), mistyped.theming.shown)
+		assertEquals("Dark", mistyped.theming.naming)
+		assertTrue(mistyped.theming.unfit != null)
+
+		val renamed = mistyped.themeNamed("Dusk")
+
+		assertEquals(listOf(ThemeName("Dusk")), renamed.theming.made.map { it.name })
+		assertEquals(ThemeName("Dusk"), renamed.edited.themes.dark)
+		assertEquals(null, renamed.theming.naming)
+		assertTrue(renamed.changed)
+
+		val removed = renamed.themeRemoved()
+
+		assertEquals(emptyList<NamedTheme>(), removed.theming.made)
+		assertEquals(ThemeName.DARK, removed.edited.themes.dark)
+		assertFalse(removed.changed)
+		// Prism's own are never removed, nor renamed.
+		assertEquals(removed, removed.themeRemoved())
+		assertEquals(removed, removed.themeNamed("Mine"))
+	}
+
+	@Test
+	fun closingWithSomethingChangedAndNotAppliedAsksFirst() =
+		runComposeUiTest {
+			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Display))
+			var closed by mutableStateOf(0)
+			var asked by mutableStateOf(0)
+
+			setContent {
+				PrimeTheme {
+					SettingsView(settings, {
+						settings = it
+					}, onApply = {}, onClose = { closed++ }, closeAsked = asked)
+				}
+			}
+
+			// Nothing changed, the window's own button closes it at once, as Close does.
+			asked++
+			waitForIdle()
+			assertEquals(1, closed)
+			onNodeWithText("Close").performClick()
+			waitForIdle()
+			assertEquals(2, closed)
+
+			// Something changed, either asks; Cancel stays, with what was changed.
+			settings = settings.edit { copy(compactActions = true) }
+			waitForIdle()
+			onNodeWithText("Close").performClick()
+			waitForIdle()
+			onNodeWithText("Exit without saving preferences?").assertExists()
+			assertEquals(2, closed)
+			onNodeWithTag("leaving-cancel").performClick()
+			waitForIdle()
+			onNodeWithText("Exit without saving preferences?").assertDoesNotExist()
+			assertTrue(settings.changed)
+
+			// Exit leaves.
+			asked++
+			waitForIdle()
+			onNodeWithTag("leaving-exit").performClick()
+			waitForIdle()
+			assertEquals(3, closed)
+		}
+
+	/** The Themes page, a colour of a theme being picked over it, drawn headless: with `-Pexplorer.screenshots=DIR`, kept. */
+	@Test
+	fun theThemesPageDraws() {
+		val made =
+			Settings(Preferences.DEFAULT, page = Page.Themes).let {
+				it.copy(theming = it.theming.copied())
+			}
+
+		val shown =
+			listOf(
+				"themes" to made,
+				"themes-picking" to made.copy(theming = made.theming.picking(PaletteColour.Accent)),
+			)
+
+		for ((name, settings) in shown) {
+			val png =
+				renderedPng(1100, 760, Palette.Dark, scale = 2f) {
+					SettingsView(settings, {}, onApply = {}, onClose = {})
+				}
+
+			assertTrue(png.size > 10_000)
+			System.getProperty("explorer.screenshots")?.takeIf { it.isNotBlank() }?.let { dir ->
+				Path
+					.of(dir)
+					.also { it.createDirectories() }
+					.resolve("$name.png")
+					.writeBytes(png)
+			}
+		}
+	}
 
 	/** The bindings page's tab of the sidebar's places, drawn headless, in both palettes: with `-Pexplorer.screenshots=DIR`, kept. */
 	@Test

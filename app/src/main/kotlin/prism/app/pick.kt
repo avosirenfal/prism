@@ -200,7 +200,8 @@ object PickCommand : Command(
 
 		Appearance.follow(themeOf(theme, services.preferences)).use { appearance ->
 			application(APP_ID) {
-				val palette by appearance.palettes.collectAsState(appearance.opening)
+				val palette by remember { appearance.palettes(services.preferences, themesHere) }
+					.collectAsState(appearance.opening(services.preferences, themesHere))
 				val scope = rememberCoroutineScope()
 				val session = remember { Session(first, services, scope) }
 				val state by session.state.collectAsState()
@@ -274,7 +275,7 @@ object SnapshotCommand : Command(
 
 	override fun run(args: Args): Outcome {
 		val themes = themeOf(picking.theme(args), preferencesHere)
-		val palette = Appearance.follow(themes).use { it.opening }
+		val palette = Appearance.follow(themes).use { it.opening(preferencesHere, themesHere) }
 
 		val png =
 			renderedPng(

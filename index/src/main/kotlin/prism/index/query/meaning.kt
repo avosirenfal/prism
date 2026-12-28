@@ -378,7 +378,11 @@ private class Reading(
 			return null
 		}
 
-		return PathPattern(PathBase.Root, (levels + within.segments).toPersistentList(), within.last)
+		return PathPattern(
+			PathBase.Root,
+			(levels + within.segments).toPersistentList(),
+			within.last,
+		)
 	}
 
 	/** Whether [base] is a place the user has: anything but a named folder not among [folders], where they are known. */

@@ -94,8 +94,8 @@ class ThumbnailingTest {
 	@Test
 	fun thePageComesAfterIndexingWhichComesAfterTheRenderer() {
 		assertEquals(
-			listOf("Display", "Renderer", "Indexing", "Thumbnails", "Layout"),
-			Page.entries.take(5).map { it.label },
+			listOf("Display", "Themes", "Renderer", "Indexing", "Thumbnails", "Layout"),
+			Page.entries.take(6).map { it.label },
 		)
 	}
 

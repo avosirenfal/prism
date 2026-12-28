@@ -100,6 +100,10 @@ A term with a `/` in it is a path. Each `/` is one level:
   `/mnt/photos/**` (what a folder term finds is the next section);
 - `~` is the home folder, and `~name` is a folder the user has named so, an alias for one folder or several:
   `~/Downloads/`, `~reports/`.
+- `:here` is the folder the window being searched from shows: `:here` alone is everything under it, at any depth,
+  and `:here/notes/` and `:here/*.jpg` are paths that start at it. It is read where there is such a folder (an
+  explorer's or a picker's window on a folder, and the results of a search opened from one); where there is none
+  (the launcher, the command line) it is a problem, and says so.
 
 The levels before the last are matched exactly (a whole level's name, ignoring case), unless they are globs. The last
 level is matched as a name term is: a substring of the stem, with the stem rule and anchors. So `funny/rep` is an

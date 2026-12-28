@@ -619,8 +619,11 @@ a sideways scroll (a tilted wheel, a touchpad) as a scroll (`mouseChords`, prime
 
 ## Searching the index
 
-Searching the folder shown (Ctrl+F) narrows the rows the folder already has. Searching the index looks through every
-file the index holds, wherever it is. Its key is Ctrl+Shift+F, from anywhere. Here is one search, followed through.
+Searching the folder shown (Ctrl+F) narrows the rows the folder already has: to the names that have the words typed
+anywhere in them, or, where what is typed has a `*` or a `?`, to the names the whole of which it is a pattern of, as a
+shell reads one (`*.txt`, `report-??.pdf`; `Named`, in `browser/model.kt`). Searching the index looks through every
+file the index holds, wherever it is. Its key is Ctrl+Shift+F, from anywhere; what it searches for can say `:here`
+for the folder the window shows (docs/search.md). Here is one search, followed through.
 
 ![The search's window over the picker](picker-search-index.png)
 

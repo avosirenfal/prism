@@ -24,7 +24,11 @@ object QueryHelp {
 	val ALIAS = Example("name@", "an alias: a saved search, added in settings")
 
 	/** How the folder a window shows is searched: said only where a window shows one. */
-	val HERE = Example("${QueryText.HERE} report", "names containing “report” under the folder shown in this window")
+	val HERE =
+		Example(
+			"${QueryText.HERE} report",
+			"names containing “report” under the folder shown in this window",
+		)
 
 	/** [aliases], each as a query that uses it and what it stands for. */
 	fun examplesOf(aliases: Aliases): List<Example> =

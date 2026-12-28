@@ -729,7 +729,9 @@ private fun Toolbar(
 		// The Recents page's own, and no other listing's: how its most relevant folders are found. Every window's,
 		// and kept.
 		if (state.at == Location.Recents)
-			RelevanceButton(state.recentsView.relevance) { onEvent(BrowserEvent.RelevanceTuned(it)) }
+			RelevanceButton(
+				state.recentsView.relevance,
+			) { onEvent(BrowserEvent.RelevanceTuned(it)) }
 		if (fit == Fit.Roomy)
 			ViewButtons(state, now = { now }, onEvent)
 		else
@@ -860,12 +862,21 @@ private fun RowScope.FolderSearch(
 
 	val width =
 		when {
-			!tight -> if (fit == Fit.Roomy) SEARCH_WIDE else SEARCH_COMPACT
+			!tight ->
+				if (fit == Fit.Roomy)
+					SEARCH_WIDE
+				else
+					SEARCH_COMPACT
 			focused || query.isBlank() -> SEARCH_COMPACT
 			// As wide as what is typed, with the glyph before it and the cross after: within what the bar can spare.
 			else ->
 				remember(query, type.body, density) {
-					with(density) { measurer.measure(query, type.body, maxLines = 1).size.width.toDp() }
+					with(density) {
+						measurer
+							.measure(query, type.body, maxLines = 1)
+							.size.width
+							.toDp()
+					}
 				}.plus(SEARCH_AROUND).coerceIn(SEARCH_LEAST, SEARCH_RESTING)
 		}
 
@@ -2956,8 +2967,11 @@ private fun ColumnHeadings(
 	val widths = shown.map { layout.of(it.id) }
 	// Where a heading being dragged would be put, were it let go now: before which of those shown, counted.
 	var drop by remember { mutableStateOf<Int?>(null) }
+
 	val placed by rememberUpdatedState(
-		with(density) { Headings(shown.map { it.id }.toPersistentList(), widths.map { it.toPx() }) },
+		with(density) {
+			Headings(shown.map { it.id }.toPersistentList(), widths.map { it.toPx() })
+		},
 	)
 
 	Box(
@@ -3211,16 +3225,18 @@ private fun layoutOf(
 	fun around(column: ColumnId): Dp =
 		(if (column == ColumnId.Name) beforeName else 0.dp) + ListingDims.cell * 2
 
-	fun leastOf(column: ColumnId, width: Width.Share): Dp = character * width.least + around(column)
+	fun leastOf(column: ColumnId, width: Width.Share): Dp =
+		character * width.least + around(column)
 
 	val ids = columns.map { it.id }
 	// Dragged, a column is as wide as it was made, and never too narrow to be found and dragged wider again.
 	val set =
-		ids.mapNotNull { id ->
-			dragged[id]?.let {
-				id to maxOf(character * it, character * ColumnsDragged.NARROWEST + around(id))
-			}
-		}.toMap()
+		ids
+			.mapNotNull { id ->
+				dragged[id]?.let {
+					id to maxOf(character * it, character * ColumnsDragged.NARROWEST + around(id))
+				}
+			}.toMap()
 	val dated = dates.whole + ListingDims.cell * 2
 	val fixed = ids.filter { it !in set && it.width == Width.Date }
 	val shared =
@@ -3232,10 +3248,13 @@ private fun layoutOf(
 		}
 
 	val least =
-		shared.fold(set.values.fold(dated * fixed.size) { sum, width -> sum + width }) { sum, (id, width) ->
+		shared.fold(
+			set.values.fold(dated * fixed.size) { sum, width -> sum + width },
+		) { sum, (id, width) ->
 			sum +
 				leastOf(id, width)
 		}
+
 	val left = (room - ListingDims.edge * 2 - least).coerceAtLeast(0.dp)
 	val shares =
 		shared.sumOf { (_, width) -> width.of.toDouble() }.toFloat().takeIf { it > 0f } ?: 1f

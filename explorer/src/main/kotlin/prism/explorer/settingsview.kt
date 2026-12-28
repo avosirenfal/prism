@@ -96,6 +96,8 @@ import prime.ui.ListHeading
 import prime.ui.ListRow
 import prime.ui.LocalPalette
 import prime.ui.LocalType
+import prime.ui.Modal
+import prime.ui.ModalWidth
 import prime.ui.Moving
 import prime.ui.OptionGroup
 import prime.ui.Radio
@@ -160,6 +162,7 @@ import prism.preferences.Order
 import prism.preferences.Preferences
 import prism.preferences.Role
 import prism.preferences.Rows
+import prism.preferences.SidebarCollapse
 import prism.preferences.Sort
 import prime.ui.Page as PageLayout
 
@@ -217,7 +220,11 @@ fun SettingsView(
 	program: (AppKey) -> String = AppKey::id,
 	/** The session's environment, where the editor found is looked for (`VISUAL`, `EDITOR`). */
 	environment: (String) -> String? = SessionEnvironment::get,
+	/** How often the window itself was asked to close (its frame's button): each time is as Close pressed. */
+	closeAsked: Int = 0,
 ) {
+	val leave = leavingAsked(settings.changed, closeAsked, onClose)
+
 	// The keys as they are applied, not as the bindings page is changing them.
 	val bindings = remember(settings.base) { browserBindings(settings.base) }
 	val filter = remember { FocusRequester() }
@@ -237,7 +244,7 @@ fun SettingsView(
 		onRebinding = { rebinding -> change { it.rebound(rebinding, sidebar) } },
 		changed = settings.changed,
 		onApply = onApply,
-		onClose = onClose,
+		onClose = leave,
 		undo = bindings.of(Action.Undo).toPersistentList(),
 		redo = bindings.of(Action.Redo).toPersistentList(),
 		onUndo = onUndo,
@@ -250,6 +257,7 @@ fun SettingsView(
 	) { page ->
 		when (page) {
 			Page.Display -> DisplayPage(settings.edited, preferences)
+			Page.Themes -> ThemesPage(settings, change)
 			Page.Renderer -> RendererPage(graphics, onCopy)
 			Page.Layout -> LayoutPage(settings, change)
 			Page.Menus -> MenusPage(settings, world, change)
@@ -287,6 +295,62 @@ fun SettingsView(
 	// Whatever is open over the pages of actions and text searches: one being made, changed or moved.
 	ActingModals(settings, world, commands, change)
 	RelocatingModal(relocating, onRelocate)
+}
+
+/**
+ * What Close does in a window of settings: [onClose], unless something [changed] in it was not applied, which is
+ * asked about first, over the window ([LeavingModal]). The window's frame asks the same each time [closeAsked]
+ * counts on (its own button, Escape).
+ */
+@Composable
+internal fun leavingAsked(
+	changed: Boolean,
+	closeAsked: Int,
+	onClose: () -> Unit,
+): () -> Unit {
+	var leaving by remember { mutableStateOf(false) }
+	val unapplied by rememberUpdatedState(changed)
+	val close by rememberUpdatedState(onClose)
+
+	val leave =
+		remember {
+			{
+				if (unapplied)
+					leaving = true
+				else
+					close()
+			}
+		}
+
+	LaunchedEffect(closeAsked) {
+		if (closeAsked > 0)
+			leave()
+	}
+	if (leaving)
+		LeavingModal(onStay = { leaving = false }, onLeave = onClose)
+
+	return leave
+}
+
+/** What is asked before a window of preferences closes with something changed in it that was not applied. */
+@Composable
+private fun LeavingModal(onStay: () -> Unit, onLeave: () -> Unit) {
+	Modal(
+		"Exit without saving preferences?",
+		onDismiss = onStay,
+		width = ModalWidth.Small,
+		outside = false,
+		tag = "leaving-modal",
+		buttons = {
+			ButtonRow(
+				Act("Exit", "leaving-exit", onClick = onLeave),
+				secondary = persistentListOf(Act("Cancel", "leaving-cancel", onClick = onStay)),
+				danger = true,
+			)
+		},
+	) {
+		Text("What you changed and did not apply will be lost.", style = LocalType.current.body)
+	}
 }
 
 /**
@@ -400,6 +464,7 @@ private fun secondsOf(pause: JumpPause): String =
 private fun glyphOf(page: Page): Glyph =
 	when (page) {
 		Page.Display -> Glyph.Desktop
+		Page.Themes -> Glyph.Star
 		Page.Renderer -> Glyph.Chip
 		Page.Layout -> Glyph.ViewList
 		Page.Menus -> Glyph.Menu
@@ -412,6 +477,101 @@ private fun glyphOf(page: Page): Glyph =
 		Page.Actions -> Glyph.Bolt
 		Page.Searches -> Glyph.Search
 	}
+
+/** How the sidebar's closing on its own is said: never, by its share of the window, or by the window's width. */
+private enum class CollapseBy(
+	val label: String,
+) {
+	Never("Off"),
+	Share("Percent"),
+	Narrower("Pixels"),
+}
+
+/**
+ * The row that sets when a window's sidebar closes on its own: never, once it would be so many hundredths of the
+ * window's width, or once the window is narrower than so many pixels; the number stepped, or typed.
+ */
+@Composable
+private fun SidebarCollapseRow(
+	collapse: SidebarCollapse,
+	onChange: (SidebarCollapse) -> Unit,
+) {
+	val by =
+		when (collapse) {
+			SidebarCollapse.Never -> CollapseBy.Never
+			is SidebarCollapse.Share -> CollapseBy.Share
+			is SidebarCollapse.Narrower -> CollapseBy.Narrower
+		}
+
+	SettingRow(
+		"Auto collapse sidebar",
+		description =
+			when (collapse) {
+				SidebarCollapse.Never -> "The sidebar closes only when you close it."
+				is SidebarCollapse.Share ->
+					"Closes the sidebar while it would take up this much of the window's width or more, " +
+						"unless you opened or closed it in that window yourself."
+				is SidebarCollapse.Narrower ->
+					"Closes the sidebar while the window is narrower than this, " +
+						"unless you opened or closed it in that window yourself."
+			},
+	) {
+		when (collapse) {
+			SidebarCollapse.Never -> {}
+			is SidebarCollapse.Share ->
+				CollapseStepper(
+					collapse.percent,
+					"%",
+					SidebarCollapse.Share.SMALLEST..SidebarCollapse.Share.LARGEST,
+					SidebarCollapse.Share.STEP,
+				) { onChange(SidebarCollapse.Share(it)) }
+			is SidebarCollapse.Narrower ->
+				CollapseStepper(
+					collapse.pixels,
+					"px",
+					SidebarCollapse.Narrower.SMALLEST..SidebarCollapse.Narrower.LARGEST,
+					SidebarCollapse.Narrower.STEP,
+				) { onChange(SidebarCollapse.Narrower(it)) }
+		}
+		Segmented(
+			CollapseBy.entries.toPersistentList(),
+			by,
+			CollapseBy::label,
+			tag = "sidebar-collapse",
+		) {
+			if (it != by)
+				onChange(
+					when (it) {
+						CollapseBy.Never -> SidebarCollapse.Never
+						CollapseBy.Share -> SidebarCollapse.Share()
+						CollapseBy.Narrower -> SidebarCollapse.Narrower()
+					},
+				)
+		}
+	}
+}
+
+/** The number a sidebar closes at, [value] of [unit] within [range]: stepped [step] at a time, or typed. */
+@Composable
+private fun CollapseStepper(
+	value: Int,
+	unit: String,
+	range: IntRange,
+	step: Int,
+	onValue: (Int) -> Unit,
+) {
+	val within = value.coerceIn(range)
+
+	Stepper(
+		"$within $unit",
+		within > range.first,
+		within < range.last,
+		tag = "sidebar-collapse-at",
+		onType = { typed ->
+			typed.filter(Char::isDigit).toIntOrNull()?.let { onValue(it.coerceIn(range)) }
+		},
+	) { onValue((within + it * step).coerceIn(range)) }
+}
 
 /** What each part's text is, as the Display page says it. */
 private fun descriptionOf(part: TextPart): String =
@@ -443,6 +603,19 @@ private fun DisplayPage(preferences: Preferences, change: Changer<Preferences>) 
 			Card {
 				ThemeRow(preferences.theme) { theme -> change { it.copy(theme = theme) } }
 				TitlebarRow(preferences.titlebar) { shown -> change { it.copy(titlebar = shown) } }
+				SidebarCollapseRow(preferences.sidebarCollapse) { collapse ->
+					change { it.copy(sidebarCollapse = collapse) }
+				}
+				SettingRow(
+					"Always use compact action area",
+					description =
+						"Keeps the buttons at the end of a window's toolbar under one button, in a menu, however " +
+							"wide the window is. A window too narrow for them does so anyway.",
+				) {
+					Switch(preferences.compactActions, Modifier.testTag("compact-actions")) { on ->
+						change { it.copy(compactActions = on) }
+					}
+				}
 			}
 		}
 		Section("File list") {

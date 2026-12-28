@@ -260,7 +260,9 @@ fun queryOf(
 ): Query =
 	Query(
 		(
-			Query((refines.terms(aliases, here) + read.query.terms).toPersistentList()).aimed().terms +
+			Query(
+				(refines.terms(aliases, here) + read.query.terms).toPersistentList(),
+			).aimed().terms +
 				listOfNotNull(
 					Term(Test.Is(setOf(Flag.Dir).toPersistentSet())).takeIf {
 						choosing is Choosing.Folder

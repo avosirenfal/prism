@@ -377,7 +377,11 @@ data class Looks(
 
 	/** These, with [kind]'s columns dragged as [change] makes of how they were. */
 	fun dragging(kind: ListingKind, change: ColumnsDragged.() -> ColumnsDragged): Looks =
-		copy(dragged = (dragged + (kind to (dragged[kind] ?: ColumnsDragged()).change())).toPersistentMap())
+		copy(
+			dragged =
+				(dragged + (kind to (dragged[kind] ?: ColumnsDragged()).change()))
+					.toPersistentMap(),
+		)
 
 	fun filters(role: Role, kind: ListingKind, layout: Layout): Filters =
 		ownFilters[kind to layout] ?: defaults.filters(role, kind, layout)
@@ -424,7 +428,10 @@ data class ColumnsDragged(
 			columns
 		else
 			columns.kind.columnsOf(
-				columns.settings.sortedBy { order.indexOf(it.id).takeIf { at -> at >= 0 } ?: Int.MAX_VALUE },
+				columns.settings.sortedBy {
+					order.indexOf(it.id).takeIf { at -> at >= 0 }
+						?: Int.MAX_VALUE
+				},
 			)
 
 	/**
@@ -434,7 +441,9 @@ data class ColumnsDragged(
 	fun moved(columns: Columns, column: ColumnId, before: ColumnId?): ColumnsDragged {
 		val ids = columns.settings.map { it.id }
 
-		if (column == ColumnId.Name || before == ColumnId.Name || column == before || column !in ids)
+		if (column == ColumnId.Name || before == ColumnId.Name || column == before ||
+			column !in ids
+		)
 			return this
 
 		val rest = ids - column

@@ -76,6 +76,7 @@ import prism.launcher.MemoryLaunches
 import prism.launcher.platformWindows
 import prism.preferences.PreferenceStore
 import prism.preferences.Role
+import prism.preferences.ThemeStore
 import prism.preferences.preferences
 
 /*
@@ -307,6 +308,8 @@ class Explorer(
 	val thumbnails: Thumbnails = Thumbnails(),
 	/** Where the index [finder] searches comes from, as the preferences say it; null where nothing says. */
 	val index: IndexSource? = null,
+	/** The themes the user has made, which the preferences window changes: kept in memory alone, unless a folder's are given. */
+	val themes: ThemeStore = ThemeStore.inMemory(),
 ) {
 	/** What a search is asked of: the launcher's, as every window's. */
 	internal val finder = finder

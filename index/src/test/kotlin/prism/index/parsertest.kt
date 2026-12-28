@@ -433,7 +433,9 @@ class ParserTest {
 
 	@Test
 	fun hereIsTheFolderAWindowShowsAndAProblemWhereNoneIs() {
-		val shown = java.nio.file.Path.of("/srv/My Photos")
+		val shown =
+			java.nio.file.Path
+				.of("/srv/My Photos")
 
 		// Alone, and with a slash, it is everything under the folder; with more after it, a path from there.
 		assertEquals(
@@ -448,7 +450,10 @@ class ParserTest {
 			QueryText.read("-\"/srv/My Photos/2024/*.jpg\"").query,
 			QueryText.read("-:here/2024/*.jpg", here = shown).query,
 		)
-		assertEquals(emptyList<Any>(), QueryText.read(":here/2024/ .jpg", here = shown).problems)
+		assertEquals(
+			emptyList<Any>(),
+			QueryText.read(":here/2024/ .jpg", here = shown).problems,
+		)
 		// It is a place, drawn as `~` is; quoted, it is the name it spells.
 		assertEquals(
 			prism.index.query.Role.Place,

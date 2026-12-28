@@ -121,6 +121,8 @@ data class Preferences(
 	val dates: DateFormat = DateFormat.Written,
 	/** Which palette every window is drawn in: light, dark, or as the desktop's colour scheme asks. */
 	val theme: Theme = Theme.Auto,
+	/** Which theme is drawn where that is light, and which where it is dark: prism's own, or one the user made. */
+	val themes: ToneThemes = ToneThemes(),
 	/** How the rows of files copied or cut to the clipboard are marked. */
 	val clipMarks: ClipMarks = ClipMarks(),
 	/**

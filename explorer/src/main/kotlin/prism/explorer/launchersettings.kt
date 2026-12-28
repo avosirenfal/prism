@@ -185,7 +185,11 @@ fun LauncherSettingsView(
 	keys: Bindings = DEFAULT_BINDINGS,
 	onUndo: () -> Unit = {},
 	onRedo: () -> Unit = {},
+	/** How often the window itself was asked to close (its frame's button): each time is as Close pressed. */
+	closeAsked: Int = 0,
 ) {
+	val leave = leavingAsked(settings.changed, closeAsked, onClose)
+
 	val filter = remember { FocusRequester() }
 	// What every page changes the settings by, made to them as they are when each change is.
 	val change = rememberChanger(settings, onChange)
@@ -200,7 +204,7 @@ fun LauncherSettingsView(
 		onRebinding = { change { current -> current.copy(rebinding = it) } },
 		changed = settings.changed,
 		onApply = onApply,
-		onClose = onClose,
+		onClose = leave,
 		undo = keys.of(Action.Undo).toPersistentList(),
 		redo = keys.of(Action.Redo).toPersistentList(),
 		onUndo = onUndo,

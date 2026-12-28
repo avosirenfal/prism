@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -262,21 +264,25 @@ private fun EveryWindow(explorer: Explorer, palette: Palette, alwaysDecorated: B
 						) {
 							OpenWithView(window.choice, explorer) { explorer.close(window) }
 						}
-					is ExplorerWindow.Settings ->
+					is ExplorerWindow.Settings -> {
+						// The frame's own button asks what Close asks: the window says whether anything would be lost.
+						var closeAsked by remember(window.id) { mutableIntStateOf(0) }
+
 						Dialog(
 							"Preferences",
 							DpSize(980.dp, 680.dp),
 							palette,
 							decorated,
-							{ explorer.close(window) },
+							{ closeAsked++ },
 							onFailure = { explorer.failed(window, it) },
 							raised = window.raised,
 							typography = preferences.typography,
 							dates = preferences.dates,
 							zoom = zoomOf(WindowKind.Preferences),
 						) {
-							SettingsWindow(explorer, window) { explorer.close(window) }
+							SettingsWindow(explorer, window, closeAsked) { explorer.close(window) }
 						}
+					}
 					is ExplorerWindow.Launching ->
 						LauncherWindow(
 							explorer,
@@ -304,13 +310,15 @@ private fun EveryWindow(explorer: Explorer, palette: Palette, alwaysDecorated: B
 						) {
 							DmenuView(window.session, launcherBindings(preferences.launcher))
 						}
-					is ExplorerWindow.LauncherSettings ->
+					is ExplorerWindow.LauncherSettings -> {
+						var closeAsked by remember(window.id) { mutableIntStateOf(0) }
+
 						Dialog(
 							Explorer.titleOf(window),
 							DpSize(900.dp, 680.dp),
 							palette,
 							decorated,
-							{ explorer.close(window) },
+							{ closeAsked++ },
 							onFailure = { explorer.failed(window, it) },
 							raised = window.raised,
 							typography = preferences.typography,
@@ -318,11 +326,12 @@ private fun EveryWindow(explorer: Explorer, palette: Palette, alwaysDecorated: B
 							zoom = zoomOf(WindowKind.Preferences),
 						) {
 							CompositionLocalProvider(LocalIconImages provides explorer.icons) {
-								LauncherSettingsWindow(explorer, window.asked, window.raised) {
+								LauncherSettingsWindow(explorer, window.asked, window.raised, closeAsked) {
 									explorer.close(window)
 								}
 							}
 						}
+					}
 					is ExplorerWindow.Failed ->
 						Dialog(
 							Explorer.titleOf(window),
@@ -425,6 +434,7 @@ private fun LauncherSettingsWindow(
 	explorer: Explorer,
 	asked: LauncherPage?,
 	raised: Int,
+	closeAsked: Int,
 	onClose: () -> Unit,
 ) {
 	var settings by remember {
@@ -459,6 +469,7 @@ private fun LauncherSettingsWindow(
 			edits = Edits()
 		},
 		onClose = onClose,
+		closeAsked = closeAsked,
 		keys = remember(applied) { browserBindings(applied) },
 		onUndo = { stepped(edits.undo(settings)) },
 		onRedo = { stepped(edits.redo(settings)) },
@@ -470,11 +481,15 @@ private fun LauncherSettingsWindow(
 private fun SettingsWindow(
 	explorer: Explorer,
 	window: ExplorerWindow.Settings,
+	closeAsked: Int,
 	onClose: () -> Unit,
 ) {
 	var settings by remember {
 		mutableStateOf(
-			Settings(explorer.preferences.preferences.value).let { opened ->
+			Settings(
+				explorer.preferences.preferences.value,
+				theming = Theming(explorer.themes.themes.value),
+			).let { opened ->
 				window.page?.let { opened.copy(page = it) } ?: opened
 			},
 		)
@@ -558,14 +573,25 @@ private fun SettingsWindow(
 				withContext(Dispatchers.IO) { Graphics.examine(native.rendering, native.drawnOn) }
 	}
 
+	// While a colour is being picked, every window is drawn in the theme it is a colour of, as picked; and in what is
+	// applied again once the picker, or the window, has closed.
+	val tried = settings.theming.tried
+
+	LaunchedEffect(tried) { explorer.themes.tried.value = tried }
+	DisposableEffect(explorer) { onDispose { explorer.themes.tried.value = null } }
+
 	SettingsView(
 		settings,
+		closeAsked = closeAsked,
 		onChange = {
 			edits = edits.changed(settings, it)
 			settings = it
 		},
-		// Applied, the window stays open, editing from what is applied.
+		// Applied, the window stays open, editing from what is applied. The themes are written first, so that one the
+		// preferences then choose is there to be drawn.
 		onApply = {
+			if (settings.theming.changed)
+				explorer.themes.write(settings.theming.made)
 			explorer.preferences.update(settings::over)
 			settings = settings.applied(explorer.preferences.preferences.value)
 			edits = Edits()

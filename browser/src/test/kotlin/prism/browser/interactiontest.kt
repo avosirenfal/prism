@@ -1471,6 +1471,7 @@ class InteractionTest {
 
 			// The sidebar is what is looked at, in windows of every width: none closes it for want of room.
 			preferences.update { copy(sidebarCollapse = SidebarCollapse.Never) }
+
 			val folders = (1..extra).map { "pin-%03d".format(it) }
 
 			folders.forEach { work.resolve("pins/$it").createDirectories() }
@@ -3286,7 +3287,9 @@ class InteractionTest {
 	@Test
 	fun aWindowWithRoomHasEveryButtonOfItsToolbarAndItsSidebar() {
 		picking(Choosing.Exploring(), window = IntSize(1280, 720)) { session ->
-			assertTrue(there("thumbnails") && there("filters") && there("search") && there("places"))
+			assertTrue(
+				there("thumbnails") && there("filters") && there("search") && there("places"),
+			)
 			assertFalse(there("view-options") || there("search-call"))
 			assertFalse(session.state.value.narrow)
 			kept("toolbar-roomy")
@@ -3340,7 +3343,11 @@ class InteractionTest {
 			focusIsIn("search")
 			field("search").performTextInput("*.txt")
 			waitForIdle()
-			assertEquals(listOf("todo.txt"), session.state.value.rows.list.map { it.name })
+			assertEquals(
+				listOf("todo.txt"),
+				session.state.value.rows.list
+					.map { it.name },
+			)
 			kept("toolbar-tight-typing")
 
 			// Left with something typed, it stays, as wide as what is typed; emptied and left, it is put away.
@@ -3369,8 +3376,14 @@ class InteractionTest {
 	fun aHeadingDraggedAlongTheOthersIsPutWhereItIsLetGoInThisWindowAlone() {
 		val preferences = MemoryPreferences()
 
-		picking(Choosing.Exploring(), preferences = preferences, window = IntSize(1280, 720)) { session ->
-			fun shown() = session.state.value.columns.shown.map { it.id }
+		picking(
+			Choosing.Exploring(),
+			preferences = preferences,
+			window = IntSize(1280, 720),
+		) { session ->
+			fun shown() =
+				session.state.value.columns.shown
+					.map { it.id }
 
 			assertEquals(
 				listOf(ColumnId.Name, ColumnId.Modified, ColumnId.Type, ColumnId.Size),
@@ -3418,14 +3431,19 @@ class InteractionTest {
 			// A heading clicked still orders the rows by its column.
 			onNodeWithTag("column:Size").performClick()
 			waitForIdle()
-			assertEquals(ColumnId.Size, session.state.value.look.order.sort?.by)
+			assertEquals(
+				ColumnId.Size,
+				session.state.value.look.order.sort
+					?.by,
+			)
 		}
 	}
 
 	@Test
 	fun theEdgeOfAHeadingDraggedMakesItsColumnWiderAndPressedTwiceGivesItBack() {
 		picking(Choosing.Exploring(), window = IntSize(1280, 720)) { session ->
-			fun wide(label: String) = onNodeWithTag("column:$label").fetchSemanticsNode().boundsInRoot.width
+			fun wide(label: String) =
+				onNodeWithTag("column:$label").fetchSemanticsNode().boundsInRoot.width
 
 			val was = wide("Type")
 			val name = wide("Name")
@@ -3439,7 +3457,10 @@ class InteractionTest {
 			}
 			waitForIdle()
 			assertEquals(was + 60f, wide("Type"), 2f)
-			assertTrue(wide("Name") < name, "the room came from the columns that share what is left")
+			assertTrue(
+				wide("Name") < name,
+				"the room came from the columns that share what is left",
+			)
 			assertTrue(ColumnId.Type in session.state.value.columnWidths)
 			kept("columns-resized")
 
@@ -3457,7 +3478,10 @@ class InteractionTest {
 			onNodeWithTag("column-edge:Type").performMouseInput { doubleClick() }
 			waitForIdle()
 			assertEquals(was, wide("Type"), 1f)
-			assertTrue(session.state.value.columnWidths.isEmpty())
+			assertTrue(
+				session.state.value.columnWidths
+					.isEmpty(),
+			)
 		}
 	}
 }

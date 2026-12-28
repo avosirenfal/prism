@@ -431,7 +431,8 @@ internal class Windows(
 
 		Appearance.follow(themeOf(hosting.theme, preferences)).use { appearance ->
 			application(APP_ID) {
-				val palette by appearance.palettes.collectAsState(appearance.opening)
+				val palette by remember { appearance.palettes(preferences, themesHere) }
+					.collectAsState(appearance.opening(preferences, themesHere))
 				val scope = rememberCoroutineScope()
 
 				val explorer =
@@ -451,6 +452,7 @@ internal class Windows(
 							recentFolders(),
 							thumbnails,
 							hosting.index,
+							themesHere,
 						)
 					}
 

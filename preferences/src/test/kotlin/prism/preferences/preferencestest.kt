@@ -365,7 +365,9 @@ class PreferencesTest {
 		// A size is within what can be read, and steps half a point at a time.
 		assertEquals(
 			Typography.LARGEST,
-			Typography(general = FontChoice(points = 90f)).pointsOf(TextPart.General),
+			Typography(
+				general = FontChoice(points = Typography.LARGEST + 10f),
+			).pointsOf(TextPart.General),
 		)
 		assertEquals(
 			11.5f,
