@@ -99,6 +99,31 @@ class FindTest {
 	private fun BrowserState.shown(): List<String> = rows.list.map { it.name }
 
 	@Test
+	fun hereIsTheFolderShownAsTheSearchWasOpenedAndStaysSoInItsResults() {
+		made("plan.txt", "work/plan.md", "work/deep/plan.pdf", "play/plan.png")
+
+		val inWork = after(picker(Choosing.Files()), BrowserEvent.Opened(root.resolve("work")))
+		val typed = searched(inWork, ":here plan")
+
+		assertEquals(root.resolve("work"), typed.ready.here)
+		assertEquals(emptyList<Any>(), typed.ready.read.problems)
+		assertEquals(setOf("plan.md", "plan.pdf"), typed.listed().toSet())
+
+		// Shown in the listing, the results keep the folder they were searched for from: read again, or searched
+		// within, `:here` is still that folder, though no folder is shown any more.
+		val shown = after(typed, BrowserEvent.ShowedResults)
+		val results = shown.at as Location.Results
+
+		assertEquals(root.resolve("work"), results.here)
+		assertEquals(setOf("plan.md", "plan.pdf"), shown.shown().toSet())
+		assertEquals(
+			setOf("plan.md", "plan.pdf"),
+			after(shown, BrowserEvent.Refreshed).shown().toSet(),
+		)
+		assertEquals(root.resolve("work"), after(shown, BrowserEvent.OpenedSearch).ready.here)
+	}
+
+	@Test
 	fun aPickerWithNoIndexSaysWhyItHasNoSearch() {
 		made("a.txt")
 

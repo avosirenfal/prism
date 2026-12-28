@@ -432,6 +432,50 @@ class ParserTest {
 	}
 
 	@Test
+	fun hereIsTheFolderAWindowShowsAndAProblemWhereNoneIs() {
+		val shown = java.nio.file.Path.of("/srv/My Photos")
+
+		// Alone, and with a slash, it is everything under the folder; with more after it, a path from there.
+		assertEquals(
+			QueryText.read("\"/srv/My Photos/**\" report").query,
+			QueryText.read(":here report", here = shown).query,
+		)
+		assertEquals(
+			QueryText.read(":here", here = shown).query,
+			QueryText.read(":here/", here = shown).query,
+		)
+		assertEquals(
+			QueryText.read("-\"/srv/My Photos/2024/*.jpg\"").query,
+			QueryText.read("-:here/2024/*.jpg", here = shown).query,
+		)
+		assertEquals(emptyList<Any>(), QueryText.read(":here/2024/ .jpg", here = shown).problems)
+		// It is a place, drawn as `~` is; quoted, it is the name it spells.
+		assertEquals(
+			prism.index.query.Role.Place,
+			QueryText
+				.read(":here/a", here = shown)
+				.marks
+				.first()
+				.role,
+		)
+		assertEquals(
+			QueryText.read("r\":here\"").query,
+			QueryText.read("\":here\"", here = shown).query,
+		)
+
+		// Where no window shows a folder (the launcher, a command line), it is wrong as written, and left out.
+		val nowhere = QueryText.read(":here report")
+
+		assertEquals(listOf(Problem.Kind.Invalid), nowhere.problems.map { it.kind })
+		assertEquals(Span(0, 5), nowhere.problems.single().span)
+		assertEquals(QueryText.read("report").query, nowhere.query)
+		assertEquals(
+			emptyList<Any>(),
+			QueryText.read(prism.index.query.QueryHelp.HERE.text, here = shown).problems,
+		)
+	}
+
+	@Test
 	fun everyExampleTheHelpGivesReadsWithNothingWrongAndAsksForSomething() {
 		for (example in prism.index.query.QueryHelp.EXAMPLES) {
 			val read = QueryText.read(example.text)

@@ -73,6 +73,8 @@ fun HostedBrowser(
 					),
 				LocalRows provides set.rows,
 				LocalClipMarks provides set.clipMarks,
+				LocalSidebarCollapse provides set.sidebarCollapse,
+				LocalCompactActions provides set.compactActions,
 			) {
 				Box(Modifier.fillMaxSize().mouseChords { chords.tryEmit(it) }) {
 					SessionBrowser(session, mouseChords = chords)

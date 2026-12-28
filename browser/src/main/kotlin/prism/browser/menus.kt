@@ -925,6 +925,38 @@ fun filterMenuOf(state: BrowserState): Menu<BrowserEvent> {
 	}
 }
 
+/**
+ * What the buttons at the end of the toolbar do, as one menu, for a window too narrow for them (or one whose user
+ * would rather have the one button): thumbnails shown or not, a list or a gallery, and the filters, under their own
+ * heading; on the Recents page, whether its sections are tabs. Nothing, where what is shown lists no files.
+ */
+fun viewMenuOf(state: BrowserState): Menu<BrowserEvent> =
+	menu {
+		if (state.at == Location.Recents) {
+			check(
+				"Sections as tabs",
+				state.recentsView.tabbed,
+				BrowserEvent.RecentsTabbed(!state.recentsView.tabbed),
+			)
+			separator()
+		}
+		if (state.listsFiles) {
+			check("Thumbnails", state.thumbnails, BrowserEvent.ToggledThumbnails)
+			separator()
+			for (layout in Layout.entries)
+				radio(layoutLabel(layout), state.layout == layout, BrowserEvent.Viewed(layout))
+			separator()
+			submenu("Filters") { filterMenuOf(state).entries.forEach(::add) }
+		}
+	}
+
+/** What a layout is called where it is chosen by name. */
+private fun layoutLabel(layout: Layout): String =
+	when (layout) {
+		Layout.List -> "List"
+		Layout.Gallery -> "Gallery"
+	}
+
 /** What unticks every kind of the filter menu. */
 const val CLEAR_FILTERS = "Clear filters"
 

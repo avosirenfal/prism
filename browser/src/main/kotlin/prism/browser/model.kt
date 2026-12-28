@@ -277,11 +277,17 @@ data class Arrangement(
 	val filters: Filters = Filters(),
 	/** The asking application's filter of files, by name. */
 	val filter: TypeFilter = TypeFilter.ALL_FILES,
-	/** Words a row's name must contain to be shown, without case; blank for every row. */
+	/**
+	 * What a row's name must have to be shown, without case: words it contains, or, written with a `*` or a `?`, a
+	 * pattern the whole of it fits (`*.txt`, `report-??.*`); blank for every row.
+	 */
 	val query: String = "",
 	/** What the Recents page puts away and leaves out: nothing, of any other listing. */
 	val recent: RecentArranged = RecentArranged.NONE,
 ) {
+	/** What [query] asks of a name: nothing where it is blank. */
+	private val named: Named? by lazy { Named.of(query) }
+
 	fun admits(row: Row): Boolean = admits(row.category, row.hidden) { row.name }
 
 	/**
@@ -296,15 +302,48 @@ data class Arrangement(
 		)
 			return false
 
-		val named = (!folder && filter.patterns.isNotEmpty()) || query.isNotBlank()
+		val asked = named
 
-		if (!named)
+		if (asked == null && (folder || filter.patterns.isEmpty()))
 			return true
 
 		val text = name()
 
-		return (folder || filter.admits(text)) &&
-			(query.isBlank() || text.contains(query.trim(), ignoreCase = true))
+		return (folder || filter.admits(text)) && asked?.admits(text) != false
+	}
+}
+
+/**
+ * What the words typed to narrow a listing ask of a name: to contain them ([Words]), or, where they are written with
+ * a `*` or a `?`, to fit them whole as a shell's pattern ([Pattern]: `*.txt` is every name ending so). A `[` alone
+ * makes no pattern, names having them more often than patterns do.
+ */
+internal sealed interface Named {
+	fun admits(name: String): Boolean
+
+	data class Words(
+		val words: String,
+	) : Named {
+		override fun admits(name: String): Boolean = name.contains(words, ignoreCase = true)
+	}
+
+	class Pattern(
+		pattern: String,
+	) : Named {
+		private val compiled = globOf(pattern)
+
+		override fun admits(name: String): Boolean = compiled.matches(name)
+	}
+
+	companion object {
+		/** What [query] asks; nothing, where it is blank. */
+		fun of(query: String): Named? =
+			query.trim().takeIf(String::isNotEmpty)?.let { words ->
+				if (words.any { it == '*' || it == '?' })
+					Pattern(words)
+				else
+					Words(words)
+			}
 	}
 }
 
@@ -319,8 +358,26 @@ data class Looks(
 	val defaults: Listings = Listings(),
 	val own: PersistentMap<ListingKind, Look> = persistentMapOf(),
 	val ownFilters: PersistentMap<Pair<ListingKind, Layout>, Filters> = persistentMapOf(),
+	/**
+	 * Each kind's columns as the user dragged them about in this window: the order they put them in, and how wide
+	 * they made each. The window's alone, and never the preferences': theirs is the order of a window that was not
+	 * dragged, and of a new one, and changing it leaves a window that was dragged as it is.
+	 */
+	val dragged: PersistentMap<ListingKind, ColumnsDragged> = persistentMapOf(),
 ) {
 	fun look(role: Role, kind: ListingKind): Look = own[kind] ?: defaults.look(role, kind)
+
+	/** The columns of a listing of [kind] in a window of [role]: its look's, in the order the user dragged them to. */
+	fun columns(role: Role, kind: ListingKind): Columns =
+		look(role, kind).columns(kind).let { dragged[kind]?.ordered(it) ?: it }
+
+	/** How wide the user dragged [kind]'s columns in this window, each in characters of the listing's text. */
+	fun widths(kind: ListingKind): PersistentMap<ColumnId, Float> =
+		dragged[kind]?.widths ?: persistentMapOf()
+
+	/** These, with [kind]'s columns dragged as [change] makes of how they were. */
+	fun dragging(kind: ListingKind, change: ColumnsDragged.() -> ColumnsDragged): Looks =
+		copy(dragged = (dragged + (kind to (dragged[kind] ?: ColumnsDragged()).change())).toPersistentMap())
 
 	fun filters(role: Role, kind: ListingKind, layout: Layout): Filters =
 		ownFilters[kind to layout] ?: defaults.filters(role, kind, layout)
@@ -347,7 +404,62 @@ data class Looks(
 				.filterKeys { (kind, layout) ->
 					defaults.filters(role, kind, layout) == listings.filters(role, kind, layout)
 				}.toPersistentMap(),
+			dragged,
 		)
+}
+
+/**
+ * A listing's columns as the user dragged them in one window: the [order] they were put in (none, where none was
+ * moved), and how wide each was made ([widths], in characters of the listing's text, so that a column keeps its
+ * measure as the listing is zoomed; a column not among them is as wide as the listing gives it).
+ */
+@Immutable
+data class ColumnsDragged(
+	val order: PersistentList<ColumnId> = persistentListOf(),
+	val widths: PersistentMap<ColumnId, Float> = persistentMapOf(),
+) {
+	/** [columns] in this order: those it names first, as it has them, and the rest after, as they were. */
+	fun ordered(columns: Columns): Columns =
+		if (order.isEmpty())
+			columns
+		else
+			columns.kind.columnsOf(
+				columns.settings.sortedBy { order.indexOf(it.id).takeIf { at -> at >= 0 } ?: Int.MAX_VALUE },
+			)
+
+	/**
+	 * These, with [column] of [columns] (which are in this order) put before [before], or after them all where that
+	 * is null. The name's column is not moved, and nothing is put before it.
+	 */
+	fun moved(columns: Columns, column: ColumnId, before: ColumnId?): ColumnsDragged {
+		val ids = columns.settings.map { it.id }
+
+		if (column == ColumnId.Name || before == ColumnId.Name || column == before || column !in ids)
+			return this
+
+		val rest = ids - column
+		val at = before?.let(rest::indexOf)?.takeIf { it >= 0 } ?: rest.size
+
+		return copy(order = (rest.take(at) + column + rest.drop(at)).toPersistentList())
+	}
+
+	/** These, with [column] as wide as [characters]; as wide as the listing gives it again, where null. */
+	fun sized(column: ColumnId, characters: Float?): ColumnsDragged =
+		copy(
+			widths =
+				(
+					if (characters == null)
+						widths - column
+					else
+						widths + (column to characters.coerceIn(NARROWEST, WIDEST))
+				).toPersistentMap(),
+		)
+
+	companion object {
+		/** The narrowest and the widest a column is dragged, in characters. */
+		const val NARROWEST = 3f
+		const val WIDEST = 400f
+	}
 }
 
 /**
@@ -927,6 +1039,8 @@ sealed interface Location {
 		val within: Place? = null,
 		val refines: Refines = Refines.NONE,
 		val pinned: Boolean = false,
+		/** The folder `:here` is in what these were searched for: the one shown as their search was opened. */
+		val here: Path? = null,
 	) : Location {
 		/** What a search begun from these is made within: these and what they refine, where they are pinned. */
 		val refining: Refines get() =
@@ -2017,6 +2131,13 @@ data class BrowserState(
 	val layout: Layout = Layout.List,
 	val zooms: Zooms = Zooms(),
 	/**
+	 * Whether the user opened the sidebar in this window themselves, or closed it: null until they do either, and
+	 * its sidebar is then as windows of its kind have theirs, and closes on its own for want of room.
+	 */
+	val sidebarSet: Boolean? = null,
+	/** Whether the window is too narrow for its sidebar, as the preferences count that: said by what draws it. */
+	val narrow: Boolean = false,
+	/**
 	 * The size at which one of the gallery's tiles fills the listing, as the view last measured it: the most the
 	 * gallery can be zoomed before a tile no longer fits. Nothing limits it until it is measured.
 	 */
@@ -2197,8 +2318,18 @@ data class BrowserState(
 	/** How what it shows looks: its order and its columns. */
 	val look: Look get() = looks.look(role, kind)
 
-	/** The listing's columns. */
-	val columns: Columns get() = look.columns(kind)
+	/** The listing's columns, in the order the user dragged them to in this window, where they did. */
+	val columns: Columns get() = looks.columns(role, kind)
+
+	/** How wide the user dragged the listing's columns in this window, each in characters of its text. */
+	val columnWidths: PersistentMap<ColumnId, Float> get() = looks.widths(kind)
+
+	/**
+	 * Whether the sidebar is open in this window: as the user left it here ([sidebarSet]), where they opened or closed
+	 * it here themselves; otherwise as windows of its kind have theirs, but closed while the window is too narrow
+	 * for it ([narrow]).
+	 */
+	val sidebarOpen: Boolean get() = sidebarSet ?: (sidebar.open[role] && !narrow)
 
 	/** Which hidden entries, and which kinds of file, what it shows shows, drawn as it is. */
 	val entryFilters: Filters get() = looks.filters(role, kind, layout)

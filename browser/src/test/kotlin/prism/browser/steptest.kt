@@ -697,6 +697,29 @@ class StepTest {
 	}
 
 	@Test
+	fun wordsTypedWithAStarOrAQuestionMarkAreAPatternOfTheWholeName() {
+		val shown = picker(Choosing.Files())
+
+		// Words alone are found anywhere in a name; a pattern is the whole of one, as a shell has it.
+		assertEquals(
+			shown.rows.list.map { it.name }.filter { it.endsWith(".txt", ignoreCase = true) },
+			after(shown, BrowserEvent.Searched("*.TXT")).rows.list.map { it.name },
+		)
+		assertEquals(
+			listOf("todo.txt"),
+			after(shown, BrowserEvent.Searched("to??.*")).rows.list.map { it.name },
+		)
+		assertEquals(
+			emptyList<String>(),
+			after(shown, BrowserEvent.Searched("odo*")).rows.list.map { it.name },
+		)
+		assertEquals(
+			listOf("todo.txt"),
+			after(shown, BrowserEvent.Searched("odo")).rows.list.map { it.name },
+		)
+	}
+
+	@Test
 	fun hiddenFilesAreShownAndHiddenFoldersAreNotUntilTheUserSaysOtherwise() {
 		val opened =
 			opened(

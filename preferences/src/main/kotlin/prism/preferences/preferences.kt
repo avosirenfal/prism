@@ -159,6 +159,16 @@ data class Preferences(
 	val recentsHidden: PersistentSet<String> = persistentSetOf(),
 	/** Which windows show their sidebar: the explorer's, the pickers', each as the user last left theirs. */
 	val sidebarShown: ShownIn = ShownIn.EVERYWHERE,
+	/**
+	 * When a window's sidebar closes on its own for want of room, and opens again as there is some: in each window
+	 * until the user closes or opens it there themselves.
+	 */
+	val sidebarCollapse: SidebarCollapse = SidebarCollapse.DEFAULT,
+	/**
+	 * Whether the buttons at the end of a window's toolbar (thumbnails, filters, list or gallery) are always under
+	 * one button, in a menu: they are put there anyway once the window is too narrow for them.
+	 */
+	val compactActions: Boolean = false,
 	/** The groups of the sidebar folded away, their headings alone shown, in each kind of window. */
 	val sidebarFolded: PersistentSet<Fold> = persistentSetOf(),
 	/** What the index leaves out, and what it holds that searches leave out. */

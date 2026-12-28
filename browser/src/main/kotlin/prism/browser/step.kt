@@ -260,6 +260,21 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 			state.looking {
 				with(columns(state.kind).aligning(event.column, event.align))
 			}
+		is BrowserEvent.MovedColumn ->
+			Step(
+				state.copy(
+					looks =
+						state.looks.dragging(state.kind) {
+							moved(state.columns, event.column, event.before)
+						},
+				),
+			)
+		is BrowserEvent.ResizedColumn ->
+			Step(
+				state.copy(
+					looks = state.looks.dragging(state.kind) { sized(event.column, event.characters) },
+				),
+			)
 		is BrowserEvent.Scrolled ->
 			state.copy(sight = event.first..event.last).let { seen ->
 				seen.scrolled(event.first, event.last)
@@ -563,13 +578,18 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 				),
 				listOf(Effect.FoldSidebar(event.fold, event.folded)).toPersistentList(),
 			)
+		// Opened or closed by the user, the window's is as they left it: nothing closes or opens it on its own again.
 		is BrowserEvent.ToggledSidebar ->
-			state.sidebar.open.with(state.role, !state.sidebar.open[state.role]).let { open ->
+			(!state.sidebarOpen).let { shown ->
 				Step(
-					state.copy(sidebar = state.sidebar.copy(open = open)),
-					listOf(Effect.ShowSidebar(state.role, open[state.role])).toPersistentList(),
+					state.copy(
+						sidebar = state.sidebar.copy(open = state.sidebar.open.with(state.role, shown)),
+						sidebarSet = shown,
+					),
+					listOf(Effect.ShowSidebar(state.role, shown)).toPersistentList(),
 				)
 			}
+		is BrowserEvent.Fitted -> Step(state.copy(narrow = event.narrow))
 		is BrowserEvent.Arranged -> state.arranging(event.quick)
 		is BrowserEvent.ArrangingQuickAccess -> Step(state.copy(arrangingQuick = event.open))
 		is BrowserEvent.Binding -> Step(state.copy(binding = event.bound))
@@ -759,7 +779,13 @@ internal fun BrowserState.reread(landing: Landing? = null): Step =
 				listOf(
 					Effect.Search(
 						text,
-						queryOf(QueryText.read(text, aliases), choosing, at.refines, aliases),
+						queryOf(
+							QueryText.read(text, aliases, here = at.here),
+							choosing,
+							at.refines,
+							aliases,
+							at.here,
+						),
 						Purpose.Refresh,
 						inPlace?.tree,
 					),
@@ -2003,6 +2029,7 @@ private fun BrowserState.openedSearch(
 				pins = aim is Aim.Find && shownResults?.pinned == true,
 				aliases = aliases,
 				aim = aim,
+				here = here,
 			).typed(text)
 
 	return when (val search = search) {
@@ -2018,6 +2045,12 @@ private fun BrowserState.openedSearch(
 
 /** The results shown, where a search's results are what is shown. */
 private val BrowserState.shownResults: Location.Results? get() = at as? Location.Results
+
+/**
+ * The folder a search opened now means by `:here`: the one shown; of a search's results, the one they were searched
+ * for from, so that a search made within them, or made again, means what theirs did. None, of anything else.
+ */
+private val BrowserState.here: Path? get() = folder ?: shownResults?.here
 
 /**
  * The results shown pinned, or not, as [pinned] says: the same
@@ -2111,7 +2144,7 @@ private fun BrowserState.previewing(): Step {
 			locating +
 				Effect.Search(
 					search.text,
-					queryOf(search.read, choosing, search.refines, search.aliases),
+					queryOf(search.read, choosing, search.refines, search.aliases, search.here),
 					Purpose.Preview,
 					inPlace?.tree,
 				)
@@ -2374,7 +2407,7 @@ private fun BrowserState.showingMatches(): Step {
 		listOf(
 			Effect.Search(
 				search.text,
-				queryOf(search.read, choosing, search.refines, search.aliases),
+				queryOf(search.read, choosing, search.refines, search.aliases, search.here),
 				Purpose.Show,
 				inPlace?.tree,
 			),
@@ -2389,7 +2422,7 @@ private fun BrowserState.showingMatches(): Step {
  */
 private fun BrowserState.showing(finding: Finding.Matched, search: Search.Ready): Step =
 	shown(
-		Location.Results(finding, inPlace, search.refines, search.pins),
+		Location.Results(finding, inPlace, search.refines, search.pins, search.here),
 		History((history.back + at).toPersistentList(), persistentListOf()),
 		null,
 	)

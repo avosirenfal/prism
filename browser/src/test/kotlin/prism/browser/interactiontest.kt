@@ -96,7 +96,9 @@ import prism.preferences.Context
 import prism.preferences.Hidden
 import prism.preferences.JumpPause
 import prism.preferences.Layout
+import prism.preferences.Listings
 import prism.preferences.MemoryPreferences
+import prism.preferences.Order
 import prism.preferences.PickerKind
 import prism.preferences.Pin
 import prism.preferences.PreferenceStore
@@ -104,6 +106,7 @@ import prism.preferences.Preferences
 import prism.preferences.QuickAccess
 import prism.preferences.Reach
 import prism.preferences.ShownIn
+import prism.preferences.SidebarCollapse
 import prism.preferences.Sort
 import prism.preferences.Spot
 import prism.preferences.preferences
@@ -225,6 +228,8 @@ class InteractionTest {
 						LocalMotion provides false,
 						LocalScrollSpeed provides speed,
 						LocalClipMarks provides marks,
+						LocalSidebarCollapse provides preferences.preferences.value.sidebarCollapse,
+						LocalCompactActions provides preferences.preferences.value.compactActions,
 					) {
 						Box(width?.let { Modifier.width(it.value) } ?: Modifier) { SessionBrowser(session) }
 					}
@@ -1463,6 +1468,9 @@ class InteractionTest {
 
 		for (extra in listOf(0, 3, 120)) {
 			val preferences = MemoryPreferences()
+
+			// The sidebar is what is looked at, in windows of every width: none closes it for want of room.
+			preferences.update { copy(sidebarCollapse = SidebarCollapse.Never) }
 			val folders = (1..extra).map { "pin-%03d".format(it) }
 
 			folders.forEach { work.resolve("pins/$it").createDirectories() }
@@ -3262,6 +3270,194 @@ class InteractionTest {
 			val saved = javax.imageio.ImageIO.read(work.resolve("Pasted image.jpg").toFile())
 
 			assertEquals(40 to 30, saved.width to saved.height)
+		}
+	}
+
+	/** A picture of the window kept where `-Pbrowser.screenshots` says, as [name]. */
+	private fun ComposeUiTest.kept(name: String) {
+		System.getProperty("browser.screenshots")?.takeIf { it.isNotBlank() }?.let { dir ->
+			shot(Path.of(dir).resolve("$name.png"))
+		}
+	}
+
+	private fun ComposeUiTest.there(tag: String): Boolean =
+		onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+
+	@Test
+	fun aWindowWithRoomHasEveryButtonOfItsToolbarAndItsSidebar() {
+		picking(Choosing.Exploring(), window = IntSize(1280, 720)) { session ->
+			assertTrue(there("thumbnails") && there("filters") && there("search") && there("places"))
+			assertFalse(there("view-options") || there("search-call"))
+			assertFalse(session.state.value.narrow)
+			kept("toolbar-roomy")
+		}
+	}
+
+	@Test
+	fun aNarrowerWindowPutsTheButtonsAtTheEndOfItsToolbarUnderOne() {
+		picking(Choosing.Exploring(), window = IntSize(820, 600)) { session ->
+			assertTrue(there("view-options") && there("search"))
+			assertFalse(there("thumbnails") || there("filters"))
+			kept("toolbar-compact")
+
+			// What the buttons did, the menu does.
+			onNodeWithTag("view-options").performClick()
+			waitForIdle()
+			kept("toolbar-compact-menu")
+			onNodeWithTag("menu:Gallery").performClick()
+			waitForIdle()
+			assertEquals(Layout.Gallery, session.state.value.layout)
+		}
+	}
+
+	@Test
+	fun aWindowWithRoomHasTheOneButtonWhereThePreferencesAskForIt() {
+		val preferences = MemoryPreferences()
+
+		preferences.update { copy(compactActions = true) }
+		picking(Choosing.Exploring(), preferences = preferences, window = IntSize(1280, 720)) {
+			assertTrue(there("view-options") && there("search") && there("places"))
+			assertFalse(there("thumbnails") || there("filters"))
+		}
+	}
+
+	@Test
+	fun aTightWindowPutsItsSearchAwayUntilItIsCalledForAndClosesItsSidebar() {
+		picking(Choosing.Exploring(), window = IntSize(520, 600)) { session ->
+			// A quarter of the window is less than the sidebar is wide: closed, though nobody closed it.
+			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.narrow }
+			waitForIdle()
+			assertFalse(there("places"))
+			assertEquals(null, session.state.value.sidebarSet)
+			assertTrue(there("search-call") && there("view-options"))
+			assertFalse(there("search"))
+			kept("toolbar-tight")
+
+			// Its key calls the field, which has the keyboard, and narrows the folder.
+			ctrl(Key.F)
+			waitForIdle()
+			assertTrue(there("search"))
+			focusIsIn("search")
+			field("search").performTextInput("*.txt")
+			waitForIdle()
+			assertEquals(listOf("todo.txt"), session.state.value.rows.list.map { it.name })
+			kept("toolbar-tight-typing")
+
+			// Left with something typed, it stays, as wide as what is typed; emptied and left, it is put away.
+			press(Key.Escape)
+			waitForIdle()
+			assertTrue(there("search"))
+			assertTrue(
+				onNodeWithTag("search").fetchSemanticsNode().boundsInRoot.width <= 170f,
+				"no wider than what is typed needs",
+			)
+			kept("toolbar-tight-typed")
+			session.send(BrowserEvent.Searched(""))
+			waitForIdle()
+			assertFalse(there("search"))
+
+			// Opened by the user, the sidebar stays open, however narrow the window.
+			onNodeWithTag("toggle-sidebar").performClick()
+			waitForIdle()
+			assertTrue(there("places"))
+			assertEquals(true, session.state.value.sidebarSet)
+			kept("toolbar-tight-sidebar")
+		}
+	}
+
+	@Test
+	fun aHeadingDraggedAlongTheOthersIsPutWhereItIsLetGoInThisWindowAlone() {
+		val preferences = MemoryPreferences()
+
+		picking(Choosing.Exploring(), preferences = preferences, window = IntSize(1280, 720)) { session ->
+			fun shown() = session.state.value.columns.shown.map { it.id }
+
+			assertEquals(
+				listOf(ColumnId.Name, ColumnId.Modified, ColumnId.Type, ColumnId.Size),
+				shown(),
+			)
+
+			val to = onNodeWithTag("column:Date modified").fetchSemanticsNode().boundsInRoot
+			val from = onNodeWithTag("column:Size").fetchSemanticsNode().boundsInRoot
+
+			onNodeWithTag("column:Size").performMouseInput {
+				moveTo(center)
+				press()
+				// Across the type's heading to the first half of the date's.
+				moveBy(Offset(-40f, 0f))
+				moveBy(Offset(to.left + to.width / 4 - from.center.x + 40f, 0f))
+			}
+			waitForIdle()
+			kept("columns-dragging")
+			onNodeWithTag("column:Size").performMouseInput { release() }
+			waitForIdle()
+			assertEquals(
+				listOf(ColumnId.Name, ColumnId.Size, ColumnId.Modified, ColumnId.Type),
+				shown(),
+			)
+			// Dragged, and not clicked: the order of the rows is as it was.
+			assertEquals(Order.By(Sort.BY_NAME), session.state.value.look.order)
+			// The preferences know nothing of it; and what they change later leaves the window's order as it is.
+			assertEquals(Listings(), preferences.preferences.value.listings)
+			kept("columns-dragged")
+
+			// The name's is not dragged anywhere, and nothing is put before it.
+			onNodeWithTag("column:Type").performMouseInput {
+				moveTo(center)
+				press()
+				moveBy(Offset(-40f, 0f))
+				moveTo(Offset(-2000f, center.y))
+				release()
+			}
+			waitForIdle()
+			assertEquals(
+				listOf(ColumnId.Name, ColumnId.Type, ColumnId.Size, ColumnId.Modified),
+				shown(),
+			)
+
+			// A heading clicked still orders the rows by its column.
+			onNodeWithTag("column:Size").performClick()
+			waitForIdle()
+			assertEquals(ColumnId.Size, session.state.value.look.order.sort?.by)
+		}
+	}
+
+	@Test
+	fun theEdgeOfAHeadingDraggedMakesItsColumnWiderAndPressedTwiceGivesItBack() {
+		picking(Choosing.Exploring(), window = IntSize(1280, 720)) { session ->
+			fun wide(label: String) = onNodeWithTag("column:$label").fetchSemanticsNode().boundsInRoot.width
+
+			val was = wide("Type")
+			val name = wide("Name")
+
+			onNodeWithTag("column-edge:Type").performMouseInput {
+				moveTo(center)
+				press()
+				moveBy(Offset(30f, 0f))
+				moveBy(Offset(30f, 0f))
+				release()
+			}
+			waitForIdle()
+			assertEquals(was + 60f, wide("Type"), 2f)
+			assertTrue(wide("Name") < name, "the room came from the columns that share what is left")
+			assertTrue(ColumnId.Type in session.state.value.columnWidths)
+			kept("columns-resized")
+
+			// Dragged narrower than can be read, it is still there to drag wider again.
+			onNodeWithTag("column-edge:Type").performMouseInput {
+				moveTo(center)
+				press()
+				moveBy(Offset(-200f, 0f))
+				moveBy(Offset(-800f, 0f))
+				release()
+			}
+			waitForIdle()
+			assertTrue(wide("Type") in 20f..was)
+
+			onNodeWithTag("column-edge:Type").performMouseInput { doubleClick() }
+			waitForIdle()
+			assertEquals(was, wide("Type"), 1f)
+			assertTrue(session.state.value.columnWidths.isEmpty())
 		}
 	}
 }

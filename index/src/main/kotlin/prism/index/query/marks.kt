@@ -133,7 +133,7 @@ object Marks {
 
 	private fun text(text: TextSyntax, role: Role): List<Mark> =
 		when (text) {
-			is TextSyntax.Bare -> words(text.text, text.span.start, raw = false, role)
+			is TextSyntax.Bare -> words(text.text, text.span.start, raw = false, role, bare = true)
 			is TextSyntax.Quoted ->
 				text.flags.map { Mark(it.span, Role.Flag) } +
 					listOfNotNull(
@@ -145,23 +145,32 @@ object Marks {
 		}
 
 	/** The characters of [words], from [at]: each glob character, escape, slash and place marked as such, the rest [role]. */
-	private fun words(words: String, at: Int, raw: Boolean, role: Role): List<Mark> {
+	private fun words(
+		words: String,
+		at: Int,
+		raw: Boolean,
+		role: Role,
+		bare: Boolean = false,
+	): List<Mark> {
 		if (raw)
 			return listOf(Mark(Span(at, at + words.length), role))
 
-		val path = words.startsWith("~") || PathPatterns.slashes(words).isNotEmpty()
+		// The folder a window shows is a place as `~` is, though a quoted `:here` is the name it spells.
+		val here = bare && role == Role.Word && QueryText.startsHere(words)
+		val path = here || words.startsWith("~") || PathPatterns.slashes(words).isNotEmpty()
 
 		val place =
-			if (path &&
-				words.startsWith("~")
-			)
-				words.indexOf('/').let {
-					if (it <
-						0
-					) words.length else it
-				}
-			else
-				0
+			when {
+				here -> QueryText.HERE.length
+				path && words.startsWith("~") ->
+					words.indexOf('/').let {
+						if (it < 0)
+							words.length
+						else
+							it
+					}
+				else -> 0
+			}
 
 		val marks = ArrayList<Mark>()
 		var index = 0

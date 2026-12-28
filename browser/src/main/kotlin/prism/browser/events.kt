@@ -311,6 +311,24 @@ sealed interface BrowserEvent : Input {
 		val align: Align,
 	) : BrowserEvent
 
+	/**
+	 * [column] dragged to before [before] in this window's listing, or to after every column where that is null.
+	 * The window's own order, which the preferences' is under.
+	 */
+	data class MovedColumn(
+		val column: ColumnId,
+		val before: ColumnId?,
+	) : BrowserEvent
+
+	/**
+	 * [column] dragged as wide as [characters] of the listing's text, in this window; given back the width the
+	 * listing shares out to it, where null.
+	 */
+	data class ResizedColumn(
+		val column: ColumnId,
+		val characters: Float?,
+	) : BrowserEvent
+
 	// ---- the search of the index ----
 
 	/** The search's window opened over the picker, with nothing typed into it yet. */
@@ -565,8 +583,16 @@ sealed interface BrowserEvent : Input {
 		val quick: QuickAccess,
 	) : BrowserEvent
 
-	/** The sidebar closed, where it is open, and opened where it is closed: in every window of this one's kind. */
+	/**
+	 * The sidebar closed, where it is open, and opened where it is closed. This window's is from then on as the user
+	 * left it, whatever its width; windows of its kind where the user did neither, and new ones, have theirs so too.
+	 */
 	data object ToggledSidebar : BrowserEvent
+
+	/** The window become too [narrow] for its sidebar, as the preferences count that, or wide enough again. */
+	data class Fitted(
+		val narrow: Boolean,
+	) : BrowserEvent
 
 	/** The window that arranges quick access opened, or closed. */
 	data class ArrangingQuickAccess(

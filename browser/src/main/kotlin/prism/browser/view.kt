@@ -9,6 +9,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
@@ -104,14 +107,18 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
@@ -261,6 +268,44 @@ internal class Stops {
 
 	/** What looks in the file shown beside what a text search found. */
 	val find = FocusRequester()
+
+	/**
+	 * How many times the field that narrows the folder was called for (its key): counted, because a window too
+	 * narrow to show it keeps it away until then, and it cannot be given the keyboard before it is there.
+	 */
+	var searchCalls by mutableIntStateOf(0)
+		private set
+
+	/** The field that narrows the folder called for: shown, where it was put away, and given the keyboard. */
+	fun callSearch() {
+		searchCalls++
+	}
+}
+
+/**
+ * How much room a window has across for its toolbar: all it wants ([Roomy]); too little for the buttons at its end,
+ * which are then under one, in a menu ([Compact]); or so little that the field that narrows the folder is put away
+ * too, until it is called for ([Tight]).
+ */
+private enum class Fit {
+	Roomy,
+	Compact,
+	Tight,
+	;
+
+	companion object {
+		/** Narrower than this, a window's toolbar is [Compact]; and than [TIGHT_BELOW], [Tight]. */
+		val COMPACT_BELOW = 960.dp
+		val TIGHT_BELOW = 600.dp
+
+		/** How a window [wide] across fits its toolbar, the user having asked for the one button [always], or not. */
+		fun of(wide: Dp?, always: Boolean): Fit =
+			when {
+				wide != null && wide < TIGHT_BELOW -> Tight
+				always || (wide != null && wide < COMPACT_BELOW) -> Compact
+				else -> Roomy
+			}
+	}
 }
 
 /** The picker for [state]: what it shows, and [onEvent] for what the user does. */
@@ -279,6 +324,19 @@ fun FileBrowser(
 	val latest by rememberUpdatedState(onEvent)
 	val bindings = LocalBindings.current
 	val current by rememberUpdatedState(state)
+	val density = LocalDensity.current
+	// How wide the window is, once it is laid out: what its toolbar is fitted to, and whether its sidebar has room.
+	var wide by remember { mutableStateOf<Dp?>(null) }
+	val fit = Fit.of(wide, LocalCompactActions.current)
+	val collapse = LocalSidebarCollapse.current
+	val sidebarWide = Dims.sidebar * LocalSidebarScale.current
+	val narrow = wide?.let { collapse.collapses(it.value, sidebarWide.value) }
+
+	// Told as it changes, and no oftener: a window dragged wider or narrower says so once as it crosses the line.
+	LaunchedEffect(narrow) {
+		if (narrow != null && narrow != current.narrow)
+			latest(BrowserEvent.Fitted(narrow))
+	}
 
 	/** What a window's action (or one left to the window) does. */
 	fun act(action: Action): Boolean = windowAction(action, current, stops, latest)
@@ -361,6 +419,7 @@ fun FileBrowser(
 		Box(
 			modifier
 				.fillMaxSize()
+				.onSizeChanged { wide = with(density) { it.width.toDp() } }
 				.background(palette.window)
 				.usedBy(keyboard)
 				.zoomedByWheel { latest(BrowserEvent.Zoomed(it)) }
@@ -368,12 +427,12 @@ fun FileBrowser(
 				.onKeyEvent { afterwards(it, bindings, ::act, ::open) },
 		) {
 			Column(Modifier.fillMaxSize()) {
-				Toolbar(state, stops, onEvent)
+				Toolbar(state, stops, fit, onEvent)
 				Line(palette.border)
 				Row(Modifier.weight(1f).fillMaxWidth()) {
 					// A place that is a tool of its own (an archive's window) has no places on disk beside it; and a
 					// window whose kind has the sidebar closed has the listing across all of it.
-					if (state.sidebared && state.sidebar.open[state.role]) {
+					if (state.sidebared && state.sidebarOpen) {
 						SidebarPane(state, stops, onEvent)
 						Box(Modifier.width(1.dp).fillMaxHeight().background(palette.border))
 					}
@@ -565,7 +624,7 @@ private fun windowAction(
 				val text = state.text
 
 				when {
-					text == null -> stops.search.requestFocus()
+					text == null -> stops.callSearch()
 					text.previewed == null -> Unit
 					text.find == null -> onEvent(BrowserEvent.PreviewFinding(true))
 					else -> stops.find.requestFocus()
@@ -595,7 +654,12 @@ private fun Line(color: Color) =
  * the folder; and how the listing is filtered and drawn.
  */
 @Composable
-private fun Toolbar(state: BrowserState, stops: Stops, onEvent: (BrowserEvent) -> Unit) {
+private fun Toolbar(
+	state: BrowserState,
+	stops: Stops,
+	fit: Fit,
+	onEvent: (BrowserEvent) -> Unit,
+) {
 	// The menus read the state as they open, so that their buttons are not composed again with every change to it.
 	val now by rememberUpdatedState(state)
 	val bindings = LocalBindings.current
@@ -620,7 +684,7 @@ private fun Toolbar(state: BrowserState, stops: Stops, onEvent: (BrowserEvent) -
 		}
 		// Then what closes the sidebar under it and opens it again: not where there is none.
 		if (state.sidebared) {
-			val open = state.sidebar.open[state.role]
+			val open = state.sidebarOpen
 
 			ToolButton(
 				Glyph.Sidebar,
@@ -659,81 +723,183 @@ private fun Toolbar(state: BrowserState, stops: Stops, onEvent: (BrowserEvent) -
 		Spacer(Modifier.width(Space.s))
 		AddressBar(state, stops, Modifier.weight(1f), onEvent)
 		// What a text search found has its own field, over what it found: there is no folder to narrow.
-		if (state.text == null) {
-			Spacer(Modifier.width(Space.s))
-			Field(
-				state.arrangement.query,
-				{ onEvent(BrowserEvent.Searched(it)) },
-				Modifier.width(260.dp).testTag("search"),
-				hint = "Search ${state.placeName}",
-				leading = Glyph.Search,
-				focus = stops.search,
-				onKey = { searchKey(it, stops) },
-				// Emptied, it has the keyboard: whoever empties it is about to type what to look for next.
-				onClear = {
-					onEvent(BrowserEvent.Searched(""))
-					stops.search.requestFocus()
-				},
-			)
-		}
+		if (state.text == null)
+			FolderSearch(state.arrangement.query, state.placeName, stops, fit, onEvent)
 		Spacer(Modifier.width(Space.s))
-		// The Recents page's own, and no other listing's: how its most relevant folders are found, and whether its
-		// sections are tabs or groups. Every window's, and kept.
-		if (state.at == Location.Recents) {
-			val view = state.recentsView
-
-			RelevanceButton(view.relevance) { onEvent(BrowserEvent.RelevanceTuned(it)) }
-			ToolButton(
-				if (view.tabbed)
-					Glyph.Tabs
-				else
-					Glyph.Groups,
-				"Sections as tabs",
-				enabled = true,
-				modifier = Modifier.testTag("recent-tabbed").semantics { selected = view.tabbed },
-			) { onEvent(BrowserEvent.RecentsTabbed(!view.tabbed)) }
-		}
-
-		// Every window's, and kept: so it is here in a list too, where no picture is drawn to be seen going. Said to be
-		// on by what is held of it alone, not the state it is read from, so that the button is not composed again with
-		// every change to that.
-		val thumbnails = state.thumbnails
-
-		ToolButton(
-			if (thumbnails)
-				Glyph.Pictures
-			else
-				Glyph.PicturesOff,
-			"Thumbnails",
-			enabled = state.listsFiles,
-			modifier = Modifier.testTag("thumbnails").semantics { selected = thumbnails },
-		) { onEvent(BrowserEvent.ToggledThumbnails) }
-		MenuButton(
-			Glyph.Filter,
-			"Filters",
-			{ filterMenuOf(now) },
-			onEvent,
-			Modifier.testTag("filters"),
-			selected = state.entryFilters.kinds.isNotEmpty(),
-			// The System page lists no files to filter, or to show as a list or a gallery; nor does a text search.
-			enabled = state.listsFiles,
-		)
-		Segmented(
-			Layout.entries.toPersistentList(),
-			state.layout,
-			{ it.name },
-			tag = "layout",
-			enabled = state.listsFiles,
-			focusable = false,
-			glyph = {
-				when (it) {
-					Layout.List -> Glyph.ViewList
-					Layout.Gallery -> Glyph.ViewGrid
-				}
-			},
-		) { onEvent(BrowserEvent.Viewed(it)) }
+		// The Recents page's own, and no other listing's: how its most relevant folders are found. Every window's,
+		// and kept.
+		if (state.at == Location.Recents)
+			RelevanceButton(state.recentsView.relevance) { onEvent(BrowserEvent.RelevanceTuned(it)) }
+		if (fit == Fit.Roomy)
+			ViewButtons(state, now = { now }, onEvent)
+		else
+			MenuButton(
+				Glyph.More,
+				"View options",
+				{ viewMenuOf(now) },
+				onEvent,
+				Modifier.testTag("view-options"),
+				selected = state.entryFilters.kinds.isNotEmpty(),
+				enabled = state.listsFiles || state.at == Location.Recents,
+			)
 	}
 }
+
+/**
+ * The buttons at the end of the toolbar, where the window has room for them: on the Recents page, whether its
+ * sections are tabs or groups; whether files are shown by pictures of themselves; the filters; and a list or a
+ * gallery. A window without the room has them under one button, in a menu ([viewMenuOf]).
+ */
+@Composable
+private fun ViewButtons(
+	state: BrowserState,
+	now: () -> BrowserState,
+	onEvent: (BrowserEvent) -> Unit,
+) {
+	if (state.at == Location.Recents) {
+		val tabbed = state.recentsView.tabbed
+
+		ToolButton(
+			if (tabbed)
+				Glyph.Tabs
+			else
+				Glyph.Groups,
+			"Sections as tabs",
+			enabled = true,
+			modifier = Modifier.testTag("recent-tabbed").semantics { selected = tabbed },
+		) { onEvent(BrowserEvent.RecentsTabbed(!tabbed)) }
+	}
+
+	// Every window's, and kept: so it is here in a list too, where no picture is drawn to be seen going. Said to be
+	// on by what is held of it alone, not the state it is read from, so that the button is not composed again with
+	// every change to that.
+	val thumbnails = state.thumbnails
+
+	ToolButton(
+		if (thumbnails)
+			Glyph.Pictures
+		else
+			Glyph.PicturesOff,
+		"Thumbnails",
+		enabled = state.listsFiles,
+		modifier = Modifier.testTag("thumbnails").semantics { selected = thumbnails },
+	) { onEvent(BrowserEvent.ToggledThumbnails) }
+	MenuButton(
+		Glyph.Filter,
+		"Filters",
+		{ filterMenuOf(now()) },
+		onEvent,
+		Modifier.testTag("filters"),
+		selected = state.entryFilters.kinds.isNotEmpty(),
+		// The System page lists no files to filter, or to show as a list or a gallery; nor does a text search.
+		enabled = state.listsFiles,
+	)
+	Segmented(
+		Layout.entries.toPersistentList(),
+		state.layout,
+		{ it.name },
+		tag = "layout",
+		enabled = state.listsFiles,
+		focusable = false,
+		glyph = {
+			when (it) {
+				Layout.List -> Glyph.ViewList
+				Layout.Gallery -> Glyph.ViewGrid
+			}
+		},
+	) { onEvent(BrowserEvent.Viewed(it)) }
+}
+
+/**
+ * The field that narrows the folder shown to the names that have what is typed ([query]). Where the window is
+ * [Fit.Tight] it is put away, a button in its place, until it is called for (its key, or the button): then it is
+ * there for as long as it has the keyboard. With something typed it stays, whatever has the keyboard, since what
+ * is typed is why the listing is short: as wide as what is typed while the keyboard is elsewhere, and cut short
+ * where that is long.
+ */
+@Composable
+private fun RowScope.FolderSearch(
+	query: String,
+	place: String,
+	stops: Stops,
+	fit: Fit,
+	onEvent: (BrowserEvent) -> Unit,
+) {
+	val type = LocalType.current
+	val tight = fit == Fit.Tight
+	var focused by remember { mutableStateOf(false) }
+	// Called for, and not yet left: what keeps it there between its key and the keyboard reaching it.
+	var called by remember { mutableStateOf(false) }
+	val shown = !tight || called || focused || query.isNotBlank()
+	val calls = stops.searchCalls
+	val measurer = rememberTextMeasurer()
+	val density = LocalDensity.current
+
+	// Each call gives it the keyboard: once it is there to take it, where it had been put away.
+	LaunchedEffect(calls) {
+		if (calls > 0) {
+			if (!shown) {
+				called = true
+				withFrameNanos { }
+			}
+			stops.search.requestFocus()
+		}
+	}
+
+	Spacer(Modifier.width(Space.s))
+	if (!shown) {
+		ToolButton(
+			Glyph.Search,
+			"Search $place",
+			enabled = true,
+			Modifier.testTag("search-call"),
+		) { stops.callSearch() }
+
+		return
+	}
+
+	val width =
+		when {
+			!tight -> if (fit == Fit.Roomy) SEARCH_WIDE else SEARCH_COMPACT
+			focused || query.isBlank() -> SEARCH_COMPACT
+			// As wide as what is typed, with the glyph before it and the cross after: within what the bar can spare.
+			else ->
+				remember(query, type.body, density) {
+					with(density) { measurer.measure(query, type.body, maxLines = 1).size.width.toDp() }
+				}.plus(SEARCH_AROUND).coerceIn(SEARCH_LEAST, SEARCH_RESTING)
+		}
+
+	Field(
+		query,
+		{ onEvent(BrowserEvent.Searched(it)) },
+		Modifier
+			.width(width)
+			.onFocusChanged {
+				focused = it.hasFocus
+				if (!it.hasFocus)
+					called = false
+			}.testTag("search"),
+		hint = "Search $place",
+		leading = Glyph.Search,
+		focus = stops.search,
+		onKey = { searchKey(it, stops) },
+		// Emptied, it has the keyboard: whoever empties it is about to type what to look for next.
+		onClear = {
+			onEvent(BrowserEvent.Searched(""))
+			stops.search.requestFocus()
+		},
+	)
+}
+
+/**
+ * How wide the field that narrows the folder is: in a window with room; in one without; and, put away in a tight
+ * one with something typed, at most and at least, around what is typed ([SEARCH_AROUND]: its glyph and its cross).
+ */
+private val SEARCH_WIDE = 260.dp
+private val SEARCH_COMPACT = 200.dp
+private val SEARCH_RESTING = 170.dp
+private val SEARCH_LEAST = 84.dp
+private val SEARCH_AROUND = 84.dp
 
 /**
  * Escape takes the keyboard back to the listing, as Enter and Down do, and leaves what is typed as it is, and the
@@ -2040,7 +2206,7 @@ private fun ListingPane(
 				layoutOf(RECENT_COLUMNS, room - ago, dates, character, beforeName)
 					.narrowed(ColumnId.Name, indent)
 			else
-				layoutOf(columns, room, dates, character, beforeName)
+				layoutOf(columns, room, dates, character, beforeName, state.columnWidths)
 
 		val wide =
 			layout.row + LIST_INSET * 2 + Dims.scrollbarRoom +
@@ -2058,7 +2224,7 @@ private fun ListingPane(
 				if (gallery)
 					SortHeadings(state, menus, onEvent)
 				else
-					ColumnHeadings(state, layout, wide, across, menus, onEvent)
+					ColumnHeadings(state, layout, wide, character, across, menus, onEvent)
 				Line(palette.divider)
 			} else if (tabs != null)
 				RecentTabs(
@@ -2775,14 +2941,24 @@ private fun ColumnHeadings(
 	state: BrowserState,
 	layout: ColumnLayout,
 	wide: Dp,
+	character: Dp,
 	across: ScrollState,
 	menus: ContextMenus<BrowserEvent>,
 	onEvent: (BrowserEvent) -> Unit,
 ) {
 	val type = LocalType.current
+	val palette = LocalPalette.current
+	val density = LocalDensity.current
 	// What a heading's menu offers is read from the state as the menu opens: the headings are not composed again for
 	// every change to a state they do not show.
 	val now by rememberUpdatedState(state)
+	val shown = state.columns.shown
+	val widths = shown.map { layout.of(it.id) }
+	// Where a heading being dragged would be put, were it let go now: before which of those shown, counted.
+	var drop by remember { mutableStateOf<Int?>(null) }
+	val placed by rememberUpdatedState(
+		with(density) { Headings(shown.map { it.id }.toPersistentList(), widths.map { it.toPx() }) },
+	)
 
 	Box(
 		Modifier
@@ -2803,30 +2979,163 @@ private fun ColumnHeadings(
 					start = LIST_INSET + ListingDims.edge,
 					end =
 						LIST_INSET + Dims.scrollbarRoom + ListingDims.edge,
-				),
+				)
+				// Where the heading dragged would go: a line between the two it would be put between.
+				.drawWithContent {
+					drawContent()
+					drop?.let { at ->
+						val x = placed.edge(at).coerceIn(1.dp.toPx(), size.width - 1.dp.toPx())
+
+						drawLine(
+							palette.accent,
+							Offset(x, 0f),
+							Offset(x, size.height),
+							strokeWidth = 2.dp.toPx(),
+						)
+					}
+				},
 			verticalAlignment = Alignment.CenterVertically,
 		) {
-			for (heading in state.columns.shown)
+			for (heading in shown)
 				// Each heading is its column's wherever it stands, so that one hidden takes only its own with it
 				// (and its own menu, where that is the one open).
 				key(heading.id) {
 					// The column alone in what its menu is made from: the setting is a type of the preferences', which
 					// Compose cannot tell is unchanging, and a function holding it would be made anew every time.
 					val column = heading.id
+					val width = layout.of(column)
 
-					HeaderCell(
-						heading,
-						state.kind.labelOf(heading.id),
-						state.look.order.sort,
-						Modifier.width(layout.of(heading.id)),
-						align = heading.aligned,
-						enabled = (state.listing as? Listing.Found)?.orders(heading.id) != false,
-						menus,
-						menuOf = { headingsMenuOf(now, column) },
-						onEvent,
-					)
+					Box(Modifier.width(width).fillMaxHeight()) {
+						HeaderCell(
+							heading,
+							state.kind.labelOf(heading.id),
+							state.look.order.sort,
+							// Dragged along the headings, it is put where it is let go: but the name's, which is first.
+							Modifier.fillMaxWidth().then(
+								if (column == ColumnId.Name)
+									Modifier
+								else
+									Modifier.pointerInput(column) {
+										detectDragGestures(
+											onDrag = { change, _ ->
+												change.consume()
+												drop = placed.dropOf(column, change.position.x)
+											},
+											onDragCancel = { drop = null },
+											onDragEnd = {
+												drop?.let { at ->
+													onEvent(BrowserEvent.MovedColumn(column, placed.ids.getOrNull(at)))
+												}
+												drop = null
+											},
+										)
+									},
+							),
+							align = heading.aligned,
+							enabled = (state.listing as? Listing.Found)?.orders(heading.id) != false,
+							menus,
+							menuOf = { headingsMenuOf(now, column) },
+							onEvent,
+						)
+						ColumnEdge(
+							column,
+							width,
+							character,
+							Modifier.align(Alignment.CenterEnd),
+							onEvent,
+						)
+					}
 				}
 		}
+	}
+}
+
+/** The headings shown, in order ([ids]), and how wide each is, in pixels: where a heading dragged along them goes. */
+@Immutable
+private data class Headings(
+	val ids: PersistentList<ColumnId>,
+	val widths: List<Float>,
+) {
+	/** How far along the headings the [at]th begins; past the last, where they end. */
+	fun edge(at: Int): Float = widths.take(at).sum()
+
+	/**
+	 * Before which heading [column] would be put, let go [x] along its own: before the first whose middle is past
+	 * where the pointer is, never before the name's; null where that is where it already is.
+	 */
+	fun dropOf(column: ColumnId, x: Float): Int? {
+		val own = ids.indexOf(column)
+		val along = edge(own) + x
+		val at = ids.indices.count { edge(it) + widths[it] / 2 < along }.coerceAtLeast(1)
+
+		return at.takeIf { it != own && it != own + 1 }
+	}
+}
+
+/**
+ * The edge between [column]'s heading and the next: dragged, the column is as wide as it is dragged to, in this
+ * window; pressed twice, as wide as the listing gives it again. The pointer over it says it can be dragged.
+ */
+@Composable
+private fun ColumnEdge(
+	column: ColumnId,
+	width: Dp,
+	character: Dp,
+	modifier: Modifier,
+	onEvent: (BrowserEvent) -> Unit,
+) {
+	val palette = LocalPalette.current
+	val source = remember { MutableInteractionSource() }
+	val hovered by source.collectIsHoveredAsState()
+	val now by rememberUpdatedState(width)
+	val unit by rememberUpdatedState(character)
+	var dragging by remember { mutableStateOf(false) }
+	// Where the edge is in the window: it moves as its column is dragged, and the pointer is said from it.
+	var origin by remember { mutableStateOf(0f) }
+
+	Box(
+		modifier
+			.width(ListingDims.columnEdge)
+			.fillMaxHeight()
+			.onGloballyPositioned { origin = it.positionInRoot().x }
+			.hoverable(source)
+			.pointerHoverIcon(PointerIcon(java.awt.Cursor(java.awt.Cursor.E_RESIZE_CURSOR)))
+			.pointerInput(column) {
+				awaitEachGesture {
+					// Whatever else saw the press: the pressing twice that gives the width back sees it first.
+					val down = awaitFirstDown(requireUnconsumed = false)
+					val from = origin + down.position.x
+					val was = now
+
+					dragging = true
+					try {
+						drag(down.id) { change ->
+							change.consume()
+
+							val to = was + (origin + change.position.x - from).toDp()
+
+							onEvent(BrowserEvent.ResizedColumn(column, to / unit))
+						}
+					} finally {
+						dragging = false
+					}
+				}
+			}.pointerInput(column) {
+				detectTapGestures(onDoubleTap = { onEvent(BrowserEvent.ResizedColumn(column, null)) })
+			}.testTag("column-edge:${column.name}"),
+		contentAlignment = Alignment.CenterEnd,
+	) {
+		Box(
+			Modifier
+				.width(if (hovered || dragging) 2.dp else 1.dp)
+				.fillMaxHeight(if (hovered || dragging) 1f else 0.5f)
+				.background(
+					if (hovered || dragging)
+						palette.accent
+					else
+						palette.divider,
+				),
+		)
 	}
 }
 
@@ -2885,9 +3194,10 @@ private data class ColumnLayout(
 }
 
 /**
- * [columns] laid out in [room]: a date's as wide as its date and time ([DateWidths.whole]); the rest at least their
- * least in [character]s (the name's with what is before it, [beforeName]), and the room left shared out among them by
- * their shares. Where their least is more than the room, the rows are as wide as that, and scroll across.
+ * [columns] laid out in [room]: one the user dragged to a width ([dragged], in [character]s) as wide as that; a
+ * date's as wide as its date and time ([DateWidths.whole]); the rest at least their least in [character]s (the name's
+ * with what is before it, [beforeName]), and the room left shared out among them by their shares. Where what they
+ * need is more than the room, the rows are as wide as that, and scroll across.
  */
 private fun layoutOf(
 	columns: List<ColumnSetting>,
@@ -2895,15 +3205,26 @@ private fun layoutOf(
 	dates: DateWidths,
 	character: Dp,
 	beforeName: Dp,
+	dragged: Map<ColumnId, Float> = emptyMap(),
 ): ColumnLayout {
-	fun leastOf(column: ColumnId, width: Width.Share): Dp =
-		character * width.least + (if (column == ColumnId.Name) beforeName else 0.dp) +
-			ListingDims.cell * 2
+	/** What is in [column]'s cell beside its characters: its own insets, and the name's icon. */
+	fun around(column: ColumnId): Dp =
+		(if (column == ColumnId.Name) beforeName else 0.dp) + ListingDims.cell * 2
 
+	fun leastOf(column: ColumnId, width: Width.Share): Dp = character * width.least + around(column)
+
+	val ids = columns.map { it.id }
+	// Dragged, a column is as wide as it was made, and never too narrow to be found and dragged wider again.
+	val set =
+		ids.mapNotNull { id ->
+			dragged[id]?.let {
+				id to maxOf(character * it, character * ColumnsDragged.NARROWEST + around(id))
+			}
+		}.toMap()
 	val dated = dates.whole + ListingDims.cell * 2
-	val fixed = columns.map { it.id }.filter { it.width == Width.Date }
+	val fixed = ids.filter { it !in set && it.width == Width.Date }
 	val shared =
-		columns.map { it.id }.mapNotNull { id ->
+		ids.filter { it !in set }.mapNotNull { id ->
 			(id.width as? Width.Share)?.let {
 				id to
 					it
@@ -2911,7 +3232,7 @@ private fun layoutOf(
 		}
 
 	val least =
-		shared.fold(dated * fixed.size) { sum, (id, width) ->
+		shared.fold(set.values.fold(dated * fixed.size) { sum, width -> sum + width }) { sum, (id, width) ->
 			sum +
 				leastOf(id, width)
 		}
@@ -2921,7 +3242,8 @@ private fun layoutOf(
 
 	return ColumnLayout(
 		(
-			fixed.associateWith { dated } +
+			set +
+				fixed.associateWith { dated } +
 				shared.associate { (id, width) ->
 					id to leastOf(id, width) + left * (width.of / shares)
 				}

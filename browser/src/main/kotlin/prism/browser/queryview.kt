@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.nio.file.Path
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
@@ -92,6 +93,8 @@ fun QueryHelpPanel(
 	modifier: Modifier = Modifier,
 	fills: Boolean = false,
 	aliases: Aliases = Aliases.NONE,
+	/** The folder `:here` is, where a window shows one: how it is used is then said among the examples. */
+	here: Path? = null,
 ) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
@@ -143,6 +146,8 @@ fun QueryHelpPanel(
 		) {
 			for (example in QueryHelp.EXAMPLES)
 				Example(example, aliases) { onTry(example.text) }
+			if (here != null)
+				Example(QueryHelp.HERE, aliases, here = here) { onTry(QueryHelp.HERE.text) }
 			if (aliases.isEmpty) {
 				Example(QueryHelp.ALIAS, aliases, tries = false) { }
 			} else {
@@ -185,6 +190,7 @@ private fun Example(
 	aliases: Aliases,
 	tries: Boolean = true,
 	findsQuery: Boolean = false,
+	here: Path? = null,
 	onTry: () -> Unit,
 ) {
 	val palette = LocalPalette.current
@@ -194,8 +200,8 @@ private fun Example(
 
 	// How an alias is used is shown as one, though there is none of that name.
 	val coloured =
-		remember(example, palette, aliases) {
-			colouredQuery(example.text, aliases, palette, problems = tries)
+		remember(example, palette, aliases, here) {
+			colouredQuery(example.text, aliases, palette, problems = tries, here = here)
 		}
 
 	val finds =
@@ -241,8 +247,9 @@ fun colouredQuery(
 	aliases: AliasSource,
 	palette: Palette,
 	problems: Boolean = true,
+	here: Path? = null,
 ): AnnotatedString =
-	QueryColouring(QueryText.read(text, aliases), palette, problems)
+	QueryColouring(QueryText.read(text, aliases, here = here), palette, problems)
 		.filter(AnnotatedString(text))
 		.text
 

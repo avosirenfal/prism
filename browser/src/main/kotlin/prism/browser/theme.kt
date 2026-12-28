@@ -11,6 +11,7 @@ import prime.ui.Type
 import prism.preferences.ClipMarks
 import prism.preferences.DateFormat
 import prism.preferences.Rows
+import prism.preferences.SidebarCollapse
 
 /*
  * How prism looks, beyond how every program built on the libraries does (prime.ui's theme: the palette, the type, the
@@ -102,8 +103,17 @@ val LocalClipMarks = staticCompositionLocalOf { ClipMarks() }
 /** How many times its usual size the sidebar's quick access, and the window that arranges it, are drawn. */
 val LocalSidebarScale = staticCompositionLocalOf { 1f }
 
+/** When a window's sidebar closes on its own for want of room, as the user's preferences say. */
+val LocalSidebarCollapse = staticCompositionLocalOf { SidebarCollapse.DEFAULT }
+
+/** Whether the buttons at the end of the toolbar are always under one, in a menu, as the user's preferences say. */
+val LocalCompactActions = staticCompositionLocalOf { false }
+
 /** The dimensions a listing's parts have, which no other shares. */
 object ListingDims {
+	/** How much of a heading's end is the edge that is dragged to make its column wider or narrower. */
+	val columnEdge = 7.dp
+
 	/** A gallery's tile, its picture, and the least width a tile takes. */
 	val tile = 136.dp
 	val tileHeight = 156.dp

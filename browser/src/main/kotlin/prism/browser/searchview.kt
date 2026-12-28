@@ -193,6 +193,7 @@ internal fun SearchLayer(
 									onTry = { onEvent(BrowserEvent.SearchTyped(it)) },
 									onClose = { onEvent(BrowserEvent.ToggledSearchHelp) },
 									aliases = search.aliases,
+									here = search.here,
 								)
 							else
 								Searching(search, home, role, field, { anchor = it }, onEvent)

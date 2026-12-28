@@ -1,5 +1,6 @@
 package prism.index.query
 
+import java.nio.file.Path
 import java.time.DayOfWeek
 import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
@@ -93,12 +94,14 @@ object QueryText {
 	/**
 	 * [text] read: parsed into its syntax, and each term made into what it means. Any text reads, however it is
 	 * malformed or unfinished. A `name@` stands for the alias of that name among [aliases], and is a problem
-	 * where there is none. Where [folders] are given, a `~name` that is not one of them is a problem.
+	 * where there is none. Where [folders] are given, a `~name` that is not one of them is a problem. `:here` is
+	 * the folder [here], which a window showing one gives; a problem, where nothing does.
 	 */
 	fun read(
 		text: String,
 		aliases: AliasSource = Aliases.NONE,
 		folders: Set<String>? = null,
+		here: Path? = null,
 	): ReadQuery {
 		val syntax = QueryGrammar.read(text)
 
@@ -106,10 +109,17 @@ object QueryText {
 			syntax,
 			syntax.terms
 				.map {
-					Reading(text, aliases, folders?.toPersistentSet()).of(it)
+					Reading(text, aliases, folders?.toPersistentSet(), here).of(it)
 				}.toPersistentList(),
 		)
 	}
+
+	/** What stands for the folder a window shows, written first in a path: `:here`, `:here/notes/`. */
+	const val HERE = ":here"
+
+	/** Whether [words], a bare term's, begin with [HERE] as a path does: it alone, or it and a `/`. */
+	internal fun startsHere(words: String): Boolean =
+		words.equals(HERE, ignoreCase = true) || words.startsWith("$HERE/", ignoreCase = true)
 
 	/**
 	 * One query's text that asks for what [texts] ask for together, each of them a query read on its own (a search,
@@ -143,6 +153,7 @@ private class Reading(
 	private val text: String,
 	private val aliases: AliasSource,
 	private val folders: PersistentSet<String>?,
+	private val here: Path?,
 ) {
 	private val problems = ArrayList<Problem>()
 
@@ -302,6 +313,8 @@ private class Reading(
 					body.start?.value == Anchor.Exact || body.end != null,
 			)
 
+		if (text is TextSyntax.Bare && QueryText.startsHere(content.text))
+			return hereOf(content, anchors)?.let { Test.InPath(it, content.case) }
 		if (content.isPath)
 			return pathOf(content, anchors)?.let { Test.InPath(it, content.case) }
 
@@ -321,6 +334,51 @@ private class Reading(
 			}
 
 		return pattern.takeIf { known(it.base, content) }
+	}
+
+	/**
+	 * What [content], which begins with `:here`, is a path to: the folder a window shows, and what is written after
+	 * it from there (`:here/notes/` is its folder named notes). Alone it is everything under that folder, however
+	 * deep, as `:here/` is too: nobody searches for the folder they are looking at. A problem where no window
+	 * shows a folder to mean, and nothing more typed would mend that.
+	 */
+	private fun hereOf(content: Content, anchors: Anchors): PathPattern? {
+		val named = QueryText.HERE.length
+		val folder = here
+
+		if (folder == null) {
+			invalid(
+				Span(content.starts, content.starts + named),
+				"“${QueryText.HERE}” is the folder a window shows, and none is shown here",
+			)
+
+			return null
+		}
+
+		val levels =
+			folder.toAbsolutePath().normalize().map {
+				Segment.Named(TextPattern.Literal(it.toString()))
+			}
+		val rest = content.text.substring(named).removePrefix("/")
+
+		if (rest.isEmpty())
+			return PathPattern(
+				PathBase.Root,
+				(levels + Segment.AnyLevels).toPersistentList(),
+				PathPattern.Last.Under,
+			)
+
+		val within =
+			pathOf(Content(rest, content.span.end - rest.length, false, content.case), anchors)
+				?: return null
+
+		if (within.base != PathBase.Relative) {
+			invalid(content.span, "What follows “${QueryText.HERE}/” is a path from that folder")
+
+			return null
+		}
+
+		return PathPattern(PathBase.Root, (levels + within.segments).toPersistentList(), within.last)
 	}
 
 	/** Whether [base] is a place the user has: anything but a named folder not among [folders], where they are known. */

@@ -232,9 +232,9 @@ value class Refines private constructor(
 ) {
 	val any: Boolean get() = texts.isNotEmpty()
 
-	/** What every one of them asks for. */
-	fun terms(aliases: Aliases): List<Term> =
-		texts.flatMap { QueryText.read(it, aliases).query.terms }
+	/** What every one of them asks for, `:here` in any being the folder [here]. */
+	fun terms(aliases: Aliases, here: Path? = null): List<Term> =
+		texts.flatMap { QueryText.read(it, aliases, here = here).query.terms }
 
 	/** These, and within them a search for [text]. */
 	operator fun plus(text: String): Refines = Refines((texts + text).toPersistentList())
@@ -249,16 +249,18 @@ value class Refines private constructor(
  * [aliases]): a folder picker finds only folders, as if `is:dir` were typed. That `is:dir` is the picker's and not
  * the user's, so it is said after what they typed is aimed ([Query.aimed]): `funny/` in a folder picker is the
  * folders named funny, as it is anywhere, and not the folders inside them, which it would be had they typed it.
+ * [here] is the folder `:here` is in what it is made within, as it is in [read].
  */
 fun queryOf(
 	read: ReadQuery,
 	choosing: Choosing,
 	refines: Refines,
 	aliases: Aliases,
+	here: Path? = null,
 ): Query =
 	Query(
 		(
-			Query((refines.terms(aliases) + read.query.terms).toPersistentList()).aimed().terms +
+			Query((refines.terms(aliases, here) + read.query.terms).toPersistentList()).aimed().terms +
 				listOfNotNull(
 					Term(Test.Is(setOf(Flag.Dir).toPersistentSet())).takeIf {
 						choosing is Choosing.Folder
@@ -336,12 +338,17 @@ sealed interface Search {
 		val aliases: Aliases = Aliases.NONE,
 		/** What the window is open for: to find things, or to go to one. */
 		val aim: Aim = Aim.Find,
+		/**
+		 * The folder `:here` in [text] is: the one the window showed as the search was opened, or the one the
+		 * results it was opened from were searched for from. None, where it showed neither.
+		 */
+		val here: Path? = null,
 	) : Search {
 		/** Prism's own things that [text] asks for, the best first. */
 		val own: List<Own> by lazy { Own.found(text, offers) }
 
 		/** [text] read in the search language: its query, what is wrong with it, and the marks that colour it. */
-		val read: ReadQuery by lazy { QueryText.read(text, aliases) }
+		val read: ReadQuery by lazy { QueryText.read(text, aliases, here = here) }
 
 		/** The aliases the word being typed at the end of [text] could be on its way to naming, where it could. */
 		val completing: AliasCompletion? by lazy { aliases.completing(read) }
