@@ -283,7 +283,8 @@ not done by their key or a double click either, where one hidden from the menus 
 `builtin.unpin`, `builtin.terminal`, `builtin.trash`, `builtin.erase`,
 `builtin.properties`, `builtin.undo`, `builtin.redo`, `builtin.empty-trash`, `builtin.paste`, `builtin.sort`,
 `builtin.view`, `builtin.hidden-files`, `builtin.hidden-folders`, `builtin.new-folder`, `builtin.new-file`,
-`builtin.refresh`, `builtin.arrange`.
+`builtin.refresh`, `builtin.arrange`; and a drive's, in the sidebar's menu (docs/drives.md): `builtin.mount`,
+`builtin.unlock`, `builtin.eject`, `builtin.unmount`, `builtin.lock`, `builtin.rename-drive`, `builtin.format`.
 
 ### The menu's order, and the keys an entry waits for
 

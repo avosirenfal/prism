@@ -186,6 +186,18 @@ in
       };
     };
 
+    drives.enable = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        Whether UDisks2 is turned on (`services.udisks2.enable`, which your own setting of it overrides): what prism
+        asks to mount, safely remove, rename and format drives, with polkit deciding who may.
+
+        Turned off, and with UDisks2 not otherwise there, prism lists what is mounted, offers nothing more of it, and
+        says why.
+      '';
+    };
+
     fileManager.enable = mkOption {
       type = types.bool;
       default = true;
@@ -277,6 +289,12 @@ in
       };
 
       environment.etc = portalFiles;
+    })
+
+    # What mounts, ejects and formats drives for whoever is at the machine; without it prism lists what is mounted
+    # and says why it offers no more (docs/drives.md).
+    (mkIf cfg.drives.enable {
+      services.udisks2.enable = lib.mkDefault true;
     })
 
     (mkIf cfg.fileManager.enable {

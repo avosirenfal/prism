@@ -1,0 +1,158 @@
+# Drives that come and go
+
+A USB stick is plugged in, used, and pulled out. This page is how prism handles that, and what it refuses to let go
+wrong on the way: on Linux, where it is built and tested, and on macOS and Windows, where the same model is to be
+filled in by each system's own service. Shares on other machines are the [network](network.md) page's.
+
+![The format window](drive-format.png)
+
+## A stick, followed through
+
+Say a stick called `STICK` is plugged in. Five things then happen, each of which has a way to go wrong that prism
+closes.
+
+1. **It appears in the sidebar**, under Filesystems, without anything being asked: the desktop's volume service tells
+   prism a device came, and every window's sidebar is made again from what is there now. Mounted or not, it is
+   listed: a stick not mounted is drawn muted, and clicking it mounts it and goes there.
+2. **Files are copied to it.** Before the first byte, prism asks whether they fit: whether the volume has the room,
+   and whether any one file is larger than the file system holds (a FAT32 volume holds no file over 4 GB). A copy
+   that cannot end well is refused there, with the numbers, and nothing is written. While it runs, the volume is
+   *held*: its row and its menu say so, and it cannot be taken away. What is written to a removable volume is made to
+   reach it as it is written, so the progress shown is what is on the stick, not what is waiting in memory.
+3. **It is taken away**, with the button on its row or "Safely remove" in its menu. Everything on the device is
+   unmounted, which is when the system finishes writing to it, and then its port is powered down. Only then does
+   it leave the sidebar. A window that was showing a folder on it goes home.
+4. **Something has a file open on it**, so the system refuses the unmount. prism says so, names the programs it can
+   see holding files there, and leaves the stick exactly as it was. It never forces, and never unmounts lazily: a
+   lazy unmount reports success while writes are still on their way, which is the one thing safe removal exists to
+   prevent.
+
+   ![A stick a program has a file open on](drive-in-use.png)
+
+5. **Two windows ask at once.** One takes it away; the other is told it is already being removed. Nothing is asked of
+   the system twice.
+
+## What cannot happen, and why
+
+Every window of every prism on the machine runs in one daemon, and shares one object that everything asked of a
+volume goes through (`GatedVolumes`, in `desktop/volumes.kt`). It decides, under one lock, against what is true at
+that moment rather than what a window last drew:
+
+| What is prevented | How |
+|---|---|
+| Ejecting in the middle of a write | Every change prism makes to the disk (copy, move, delete, rename, new folder) takes a hold on the volumes it touches for as long as it runs. An unmount, removal, lock, rename or format of a held device is refused, saying what prism is still doing there. |
+| Starting a write on a stick that is leaving | A hold is refused on a device that is being unmounted, removed or formatted, so the copy fails at once with the reason and writes nothing. |
+| Two operations on one device | One act at a time for each device (not each volume: a stick's partitions leave together). A second is refused, saying what is already under way. |
+| An act that does not fit the state | What a volume offers is worked out from its state (`Volume.offers`): mounted, not mounted, locked, blank. Mounting what is mounted, or renaming what is locked, is not offered and is refused if asked. |
+| A copy that will not fit | Asked before it starts: free space against the bytes to copy, and each file against the file system's largest file. What cannot be known beforehand (a volume's own bookkeeping) can still fail a copy that fits by a hair; that is said when it happens, and the half-copied entry is removed. |
+| Formatting or renaming the wrong thing | Offered only for a device that came in by USB, that the system does not mark as its own (`HintSystem`), and that holds nothing the system runs from. Asked of anything else it is refused, whatever asks. |
+| A label the file system cannot hold | Checked as it is typed, by the file system's own rule (FAT32: eleven bytes, plain letters; exFAT: eleven characters; NTFS: 32; ext4: 16 bytes). The button that starts is off until it can be. |
+| A file system this machine cannot make | Listed with what it would need (`needs mkfs.ntfs`) and not startable. |
+| Acting on a stale picture | The state is never patched from events. Each change the system reports makes prism read everything again and work the volumes out afresh, so what it shows cannot drift from what is there. |
+| No volume service at all | See below: listed, nothing offered, and the reason said. |
+
+An operation begun is finished though its window closes: a stick half taken away is not a state to leave.
+
+## Formatting and renaming
+
+Both are for USB devices only. They are in the drive's context menu, each a window over the browser.
+
+**Format** asks what a tool like Rufus asks, and nothing it does not need: the device (by name, size and bus, so it is
+plain what is about to be erased), the partition scheme (MBR, or GPT for devices over 2 TB), the file system, the
+volume label, and whether to do a quick format or write zeros over the whole device first. It starts as a stick of
+that size is usually formatted: FAT32 up to 32 GB and exFAT above, MBR, the label it has. One button erases, in
+the colour of things that cannot be undone, under a line saying everything on the device goes. While it runs the
+window stays, shows how far along it is where the system says, and cannot be closed; if it fails it says why and can
+be answered again. A device that was formatted and then would not mount (a file system this machine's kernel does not
+have) is formatted: the window closes and a notice says what did not follow, rather than offering to format it again.
+
+It formats the whole device: everything on it is unmounted, a new partition table is written (which is what erases
+what was there), one partition is made over all of it and formatted, and that is mounted.
+
+**Rename** sets the volume's label. The volume is unmounted, labelled, and mounted again: a mounted FAT volume's
+label cannot be set at all, and a volume is mounted at a folder named for its label, which a new label should change.
+
+prism does not mount disc images and does not burn discs.
+
+## Which volumes are listed
+
+The same ones GNOME's and Xfce's file managers list, by the same rules (GVfs's), so a machine set up for those is set
+up for prism:
+
+1. A device UDisks2 is told to ignore (`UDISKS_IGNORE` in a udev rule, which it reports as `HintIgnore`) is not a
+   volume at all.
+2. A mount whose line in `/etc/fstab` has `x-gvfs-show` is listed wherever it is mounted, and one with `x-gvfs-hide`
+   is not. A partition not mounted is listed where its fstab line says `x-gvfs-show`.
+3. With neither: the root is listed; what is mounted where desktops mount drives is (`/media`, `/mnt`,
+   `/run/media/<user>`), and under the home folder; what is mounted where the system lives (`/boot`, `/nix/store`,
+   `/var`…) or under a hidden folder is not; a removable volume is listed even when it is not mounted.
+
+A disk's other partitions, not mounted, stay on the System page.
+
+## Without UDisks2
+
+UDisks2 is what mounts, ejects and formats on every Linux desktop; prism asks it over the system bus and needs no
+privilege of its own. Where it is not installed, or there is no system bus, prism still lists what is mounted (read
+from the kernel), offers nothing it cannot do, and says why: the Filesystems heading's tooltip reads "UDisks2 is not
+installed, so prism lists what is mounted and cannot mount, eject or format". Nothing is greyed without a reason and
+nothing fails silently. If UDisks2 is installed later, the next change of mounts finds it. On NixOS the module turns
+it on (`services.udisks2.enable`).
+
+Who may do what is polkit's decision, not prism's. A person at the machine mounts and ejects what they plugged in
+without being asked; for what touches the system's own disks the desktop's password prompt appears, and prism's calls
+wait for it. A prompt dismissed is not reported as an error.
+
+## Across platforms
+
+What a volume is, the states it can be in, what each state offers, and the gate are one model for every platform
+(`desktop/volumes.kt`). A platform supplies two things (`VolumeBackend`): what volumes there are now, and how one
+act is carried out.
+
+| | Linux | macOS | Windows |
+|---|---|---|---|
+| What is there, and when it changes | UDisks2's objects over D-Bus, and the kernel's mount table: **built** | DiskArbitration's disk-appeared, -disappeared and -changed callbacks | `WM_DEVICECHANGE`, and the volume manager |
+| Mount, unmount | `Filesystem.Mount` / `Unmount`: **built** | `DADiskMount` / `DADiskUnmount` | Volumes mount themselves; `FSCTL_DISMOUNT_VOLUME` |
+| Take away safely | `Drive.PowerOff`, or `Drive.Eject` for media: **built** | `DADiskEject` | `CM_Request_Device_Eject` (the "safely remove" of the tray) |
+| Busy | `DeviceBusy`, with who has files open from `/proc`: **built** | The dissenter DiskArbitration returns | The veto name `CM_Request_Device_Eject` returns |
+| Format, rename | `Block.Format`, `Filesystem.SetLabel`: **built** | `diskutil eraseDisk` / `renameVolume` | The Virtual Disk Service, `SetVolumeLabelW` |
+| Encrypted volumes | LUKS, through `Encrypted.Unlock` / `Lock`: **built, tested only against a stand-in** | APFS encrypted volumes | BitLocker To Go |
+| Which are listed | GVfs's rules, above: **built** | What Finder lists (`MNT_DONTBROWSE` hidden): as now | Drive letters and mounted folders |
+| Authorisation | polkit: **built** | Authorization Services | UAC |
+
+On macOS today the sidebar lists the volumes under `/Volumes` as before, and offers nothing of the above: it has no
+backend yet, and says so in the same way a Linux machine without UDisks2 does.
+
+## Context menu
+
+Each entry is one of prism's own, with an id, in the sidebar's menu. The Context menus page of the preferences lists,
+arranges and hides them like any other ([menus](menus.md)):
+
+| Id | Entry | Offered of |
+|---|---|---|
+| `builtin.mount` | Mount | A volume not mounted |
+| `builtin.unlock` | Unlock… | An encrypted volume, locked |
+| `builtin.eject` | Safely remove, Eject, Disconnect or Unmount, as the volume leaves | Anything that can be taken away |
+| `builtin.unmount` | Unmount | One volume of a device that stays plugged in |
+| `builtin.lock` | Lock | An unlocked volume, not mounted |
+| `builtin.rename-drive` | Rename… | USB devices only |
+| `builtin.format` | Format… | USB devices only |
+
+They are greyed while something is being done to the device or prism is at work on it. The same menu opens from a
+mounted volume's row on the System page.
+
+## Trying it
+
+`tools/drives/check.sh` (as root, on Linux) starts a UDisks2 on a bus of its own, makes a loop device stand for a
+stick, and runs prism's volumes against the real daemon and the real kernel: format, mount, hold, busy, rename, two
+removals at once. See [testing](testing.md).
+
+## Not done yet
+
+- macOS and Windows backends: the model is ready for them, and neither is written.
+- A key bound to a drive is bound to where it is mounted, not to the volume, so it is lost when a label changes.
+- Unmounted partitions on the System page have no Mount entry there; they are mounted from the sidebar when the
+  mount tables say to show them.
+- Encrypted volumes are unlocked and locked through UDisks2 but were tried only against a stand-in service, not a
+  real LUKS device.
+- Formatting cannot be cancelled once started, and no progress is shown where UDisks2 reports none (a quick format).
+- The trash on a removable volume is not emptied or mentioned when it is taken away.

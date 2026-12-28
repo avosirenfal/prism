@@ -213,9 +213,14 @@ both) and pins what of prism's own is neither pinned nor unpinned, whatever a fi
 (each shown in the explorer, the pickers, both or neither) read as pins for those windows, prism's own shown in
 neither unpinned, a folder shown in neither not pinned.
 
-Under quick access the sidebar lists the file systems ("Filesystems"): the root ("Root"), and what is mounted in the
-folders desktops mount drives in (`/media`, `/mnt`, `/run/media/<user>`), read from the kernel's mount table
-(`XdgPlaces.drives`). A folder there that nothing is mounted at is a folder, not a file system, and is not listed.
+Under quick access the sidebar lists the file systems ("Filesystems"): the root ("Root"), the drives plugged in,
+mounted or not, and the shares mounted from other machines, as the desktop's volume service says them
+(`Desktop.volumes`), each change of which makes every window's list again. A drive is mounted by opening it, taken
+away with the button on its row, and renamed and formatted from its menu where it is a USB device: docs/drives.md
+says what each does and what cannot go wrong, docs/network.md what is so of shares. Where there is no volume service
+(no UDisks2, a Mac) the list is what is mounted in the folders desktops mount drives in (`/media`, `/mnt`,
+`/run/media/<user>`), read from the kernel's mount table (`XdgPlaces.drives`), and nothing more is offered of it. A
+folder there that nothing is mounted at is a folder, not a file system, and is not listed.
 Whether a window shows them at all is quick access's to say, for the explorer and for pickers each
 (`QuickAccess.filesystems`).
 
@@ -736,6 +741,14 @@ What the disk does (`Hauling`, browser/source.kt), for a move, a move undone, an
   attributes, its dates (a folder's too, set once it is full); a link is copied as the link it is. On macOS the
   extended attributes are where a file's resource fork, its tags and what Finder keeps of it are, and when it was made
   is kept too. Its access control list and its flags (locked, hidden) are not: not done yet.
+- **Whether it fits is asked first.** What is to be copied to another volume is counted against the room there,
+  and each file against the largest the file system there holds (FAT32: 4 GB). A copy that cannot fit is not begun,
+  and says how much there is and how much it needs (`Hauling.fitting`).
+- **The volumes it touches are held** for as long as it runs, as they are for every change prism makes to the disk
+  (`Services.held`): a drive being written to cannot be taken away, and nothing is begun on one that is being
+  (docs/drives.md).
+- **What goes to a drive that may be pulled out is flushed as it goes**, a piece at a time, so that what the bar
+  says is across is on the drive, and taking the drive away afterwards has nothing to wait for.
 - **Each entry is either where it was or where it was going.** One whose copy fails, or is stopped, has what was
   copied of it removed again, and stays where it was; one already across stays across.
 

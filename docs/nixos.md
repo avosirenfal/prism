@@ -107,6 +107,7 @@ without being told to, since its size cannot be changed; docs/launcher.md has a 
 | `programs.prism.daemon.extraArgs` | `[ ]` | more words for `prism daemon`: `[ "--decorated" ]` for title bars, `[ "--theme" "dark" ]` |
 | `programs.prism.portal.enable` | `true` | prism is the file chooser |
 | `programs.prism.fileManager.enable` | `true` | prism opens folders, and answers `org.freedesktop.FileManager1` |
+| `programs.prism.drives.enable` | `true` | turns on UDisks2 (`services.udisks2.enable`, unless you set it yourself), which prism asks to mount, eject and format drives; without it prism lists what is mounted and says why it offers no more (docs/drives.md) |
 | `programs.prism.watcher.enable` | `false` | loads the eBPF watcher into the kernel at boot (a system service, `prism-watcher.service`) for the daemon to read, so the index follows every change as it is made |
 | `programs.prism.watcher.group` | `"prism"` | the group whose members may read it; made where it is not there |
 

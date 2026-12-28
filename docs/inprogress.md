@@ -75,6 +75,15 @@ does both; the first run is the cold one.
 
 ## Not verified yet
 
+- **Drives have been tried on a loop device, not a stick.** `tools/drives/check.sh` runs prism against a real UDisks2
+  and in windows on a headless sway, and passes; what a loop device cannot show is not tried: a USB port powered
+  down, a password asked for by polkit (root is not asked), an encrypted volume unlocked (tried against a stand-in
+  service only), and a share disconnected (the three commands are run by no test). The container's kernel mounts no
+  FAT either, so FAT32 and exFAT were made and checked on the device and never mounted. docs/drives.md and
+  docs/network.md say what is built.
+- **The Nix build does not have the drives' libraries yet.** They need primelibs' D-Bus call flags, object manager and
+  eject glyph, which are on its branch `claude/eager-hamilton-gguhur`; once that is on its main, `nix flake update
+  primelibs` here (and the Gradle lock, as nix/package.nix says).
 - **The watcher has not been loaded.** This container's kernel refuses fentry, fexit and BPF-LSM programs with EPERM
   even to root, before the verifier runs (a policy of the sandbox: tracepoints, BTF tracepoints, kprobes and ring
   buffers all load). So the watcher's nine hooks are verified as far as they can be without loading them: the C

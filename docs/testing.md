@@ -308,6 +308,35 @@ tools/daemon/check.sh
 
 It needs Xvfb and xdotool. `PRISM=` names another prism to run it against, a Nix build's `result/bin/prism` say.
 
+## Drives, end to end
+
+`tools/drives/check.sh` tries what docs/drives.md says against the real pieces: a UDisks2 of its own on a system bus
+of its own, the kernel, and a loop device standing for a stick. First prism's volumes alone (`RealUDisksTest`, which
+is skipped unless it is told a bus and a device): the stick formatted and mounted, held while prism writes there,
+refused while a file is open on it, renamed, taken away by two at once, of whom one is told no, and formatted again
+as each file system the machine can make. Then prism's app image on a headless sway, with a pointer pressing as a
+hand does: the stick listed, mounted by a click on its row, not taken away while a program has a file open there,
+taken away once it has not, and formatted from its window. It says PASSED or FAILED, and leaves screenshots:
+
+```bash
+./gradlew :app:createDistributable
+```
+
+```bash
+sudo tools/drives/check.sh
+```
+
+It needs root (to attach the loop device and run the daemons), udisks2, dbus-daemon, e2fsprogs and dosfstools; and
+for the windows sway, grim, Python with venv, libwayland-dev, and the network once, as `tools/wayland/check.sh`
+does. A loop device is not a USB device, so prism offers to format one only where it is told this is a test
+(`-Dprism.drives.loops`, which the script sets). A file system the kernel there does not mount (FAT, in some
+containers) is made and checked on the device, and prism's saying that it was not mounted is what is looked for.
+
+What it does not try: a real stick's power-off (a loop device has no port), encrypted volumes, a password prompt
+from polkit (root is not asked), and network shares. Those are covered by `FakeUDisksTest`, which serves a UDisks2
+of its own making on a private bus and checks what prism asks of it and how it reads each answer, and by
+`VolumesTest`, which checks which volumes are listed from what the system says.
+
 ## The portal, end to end
 
 `tools/portal/check.sh` runs prism as the desktop's file chooser with the real pieces, in a home of its own on a
