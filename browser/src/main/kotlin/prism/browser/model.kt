@@ -436,14 +436,12 @@ data class ColumnsDragged(
 
 	/**
 	 * These, with [column] of [columns] (which are in this order) put before [before], or after them all where that
-	 * is null. The name's column is not moved, and nothing is put before it.
+	 * is null.
 	 */
 	fun moved(columns: Columns, column: ColumnId, before: ColumnId?): ColumnsDragged {
 		val ids = columns.settings.map { it.id }
 
-		if (column == ColumnId.Name || before == ColumnId.Name || column == before ||
-			column !in ids
-		)
+		if (column == before || column !in ids)
 			return this
 
 		val rest = ids - column
@@ -2140,10 +2138,12 @@ data class BrowserState(
 	val layout: Layout = Layout.List,
 	val zooms: Zooms = Zooms(),
 	/**
-	 * Whether the user opened the sidebar in this window themselves, or closed it: null until they do either, and
-	 * its sidebar is then as windows of its kind have theirs, and closes on its own for want of room.
+	 * Whether the user opened the sidebar in this window while it was closed for want of room: it is then open until
+	 * the window is next made wide enough for it, or too narrow for it again.
 	 */
-	val sidebarSet: Boolean? = null,
+	val sidebarOpened: Boolean = false,
+	/** Whether this window's sidebar is pinned: never closed for want of room, however narrow the window. */
+	val sidebarPinned: Boolean = false,
 	/** Whether the window is too narrow for its sidebar, as the preferences count that: said by what draws it. */
 	val narrow: Boolean = false,
 	/**
@@ -2333,12 +2333,27 @@ data class BrowserState(
 	/** How wide the user dragged the listing's columns in this window, each in characters of its text. */
 	val columnWidths: PersistentMap<ColumnId, Float> get() = looks.widths(kind)
 
+	/** Whether there is anywhere to go back to, forward to, and up to: what the toolbar's three buttons do. */
+	val canGoBack: Boolean get() = history.back.isNotEmpty()
+	val canGoForward: Boolean get() = history.forward.isNotEmpty()
+	val canGoUp: Boolean get() =
+		folder?.parent != null ||
+			place?.within?.isNotEmpty() == true
+
 	/**
-	 * Whether the sidebar is open in this window: as the user left it here ([sidebarSet]), where they opened or closed
-	 * it here themselves; otherwise as windows of its kind have theirs, but closed while the window is too narrow
-	 * for it ([narrow]).
+	 * Whether the window's sidebar is closed for want of room: it is too [narrow] for it, and it is not pinned.
 	 */
-	val sidebarOpen: Boolean get() = sidebarSet ?: (sidebar.open[role] && !narrow)
+	val sidebarSqueezed: Boolean get() = narrow && !sidebarPinned
+
+	/**
+	 * Whether the sidebar is open in this window: as windows of its kind have theirs; but in one too narrow for it,
+	 * only where the user opened it there since it became so ([sidebarOpened]).
+	 */
+	val sidebarOpen: Boolean get() =
+		if (sidebarSqueezed)
+			sidebarOpened
+		else
+			sidebar.open[role]
 
 	/** Which hidden entries, and which kinds of file, what it shows shows, drawn as it is. */
 	val entryFilters: Filters get() = looks.filters(role, kind, layout)

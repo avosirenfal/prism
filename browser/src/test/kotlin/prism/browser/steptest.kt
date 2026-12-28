@@ -697,6 +697,53 @@ class StepTest {
 	}
 
 	@Test
+	fun aSidebarClosedForWantOfRoomIsOpenedThereUntilTheWindowCrossesTheLineAgain_UnlessItIsPinned() {
+		val wide = picker(Choosing.Files())
+
+		assertTrue(wide.sidebarOpen)
+
+		// Too narrow, it closes; opened there, it is open, and nothing is kept of that for other windows.
+		val narrow = after(wide, BrowserEvent.Fitted(narrow = true))
+
+		assertFalse(narrow.sidebarOpen)
+
+		val opened = step(narrow, BrowserEvent.ToggledSidebar)
+
+		assertTrue(opened.state.sidebarOpen)
+		assertEquals(emptyList<Effect>(), opened.effects)
+		// Told it is narrow once more changes nothing: only crossing the line does. Wide again, it is open as
+		// windows have it; and too narrow again, it closes again.
+		assertTrue(after(opened.state, BrowserEvent.Fitted(narrow = true)).sidebarOpen)
+
+		val widened = after(opened.state, BrowserEvent.Fitted(narrow = false))
+
+		assertTrue(widened.sidebarOpen)
+		assertFalse(after(widened, BrowserEvent.Fitted(narrow = true)).sidebarOpen)
+
+		// Pinned, it is never closed for want of room, and is still closed and opened by its button, for every window.
+		val pinned = after(narrow, BrowserEvent.PinnedSidebar)
+
+		assertTrue(pinned.sidebarOpen)
+		assertTrue(
+			after(
+				after(pinned, BrowserEvent.Fitted(false)),
+				BrowserEvent.Fitted(true),
+			).sidebarOpen,
+		)
+
+		val closed = step(pinned, BrowserEvent.ToggledSidebar)
+
+		assertFalse(closed.state.sidebarOpen)
+		assertTrue(closed.state.sidebarPinned)
+		assertEquals(
+			listOf<Effect>(Effect.ShowSidebar(closed.state.role, false)),
+			closed.effects,
+		)
+		// No longer pinned, in a window still too narrow, it closes.
+		assertFalse(after(pinned, BrowserEvent.PinnedSidebar).sidebarOpen)
+	}
+
+	@Test
 	fun wordsTypedWithAStarOrAQuestionMarkAreAPatternOfTheWholeName() {
 		val shown = picker(Choosing.Files())
 

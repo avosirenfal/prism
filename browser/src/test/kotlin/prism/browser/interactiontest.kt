@@ -3326,12 +3326,14 @@ class InteractionTest {
 
 	@Test
 	fun aTightWindowPutsItsSearchAwayUntilItIsCalledForAndClosesItsSidebar() {
-		picking(Choosing.Exploring(), window = IntSize(520, 600)) { session ->
+		picking(Choosing.Exploring(), window = IntSize(440, 600)) { session ->
 			// A quarter of the window is less than the sidebar is wide: closed, though nobody closed it.
 			waitUntil(timeoutMillis = TIMEOUT) { session.state.value.narrow }
 			waitForIdle()
 			assertFalse(there("places"))
-			assertEquals(null, session.state.value.sidebarSet)
+			assertFalse(session.state.value.sidebarOpened)
+			// Back, forward and up are still there: the window is not yet so narrow.
+			assertTrue(there("back") && there("forward") && there("up"))
 			assertTrue(there("search-call") && there("view-options"))
 			assertFalse(there("search"))
 			kept("toolbar-tight")
@@ -3355,7 +3357,7 @@ class InteractionTest {
 			waitForIdle()
 			assertTrue(there("search"))
 			assertTrue(
-				onNodeWithTag("search").fetchSemanticsNode().boundsInRoot.width <= 170f,
+				onNodeWithTag("search").fetchSemanticsNode().boundsInRoot.width <= 150f,
 				"no wider than what is typed needs",
 			)
 			kept("toolbar-tight-typed")
@@ -3363,12 +3365,69 @@ class InteractionTest {
 			waitForIdle()
 			assertFalse(there("search"))
 
-			// Opened by the user, the sidebar stays open, however narrow the window.
+			// Opened by the user, the sidebar is open in this window, and closed by them again.
 			onNodeWithTag("toggle-sidebar").performClick()
 			waitForIdle()
 			assertTrue(there("places"))
-			assertEquals(true, session.state.value.sidebarSet)
+			assertTrue(session.state.value.sidebarOpened)
 			kept("toolbar-tight-sidebar")
+			onNodeWithTag("toggle-sidebar").performClick()
+			waitForIdle()
+			assertFalse(there("places"))
+
+			// Its button's own menu pins it: open however narrow the window, until it is closed by the button.
+			onNodeWithTag("toggle-sidebar").performMouseInput { rightClick() }
+			waitForIdle()
+			onNodeWithTag("menu:Pin sidebar").performClick()
+			waitForIdle()
+			assertTrue(session.state.value.sidebarPinned)
+			assertTrue(there("places"))
+		}
+	}
+
+	@Test
+	fun theSearchIsNarrowerWithTheWindowSoThatThePathAndItGiveUpRoomTogether() {
+		fun widths(window: Int): Pair<Float, Float> {
+			var found = 0f to 0f
+
+			picking(Choosing.Exploring(), window = IntSize(window, 600)) {
+				found =
+					onNodeWithTag("search").fetchSemanticsNode().boundsInRoot.width to
+					onNodeWithTag("crumbs").fetchSemanticsNode().boundsInRoot.width
+			}
+
+			return found
+		}
+
+		val (wideSearch, _) = widths(1280)
+		val (search, path) = widths(700)
+		val (leastSearch, leastPath) = widths(490)
+
+		// Each narrower than the last, and the path too: neither gives up everything before the other gives any.
+		assertEquals(260f, wideSearch)
+		assertTrue(
+			search < wideSearch && leastSearch < search,
+			"$wideSearch, $search, $leastSearch",
+		)
+		assertTrue(leastPath < path, "$path, $leastPath")
+		assertTrue(leastSearch >= 84f && leastPath > leastSearch, "$leastSearch, $leastPath")
+	}
+
+	@Test
+	fun aWindowNarrowerStillPutsTheWayBackForwardAndUpInItsMenu() {
+		picking(Choosing.Exploring(), window = IntSize(340, 600)) { session ->
+			assertFalse(there("back") || there("forward") || there("up") || there("search"))
+			assertTrue(there("view-options") && there("search-call") && there("crumbs"))
+			kept("toolbar-least")
+
+			val from = session.state.value.folder
+
+			onNodeWithTag("view-options").performClick()
+			waitForIdle()
+			kept("toolbar-least-menu")
+			onNodeWithTag("menu:Parent folder").performClick()
+			waitForIdle()
+			assertEquals(from?.parent, session.state.value.folder)
 		}
 	}
 
@@ -3414,7 +3473,7 @@ class InteractionTest {
 			assertEquals(Listings(), preferences.preferences.value.listings)
 			kept("columns-dragged")
 
-			// The name's is not dragged anywhere, and nothing is put before it.
+			// A heading let go before the name's is first; and the name's is dragged as any other is.
 			onNodeWithTag("column:Type").performMouseInput {
 				moveTo(center)
 				press()
@@ -3424,7 +3483,19 @@ class InteractionTest {
 			}
 			waitForIdle()
 			assertEquals(
-				listOf(ColumnId.Name, ColumnId.Type, ColumnId.Size, ColumnId.Modified),
+				listOf(ColumnId.Type, ColumnId.Name, ColumnId.Size, ColumnId.Modified),
+				shown(),
+			)
+			onNodeWithTag("column:Name").performMouseInput {
+				moveTo(center)
+				press()
+				moveBy(Offset(40f, 0f))
+				moveTo(Offset(4000f, center.y))
+				release()
+			}
+			waitForIdle()
+			assertEquals(
+				listOf(ColumnId.Type, ColumnId.Size, ColumnId.Modified, ColumnId.Name),
 				shown(),
 			)
 

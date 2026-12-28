@@ -584,10 +584,13 @@ sealed interface BrowserEvent : Input {
 	) : BrowserEvent
 
 	/**
-	 * The sidebar closed, where it is open, and opened where it is closed. This window's is from then on as the user
-	 * left it, whatever its width; windows of its kind where the user did neither, and new ones, have theirs so too.
+	 * The sidebar closed, where it is open, and opened where it is closed: for windows of its kind, and kept; but in
+	 * a window whose sidebar is closed for want of room, for that window alone, until its width next says otherwise.
 	 */
 	data object ToggledSidebar : BrowserEvent
+
+	/** This window's sidebar pinned, so that it is never closed for want of room; or no longer pinned. */
+	data object PinnedSidebar : BrowserEvent
 
 	/** The window become too [narrow] for its sidebar, as the preferences count that, or wide enough again. */
 	data class Fitted(

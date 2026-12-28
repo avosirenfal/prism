@@ -283,28 +283,52 @@ internal class Stops {
 }
 
 /**
- * How much room a window has across for its toolbar: all it wants ([Roomy]); too little for the buttons at its end,
- * which are then under one, in a menu ([Compact]); or so little that the field that narrows the folder is put away
- * too, until it is called for ([Tight]).
+ * What a window's toolbar has room for, by how wide the window is. The path is what the toolbar is for, so as the
+ * window is made narrower the rest gives way to it, a part at a time: the buttons at its end go under one, in a menu
+ * ([actions] false); the field that narrows the folder is narrower with the window ([search]), and then put away
+ * until it is called for (null); and last the way back, forward and up goes into that menu too ([steps] false).
  */
-private enum class Fit {
-	Roomy,
-	Compact,
-	Tight,
-	;
-
+@Immutable
+private data class Fit(
+	val actions: Boolean,
+	val search: Dp?,
+	val steps: Boolean,
+) {
 	companion object {
-		/** Narrower than this, a window's toolbar is [Compact]; and than [TIGHT_BELOW], [Tight]. */
-		val COMPACT_BELOW = 960.dp
-		val TIGHT_BELOW = 600.dp
+		/** Narrower than this, the buttons at the toolbar's end are under one. */
+		val ACTIONS_BELOW = 960.dp
 
-		/** How a window [wide] across fits its toolbar, the user having asked for the one button [always], or not. */
+		/** Narrower than this, the field that narrows the folder is put away. */
+		val SEARCH_BELOW = 480.dp
+
+		/** Narrower than this, the way back, forward and up is in the menu. */
+		val STEPS_BELOW = 380.dp
+
+		/** The window's width at which the field is as wide as it gets. */
+		private val SEARCH_WIDEST_AT = 1100.dp
+
+		/**
+		 * How wide the field is in a window [wide] across: from its least, just before it is put away, evenly to
+		 * its most, so that it and the path beside it give up room together.
+		 */
+		private fun searchIn(wide: Dp): Dp =
+			SEARCH_LEAST +
+				(SEARCH_WIDE - SEARCH_LEAST) *
+				((wide - SEARCH_BELOW) / (SEARCH_WIDEST_AT - SEARCH_BELOW)).coerceIn(0f, 1f)
+
+		/**
+		 * How a window [wide] across fits its toolbar (everything, until it is laid out and its width is known), the
+		 * user having asked for the one button [always], or not.
+		 */
 		fun of(wide: Dp?, always: Boolean): Fit =
-			when {
-				wide != null && wide < TIGHT_BELOW -> Tight
-				always || (wide != null && wide < COMPACT_BELOW) -> Compact
-				else -> Roomy
-			}
+			if (wide == null)
+				Fit(actions = !always, search = SEARCH_WIDE, steps = true)
+			else
+				Fit(
+					actions = !always && wide >= ACTIONS_BELOW,
+					search = searchIn(wide).takeIf { wide >= SEARCH_BELOW },
+					steps = wide >= STEPS_BELOW,
+				)
 	}
 }
 
@@ -662,7 +686,9 @@ private fun Toolbar(
 ) {
 	// The menus read the state as they open, so that their buttons are not composed again with every change to it.
 	val now by rememberUpdatedState(state)
+	val steps by rememberUpdatedState(fit.steps)
 	val bindings = LocalBindings.current
+	val menus = rememberContextMenus<BrowserEvent>()
 
 	/** What [label] does, and the key that does it too, where there is one. */
 	fun tip(label: String, action: Action): String =
@@ -682,43 +708,52 @@ private fun Toolbar(
 				appMenuOf(now, bindings)
 			}, onEvent, Modifier.testTag("menu-button"))
 		}
-		// Then what closes the sidebar under it and opens it again: not where there is none.
+		// Then what closes the sidebar under it and opens it again: not where there is none. Its own menu pins it.
 		if (state.sidebared) {
 			val open = state.sidebarOpen
+			// Held alone, and not the state it is read from: the button is not composed again with every change to that.
+			val pinned = state.sidebarPinned
 
-			ToolButton(
-				Glyph.Sidebar,
-				tip(if (open) "Hide sidebar" else "Show sidebar", Action.ToggleSidebar),
-				enabled = true,
-				Modifier.testTag("toggle-sidebar"),
-			) {
-				onEvent(BrowserEvent.ToggledSidebar)
+			// Its menu is heard around the button and not on it: what hears one is never the same twice to Compose,
+			// and the button would be composed again with every change to the window.
+			Box(Modifier.contextMenu(menus) { sidebarMenuOf(now) }) {
+				ToolButton(
+					Glyph.Sidebar,
+					tip(if (open) "Hide sidebar" else "Show sidebar", Action.ToggleSidebar),
+					enabled = true,
+					Modifier.testTag("toggle-sidebar").semantics { selected = pinned },
+					selected = pinned,
+				) {
+					onEvent(BrowserEvent.ToggledSidebar)
+				}
 			}
 		}
-		Spacer(Modifier.width(Space.xs))
-		ToolButton(
-			Glyph.Back,
-			tip("Back", Action.Back),
-			state.history.back.isNotEmpty(),
-			Modifier.testTag("back"),
-		) {
-			onEvent(BrowserEvent.Back)
-		}
-		ToolButton(
-			Glyph.Forward,
-			tip("Forward", Action.Forward),
-			state.history.forward.isNotEmpty(),
-			Modifier.testTag("forward"),
-		) {
-			onEvent(BrowserEvent.Forward)
-		}
-		ToolButton(
-			Glyph.Up,
-			tip("Parent folder", Action.Up),
-			state.folder?.parent != null || state.place?.within?.isNotEmpty() == true,
-			Modifier.testTag("up"),
-		) {
-			onEvent(BrowserEvent.Up)
+		if (fit.steps) {
+			Spacer(Modifier.width(Space.xs))
+			ToolButton(
+				Glyph.Back,
+				tip("Back", Action.Back),
+				state.canGoBack,
+				Modifier.testTag("back"),
+			) {
+				onEvent(BrowserEvent.Back)
+			}
+			ToolButton(
+				Glyph.Forward,
+				tip("Forward", Action.Forward),
+				state.canGoForward,
+				Modifier.testTag("forward"),
+			) {
+				onEvent(BrowserEvent.Forward)
+			}
+			ToolButton(
+				Glyph.Up,
+				tip("Parent folder", Action.Up),
+				state.canGoUp,
+				Modifier.testTag("up"),
+			) {
+				onEvent(BrowserEvent.Up)
+			}
 		}
 		Spacer(Modifier.width(Space.s))
 		AddressBar(state, stops, Modifier.weight(1f), onEvent)
@@ -732,19 +767,23 @@ private fun Toolbar(
 			RelevanceButton(
 				state.recentsView.relevance,
 			) { onEvent(BrowserEvent.RelevanceTuned(it)) }
-		if (fit == Fit.Roomy)
+		if (fit.actions)
 			ViewButtons(state, now = { now }, onEvent)
 		else
 			MenuButton(
 				Glyph.More,
-				"View options",
-				{ viewMenuOf(now) },
+				if (fit.steps)
+					"View options"
+				else
+					"Go and view options",
+				{ viewMenuOf(now, steps = !steps) },
 				onEvent,
 				Modifier.testTag("view-options"),
 				selected = state.entryFilters.kinds.isNotEmpty(),
-				enabled = state.listsFiles || state.at == Location.Recents,
+				enabled = !fit.steps || state.listsFiles || state.at == Location.Recents,
 			)
 	}
+	ContextMenuHost(menus, onEvent)
 }
 
 /**
@@ -813,8 +852,9 @@ private fun ViewButtons(
 }
 
 /**
- * The field that narrows the folder shown to the names that have what is typed ([query]). Where the window is
- * [Fit.Tight] it is put away, a button in its place, until it is called for (its key, or the button): then it is
+ * The field that narrows the folder shown to the names that have what is typed ([query]), as wide as the window
+ * leaves it ([Fit.search]). Where the window leaves it nothing it is put away, a button in its place, until it is
+ * called for (its key, or the button): then it is
  * there for as long as it has the keyboard. With something typed it stays, whatever has the keyboard, since what
  * is typed is why the listing is short: as wide as what is typed while the keyboard is elsewhere, and cut short
  * where that is long.
@@ -828,7 +868,7 @@ private fun RowScope.FolderSearch(
 	onEvent: (BrowserEvent) -> Unit,
 ) {
 	val type = LocalType.current
-	val tight = fit == Fit.Tight
+	val tight = fit.search == null
 	var focused by remember { mutableStateOf(false) }
 	// Called for, and not yet left: what keeps it there between its key and the keyboard reaching it.
 	var called by remember { mutableStateOf(false) }
@@ -862,12 +902,8 @@ private fun RowScope.FolderSearch(
 
 	val width =
 		when {
-			!tight ->
-				if (fit == Fit.Roomy)
-					SEARCH_WIDE
-				else
-					SEARCH_COMPACT
-			focused || query.isBlank() -> SEARCH_COMPACT
+			fit.search != null -> fit.search
+			focused || query.isBlank() -> SEARCH_CALLED
 			// As wide as what is typed, with the glyph before it and the cross after: within what the bar can spare.
 			else ->
 				remember(query, type.body, density) {
@@ -903,13 +939,14 @@ private fun RowScope.FolderSearch(
 }
 
 /**
- * How wide the field that narrows the folder is: in a window with room; in one without; and, put away in a tight
- * one with something typed, at most and at least, around what is typed ([SEARCH_AROUND]: its glyph and its cross).
+ * How wide the field that narrows the folder is: at most, in a window with all the room it wants, and at least,
+ * just before it is put away ([Fit] says how wide between); put away and called for; and, put away with something
+ * typed, at most, around what is typed ([SEARCH_AROUND]: its glyph and its cross).
  */
 private val SEARCH_WIDE = 260.dp
-private val SEARCH_COMPACT = 200.dp
-private val SEARCH_RESTING = 170.dp
 private val SEARCH_LEAST = 84.dp
+private val SEARCH_CALLED = 150.dp
+private val SEARCH_RESTING = 150.dp
 private val SEARCH_AROUND = 84.dp
 
 /**
@@ -3024,27 +3061,22 @@ private fun ColumnHeadings(
 							heading,
 							state.kind.labelOf(heading.id),
 							state.look.order.sort,
-							// Dragged along the headings, it is put where it is let go: but the name's, which is first.
-							Modifier.fillMaxWidth().then(
-								if (column == ColumnId.Name)
-									Modifier
-								else
-									Modifier.pointerInput(column) {
-										detectDragGestures(
-											onDrag = { change, _ ->
-												change.consume()
-												drop = placed.dropOf(column, change.position.x)
-											},
-											onDragCancel = { drop = null },
-											onDragEnd = {
-												drop?.let { at ->
-													onEvent(BrowserEvent.MovedColumn(column, placed.ids.getOrNull(at)))
-												}
-												drop = null
-											},
-										)
+							// Dragged along the headings, it is put where it is let go: the name's as any other.
+							Modifier.fillMaxWidth().pointerInput(column) {
+								detectDragGestures(
+									onDrag = { change, _ ->
+										change.consume()
+										drop = placed.dropOf(column, change.position.x)
 									},
-							),
+									onDragCancel = { drop = null },
+									onDragEnd = {
+										drop?.let { at ->
+											onEvent(BrowserEvent.MovedColumn(column, placed.ids.getOrNull(at)))
+										}
+										drop = null
+									},
+								)
+							},
 							align = heading.aligned,
 							enabled = (state.listing as? Listing.Found)?.orders(heading.id) != false,
 							menus,
@@ -3075,12 +3107,12 @@ private data class Headings(
 
 	/**
 	 * Before which heading [column] would be put, let go [x] along its own: before the first whose middle is past
-	 * where the pointer is, never before the name's; null where that is where it already is.
+	 * where the pointer is; null where that is where it already is.
 	 */
 	fun dropOf(column: ColumnId, x: Float): Int? {
 		val own = ids.indexOf(column)
 		val along = edge(own) + x
-		val at = ids.indices.count { edge(it) + widths[it] / 2 < along }.coerceAtLeast(1)
+		val at = ids.indices.count { edge(it) + widths[it] / 2 < along }
 
 		return at.takeIf { it != own && it != own + 1 }
 	}
@@ -3334,7 +3366,7 @@ private fun HeaderCell(
 }
 
 /**
- * The menu of the listing's headings: each column it offers but the name's, shown or not; and, of the heading pressed
+ * The menu of the listing's headings: each column it offers, shown or not; and, of the heading pressed
  * ([column]), how its values sit.
  */
 private fun headingsMenuOf(state: BrowserState, column: ColumnId?): Menu<BrowserEvent> {
@@ -3343,7 +3375,6 @@ private fun headingsMenuOf(state: BrowserState, column: ColumnId?): Menu<Browser
 
 	return menu {
 		columns.settings
-			.filter { it.id != ColumnId.Name }
 			.forEach { setting ->
 				val shown = setting.shown
 

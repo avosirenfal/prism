@@ -121,7 +121,7 @@ data class ColumnSetting(
 }
 
 /**
- * A listing's columns, in order: each that [kind] offers exactly once, the name's first and always shown. Made only by
+ * A listing's columns, in order: each that [kind] offers exactly once, and at least one of them shown. Made only by
  * [ListingKind.columnsOf], which keeps them so, whatever a file says.
  */
 class Columns internal constructor(
@@ -133,23 +133,10 @@ class Columns internal constructor(
 
 	fun isShown(id: ColumnId): Boolean = settings.any { it.id == id && it.shown }
 
-	/** These, with [move] made; the name's stays first, never moved nor passed. */
-	fun moved(move: Moved): Columns {
-		val movable =
-			move.from.filter {
-				it in settings.indices &&
-					settings[it].id != ColumnId.Name
-			}
+	/** These, with [move] made. */
+	fun moved(move: Moved): Columns = kind.columnsOf(settings.moved(move))
 
-		return if (movable.isEmpty())
-			this
-		else
-			kind.columnsOf(
-				settings.moved(Moved(movable.toPersistentList(), move.to.coerceAtLeast(1))),
-			)
-	}
-
-	/** These, with [id] shown or not; the name's is always shown. */
+	/** These, with [id] shown or not; the name's is shown where no other would be. */
 	fun showing(id: ColumnId, shown: Boolean): Columns =
 		kind.columnsOf(settings.map { if (it.id == id) it.copy(shown = shown) else it })
 
@@ -273,9 +260,10 @@ sealed interface ListingKind {
 			id.label
 
 	/**
-	 * [settings] as this kind's columns: those it offers, each once (the first of any named twice), the name's first
-	 * and shown; any it offers that are left out added at the end, hidden where the user has arranged the rest, and as
-	 * by default where nothing is said.
+	 * [settings] as this kind's columns: those it offers, each once (the first of any named twice), in the order they
+	 * are given; any it offers that are left out added at the end, hidden where the user has arranged the rest, and as
+	 * by default where nothing is said. The name's is one of them like any other, moved and hidden as the rest are, but
+	 * shown where nothing else would be.
 	 */
 	fun columnsOf(settings: List<ColumnSetting>): Columns {
 		val kept = settings.filter { it.id in offered }.distinctBy { it.id }
@@ -291,14 +279,19 @@ sealed interface ListingKind {
 			}
 
 		val all = kept + added
-		val name = all.first { it.id == ColumnId.Name }.copy(shown = true)
 
+		// A listing of no columns at all is rows of nothing: where none would be shown, the name's is.
 		return Columns(
 			this,
 			(
-				listOf(name) +
-					all.filterNot {
-						it.id == ColumnId.Name
+				if (all.any { it.shown })
+					all
+				else
+					all.map {
+						if (it.id == ColumnId.Name)
+							it.copy(shown = true)
+						else
+							it
 					}
 			).toPersistentList(),
 		)

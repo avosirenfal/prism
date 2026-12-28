@@ -322,11 +322,11 @@ class PreferencesTest {
 		val columns = folders.columns(ListingKind.Folder)
 
 		assertEquals(Sort(ColumnId.Modified, ascending = false), folders.order.sort)
-		// The name first and shown whatever the file says; the rest in its order; those it left out after, hidden.
+		// In the file's order, the name's where the file has it; those it left out after, hidden.
 		assertEquals(
 			listOf(
-				ColumnId.Name,
 				ColumnId.Size,
+				ColumnId.Name,
 				ColumnId.Type,
 				ColumnId.Modified,
 				ColumnId.Created,
@@ -334,8 +334,8 @@ class PreferencesTest {
 			),
 			columns.settings.map { it.id },
 		)
-		assertEquals(listOf(ColumnId.Name, ColumnId.Size), columns.shown.map { it.id })
-		assertEquals(Align.Center, columns.settings[1].aligned)
+		assertEquals(listOf(ColumnId.Size, ColumnId.Name), columns.shown.map { it.id })
+		assertEquals(Align.Center, columns.settings[0].aligned)
 		// A picker's folders look as the explorer's, where nothing is said of them; an archive as it is told to.
 		assertEquals(folders, read.listings.look(Role.Picker, ListingKind.Folder))
 		assertEquals(
@@ -707,25 +707,38 @@ class PreferencesTest {
 	}
 
 	@Test
-	fun aListingsColumnsAreEachThatItsKindOffersOnce_TheNamesFirstAndAlwaysShown() {
+	fun aListingsColumnsAreEachThatItsKindOffersOnce_TheNamesMovedAndHiddenAsAnyOther() {
 		val columns = ListingKind.Results.columnsOf(emptyList())
 
 		// As the kind has them by default: a search's results say where each is, and not when it was made.
 		assertEquals(ListingKind.Results.offered, columns.settings.map { it.id })
 		assertFalse(ColumnId.Created in columns.settings.map { it.id })
 		assertFalse(columns.isShown(ColumnId.Extension))
-		// The name stays first, however a column is moved, and cannot be hidden.
+		// The name's is a column like any other: another is moved before it, it is moved itself, and it is hidden.
 		assertEquals(
-			ColumnId.Name,
+			ColumnId.Type,
 			columns
 				.moved(Moved.of(3, 0))
 				.settings
 				.first()
 				.id,
 		)
-		assertEquals(ColumnId.Type, columns.moved(Moved.of(3, 0)).settings[1].id)
-		assertEquals(columns, columns.moved(Moved.of(0, 3)))
-		assertTrue(columns.showing(ColumnId.Name, false).isShown(ColumnId.Name))
+		assertEquals(
+			3,
+			columns.moved(Moved.of(0, 3)).settings.indexOfFirst {
+				it.id ==
+					ColumnId.Name
+			},
+		)
+		assertFalse(columns.showing(ColumnId.Name, false).isShown(ColumnId.Name))
+		// But a listing shows something: with every other hidden, the name's is shown whatever is said.
+		assertEquals(
+			listOf(ColumnId.Name),
+			columns.settings
+				.fold(columns) { hidden, column -> hidden.showing(column.id, false) }
+				.shown
+				.map { it.id },
+		)
 		// Aligned as the column is by its own, the setting says nothing.
 		assertEquals(
 			null,

@@ -925,13 +925,24 @@ fun filterMenuOf(state: BrowserState): Menu<BrowserEvent> {
 	}
 }
 
+/** What the sidebar's button offers when pressed with the secondary button: pinning it open in this window. */
+fun sidebarMenuOf(state: BrowserState): Menu<BrowserEvent> =
+	menu { check("Pin sidebar", state.sidebarPinned, BrowserEvent.PinnedSidebar) }
+
 /**
  * What the buttons at the end of the toolbar do, as one menu, for a window too narrow for them (or one whose user
  * would rather have the one button): thumbnails shown or not, a list or a gallery, and the filters, under their own
- * heading; on the Recents page, whether its sections are tabs. Nothing, where what is shown lists no files.
+ * heading; on the Recents page, whether its sections are tabs. In a window too narrow for the way back, forward and
+ * up as well, those are here first ([steps]).
  */
-fun viewMenuOf(state: BrowserState): Menu<BrowserEvent> =
+fun viewMenuOf(state: BrowserState, steps: Boolean = false): Menu<BrowserEvent> =
 	menu {
+		if (steps) {
+			item("Back", BrowserEvent.Back, enabled = state.canGoBack)
+			item("Forward", BrowserEvent.Forward, enabled = state.canGoForward)
+			item("Parent folder", BrowserEvent.Up, enabled = state.canGoUp)
+			separator()
+		}
 		if (state.at == Location.Recents) {
 			check(
 				"Sections as tabs",

@@ -578,18 +578,31 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 				),
 				listOf(Effect.FoldSidebar(event.fold, event.folded)).toPersistentList(),
 			)
-		// Opened or closed by the user, the window's is as they left it: nothing closes or opens it on its own again.
+		// Opened or closed by the user. Where the window is too narrow for it, that is this window's alone, until its
+		// width next says otherwise; anywhere else it is how windows of its kind have theirs, and kept.
 		is BrowserEvent.ToggledSidebar ->
-			(!state.sidebarOpen).let { shown ->
-				Step(
-					state.copy(
-						sidebar = state.sidebar.copy(open = state.sidebar.open.with(state.role, shown)),
-						sidebarSet = shown,
-					),
-					listOf(Effect.ShowSidebar(state.role, shown)).toPersistentList(),
-				)
-			}
-		is BrowserEvent.Fitted -> Step(state.copy(narrow = event.narrow))
+			if (state.sidebarSqueezed)
+				Step(state.copy(sidebarOpened = !state.sidebarOpened))
+			else
+				(!state.sidebarOpen).let { shown ->
+					Step(
+						state.copy(
+							sidebar = state.sidebar.copy(open = state.sidebar.open.with(state.role, shown)),
+						),
+						listOf(Effect.ShowSidebar(state.role, shown)).toPersistentList(),
+					)
+				}
+		is BrowserEvent.PinnedSidebar ->
+			Step(state.copy(sidebarPinned = !state.sidebarPinned, sidebarOpened = false))
+		// Told as the window crosses the line, either way: what the user did to the sidebar on one side of it is
+		// forgotten on the other, so the sidebar closes and opens by the window's width again.
+		is BrowserEvent.Fitted ->
+			Step(
+				if (event.narrow == state.narrow)
+					state
+				else
+					state.copy(narrow = event.narrow, sidebarOpened = false),
+			)
 		is BrowserEvent.Arranged -> state.arranging(event.quick)
 		is BrowserEvent.ArrangingQuickAccess -> Step(state.copy(arrangingQuick = event.open))
 		is BrowserEvent.Binding -> Step(state.copy(binding = event.bound))

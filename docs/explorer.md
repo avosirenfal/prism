@@ -130,14 +130,19 @@ A window made narrow keeps the path readable by giving up what is beside it, a p
 - **The buttons at the toolbar's end** (thumbnails, filters, list or gallery) go under one button, in a menu
   (`viewMenuOf`), once the window is narrower than 960 dp; always, where the preferences say so ("Always use compact
   action area", on the Display page: `Preferences.compactActions`).
-- **The field that searches the folder** goes too, below 600 dp, leaving a button: the button, or Ctrl+F, brings the
-  field back, and it stays while the keyboard is in it. With something typed it stays as well, as wide as what is
-  typed and no wider, the text cut short where it is too long.
+- **The field that searches the folder** is narrower with the window, evenly from 260 dp in a window of 1100 to 84
+  in one of 480, so that it and the path give up room together and neither jumps. Below 480 dp it is put away,
+  leaving a button: the button, or Ctrl+F, brings the field back, and it stays while the keyboard is in it. With
+  something typed it stays as well, as wide as what is typed and no wider, the text cut short where it is too long.
+- **Back, forward and up** go last, below 380 dp, into that same menu, at its top.
 - **The sidebar** closes on its own once it would take a quarter of the window's width or more, and opens again as the
   window is widened. When is the user's (`SidebarCollapse`, on the Display page): never, a share of the window in
-  hundredths, or a window narrower than so many pixels. A window's sidebar is in one of three states
-  (`BrowserState.sidebarSet`): left to the window's width (null), or closed or opened there by the user, which is
-  then how it stays whatever the width.
+  hundredths, or a window narrower than so many pixels. It is the crossing of that line that closes and opens it,
+  not every change of width: opened by its button in a window too narrow for it, the sidebar is open there
+  (`BrowserState.sidebarOpened`, that window's alone and kept nowhere) until the window is next made wide enough,
+  after which it closes for want of room as before. Its button pressed with the secondary button offers "Pin
+  sidebar" (`sidebarPinned`): a pinned window's sidebar is never closed for want of room, and its button still
+  closes and opens it.
 
 ## Themes
 
@@ -827,7 +832,7 @@ modified, made and trashed, its type, its size and its extension. Each kind of l
 each is, and not when it was made, which is not read of results; the trash where each was ("Original location") and
 when it was trashed; and a place (an archive, by its type, `place:archive.zip`) what its command lists of an entry.
 Each listing's columns (`Columns`) are each that its kind offers, exactly once, in the user's order, each shown or not
-and aligned left, centre or right; the name's is always first and always shown. That is kept by construction:
+and aligned left, centre or right; the name's among them as any other, though shown where nothing else would be. That is kept by construction:
 `Columns` are made only by `ListingKind.columnsOf`, which drops what a kind does not offer, and adds what it offers and
 is left out (hidden, at the end, where the user has arranged the rest), so a column added to the catalogue reaches
 every listing that offers it without a word in anyone's preferences.
@@ -838,7 +843,8 @@ when clicked again) and the headings' menu (a column shown or hidden; the headin
 to folder keeps a folder's look; a search's results, the trash and each type of place have their own. What the window
 shows is worked out from its looks for what it shows (`BrowserState.arrangement`), never kept beside them.
 
-**Dragged in a window.** A heading dragged along the row moves its column to where it is let go, and the edge after
+**Dragged in a window.** A heading dragged along the row moves its column to where it is let go (the name's as any
+other: it is a column like the rest, moved and hidden as they are, and shown only where nothing else would be), and the edge after
 a heading dragged makes its column wider or narrower (double-clicked, as wide as it is by itself again), as a file
 manager's headings do. Both are that window's alone and are kept nowhere (`ColumnsDragged`, laid over the look as
 `Looks.columns` and `Looks.widths` read it): the order set on the preferences' Layout page is every other window's,

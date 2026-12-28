@@ -981,7 +981,7 @@ private fun LookSection(settings: Settings, change: Changer<Settings>) {
 	Section(
 		"Sorting and columns",
 		description =
-			"Drag columns to reorder them. Shift+click selects several. Name is always first." +
+			"Drag columns to reorder them. Shift+click selects several." +
 				(
 					" Any change here applies to file pickers only.".takeIf {
 						role == Role.Picker &&
@@ -1036,11 +1036,8 @@ private fun LookSection(settings: Settings, change: Changer<Settings>) {
 				key = { it.id },
 				moving = Moving.Several,
 				onMove = { looked(look.with(columns.moved(it))) },
-				movable = { it.id != ColumnId.Name },
 				divided = true,
 			) { column, grip ->
-				val name = column.id == ColumnId.Name
-
 				Row(
 					Modifier
 						.fillMaxWidth()
@@ -1053,10 +1050,7 @@ private fun LookSection(settings: Settings, change: Changer<Settings>) {
 				) {
 					GlyphIcon(
 						Glyph.Grip,
-						if (name)
-							Color.Transparent
-						else
-							palette.textFaint,
+						palette.textFaint,
 						type.icon,
 						Modifier.testTag("grip:${column.id.name}"),
 					)
@@ -1064,7 +1058,6 @@ private fun LookSection(settings: Settings, change: Changer<Settings>) {
 						kind.labelOf(column.id),
 						column.shown,
 						Modifier.weight(1f).testTag("shown:${column.id.name}"),
-						enabled = !name,
 					) { looked(look.with(columns.showing(column.id, it))) }
 					Segmented(
 						Align.entries.toPersistentList(),
