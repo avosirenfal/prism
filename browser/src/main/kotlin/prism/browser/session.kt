@@ -536,10 +536,6 @@ class Session(
 				scope.launch(io) {
 					services.preferences.update { copy(thumbnails = effect.shown) }
 				}
-			is Effect.ShowSidebar ->
-				scope.launch(io) {
-					services.preferences.update { showingSidebar(effect.role, effect.shown) }
-				}
 			is Effect.Rekey ->
 				scope.launch(io) {
 					services.preferences.update { effect.to.applied(this, since = effect.from) }

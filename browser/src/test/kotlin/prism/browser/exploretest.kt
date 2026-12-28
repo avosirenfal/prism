@@ -570,37 +570,31 @@ class ExploreTest {
 	}
 
 	@Test
-	fun theSidebarIsClosedAndOpenedInEveryWindowOfTheKindItIsClosedIn() {
+	fun theSidebarIsClosedAndOpenedInTheOneWindow_AndWindowsStartAsThePreferencesSay() {
 		val explorer = explorer()
 
-		assertTrue(explorer.sidebar.open[Role.Explorer])
+		assertTrue(explorer.sidebarOpen)
 
 		val closing = step(explorer, BrowserEvent.ToggledSidebar)
 
-		// Closed at once in this window, and kept so for the explorer's windows: the pickers' are as they were.
-		assertFalse(closing.state.sidebar.open[Role.Explorer])
-		assertTrue(closing.state.sidebar.open[Role.Picker])
-		assertEquals(listOf(Effect.ShowSidebar(Role.Explorer, false)), closing.effects)
-		closing.settled(services())
-		assertEquals(
-			ShownIn(explorer = false, picker = true),
-			preferences.preferences.value.sidebarShown,
+		// Closed in this window, and nothing kept of it: the preferences are as they were.
+		assertFalse(closing.state.sidebarOpen)
+		assertEquals(emptyList<Effect>(), closing.effects.toList())
+		assertEquals(ShownIn.EVERYWHERE, closing.state.sidebar.open)
+		assertTrue(step(closing.state, BrowserEvent.ToggledSidebar).state.sidebarOpen)
+
+		// The preferences changed, a window left alone follows them; one closed or opened by hand stays as it is.
+		preferences.update { copy(sidebarShown = sidebarShown.with(Role.Explorer, false)) }
+
+		val placed =
+			Answer.Placed(
+				sidebarOf(desktop.places, root, preferences.preferences.value),
+			)
+
+		assertFalse(step(explorer, placed).state.sidebarOpen)
+		assertTrue(
+			step(step(closing.state, BrowserEvent.ToggledSidebar).state, placed).state.sidebarOpen,
 		)
-
-		// Another window is given it as the preference has it; and opened again, it is everywhere again.
-		val other =
-			step(
-				explorer,
-				Answer.Placed(sidebarOf(desktop.places, root, preferences.preferences.value)),
-			).state
-
-		assertFalse(other.sidebar.open[Role.Explorer])
-
-		val opening = step(other, BrowserEvent.ToggledSidebar)
-
-		assertEquals(listOf(Effect.ShowSidebar(Role.Explorer, true)), opening.effects)
-		opening.settled(services())
-		assertEquals(ShownIn.EVERYWHERE, preferences.preferences.value.sidebarShown)
 	}
 
 	@Test

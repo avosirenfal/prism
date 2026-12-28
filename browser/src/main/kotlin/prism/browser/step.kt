@@ -578,20 +578,15 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 				),
 				listOf(Effect.FoldSidebar(event.fold, event.folded)).toPersistentList(),
 			)
-		// Opened or closed by the user. Where the window is too narrow for it, that is this window's alone, until its
-		// width next says otherwise; anywhere else it is how windows of its kind have theirs, and kept.
+		// Opened or closed by the user, in this window alone: how windows start is the preferences' to say. Where the
+		// window is too narrow for it, that lasts until its width next says otherwise.
 		is BrowserEvent.ToggledSidebar ->
-			if (state.sidebarSqueezed)
-				Step(state.copy(sidebarOpened = !state.sidebarOpened))
-			else
-				(!state.sidebarOpen).let { shown ->
-					Step(
-						state.copy(
-							sidebar = state.sidebar.copy(open = state.sidebar.open.with(state.role, shown)),
-						),
-						listOf(Effect.ShowSidebar(state.role, shown)).toPersistentList(),
-					)
-				}
+			Step(
+				if (state.sidebarSqueezed)
+					state.copy(sidebarOpened = !state.sidebarOpened)
+				else
+					state.copy(sidebarShown = !state.sidebarOpen),
+			)
 		is BrowserEvent.PinnedSidebar ->
 			Step(state.copy(sidebarPinned = !state.sidebarPinned, sidebarOpened = false))
 		// Told as the window crosses the line, either way: what the user did to the sidebar on one side of it is

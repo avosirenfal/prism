@@ -159,7 +159,10 @@ data class Preferences(
 	 * as any other is, and only not shown.
 	 */
 	val recentsHidden: PersistentSet<String> = persistentSetOf(),
-	/** Which windows show their sidebar: the explorer's, the pickers', each as the user last left theirs. */
+	/**
+	 * Which windows start with their sidebar open: the explorer's, the pickers'. A window's own is closed and opened
+	 * by its button, for that window alone.
+	 */
 	val sidebarShown: ShownIn = ShownIn.EVERYWHERE,
 	/**
 	 * When a window's sidebar closes on its own for want of room, and opens again as there is some: in each window
@@ -188,10 +191,6 @@ data class Preferences(
 
 	/** These, with quick access as [quick]: what an older version kept in its place forgotten. */
 	fun arranging(quick: QuickAccess): Preferences = copy(quickAccess = quick, pinned = null)
-
-	/** These, with the windows for [role] showing their sidebar, or not. */
-	fun showingSidebar(role: Role, shown: Boolean): Preferences =
-		copy(sidebarShown = sidebarShown.with(role, shown))
 
 	/** These, with [fold] of the sidebar folded away, or open. */
 	fun foldingSidebar(fold: Fold, folded: Boolean): Preferences =

@@ -603,6 +603,25 @@ private fun DisplayPage(preferences: Preferences, change: Changer<Preferences>) 
 			Card {
 				ThemeRow(preferences.theme) { theme -> change { it.copy(theme = theme) } }
 				TitlebarRow(preferences.titlebar) { shown -> change { it.copy(titlebar = shown) } }
+				SettingRow(
+					"Show sidebar",
+					description =
+						"Whether a window opens with its sidebar. " +
+							"The sidebar button closes and opens it in that window alone.",
+				) {
+					Role.entries.forEach { role ->
+						CheckBox(
+							when (role) {
+								Role.Explorer -> "Explorer"
+								Role.Picker -> "File pickers"
+							},
+							preferences.sidebarShown[role],
+							Modifier.testTag("sidebar-shown:${role.name}"),
+						) { shown ->
+							change { it.copy(sidebarShown = it.sidebarShown.with(role, shown)) }
+						}
+					}
+				}
 				SidebarCollapseRow(preferences.sidebarCollapse) { collapse ->
 					change { it.copy(sidebarCollapse = collapse) }
 				}

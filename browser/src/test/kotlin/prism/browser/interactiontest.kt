@@ -1725,7 +1725,7 @@ class InteractionTest {
 			waitUntil(timeoutMillis = TIMEOUT) {
 				onAllNodes(hasTestTag("places")).fetchSemanticsNodes().isEmpty()
 			}
-			assertFalse(session.state.value.sidebar.open[WindowRole.Explorer])
+			assertFalse(session.state.value.sidebarOpen)
 			assertTrue(
 				onNodeWithTag("listing")
 					.fetchSemanticsNode()

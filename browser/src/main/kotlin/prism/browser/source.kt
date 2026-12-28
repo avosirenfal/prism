@@ -1288,9 +1288,6 @@ tailrec fun Step.settled(services: Services): BrowserState {
 	effects.filterIsInstance<Effect.Thumbnail>().forEach { thumbnail ->
 		services.preferences.update { copy(thumbnails = thumbnail.shown) }
 	}
-	effects.filterIsInstance<Effect.ShowSidebar>().forEach { show ->
-		services.preferences.update { showingSidebar(show.role, show.shown) }
-	}
 	effects.filterIsInstance<Effect.FoldRecents>().forEach { fold ->
 		services.preferences.update { folding(fold.section, fold.collapsed) }
 	}

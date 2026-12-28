@@ -720,7 +720,7 @@ class StepTest {
 		assertTrue(widened.sidebarOpen)
 		assertFalse(after(widened, BrowserEvent.Fitted(narrow = true)).sidebarOpen)
 
-		// Pinned, it is never closed for want of room, and is still closed and opened by its button, for every window.
+		// Pinned, it is never closed for want of room, and is still closed and opened by its button.
 		val pinned = after(narrow, BrowserEvent.PinnedSidebar)
 
 		assertTrue(pinned.sidebarOpen)
@@ -735,10 +735,7 @@ class StepTest {
 
 		assertFalse(closed.state.sidebarOpen)
 		assertTrue(closed.state.sidebarPinned)
-		assertEquals(
-			listOf<Effect>(Effect.ShowSidebar(closed.state.role, false)),
-			closed.effects,
-		)
+		assertEquals(emptyList<Effect>(), closed.effects.toList())
 		// No longer pinned, in a window still too narrow, it closes.
 		assertFalse(after(pinned, BrowserEvent.PinnedSidebar).sidebarOpen)
 	}

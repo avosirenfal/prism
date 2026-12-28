@@ -143,6 +143,9 @@ A window made narrow keeps the path readable by giving up what is beside it, a p
   after which it closes for want of room as before. Its button pressed with the secondary button offers "Pin
   sidebar" (`sidebarPinned`): a pinned window's sidebar is never closed for want of room, and its button still
   closes and opens it.
+  The button closes and opens the sidebar of its own window and no other (`BrowserState.sidebarShown`), and nothing
+  is kept of it: whether windows start with their sidebar is a preference ("Show sidebar", on the Display page:
+  `Preferences.sidebarShown`, the explorer's and the pickers' each their own).
 
 ## Themes
 
@@ -284,8 +287,10 @@ shows both. "Apply" keeps it, written to the preferences as they are then (`Keym
 changed, and the keys of the pins and drives that did, on quick access as it is, whatever else changed meanwhile.
 
 The sidebar itself is put away and brought back by the button after the window's menu, or "Toggle sidebar" (F9, in
-the Sidebar keys): the listing takes its room, and the toolbar stays as it is. It is kept for the explorer's windows and
-for pickers each (`Preferences.sidebarShown`), and reaches every window of that kind as quick access does.
+the Sidebar keys): the listing takes its room, and the toolbar stays as it is. That is the one window's, and kept
+nowhere; whether windows start with their sidebar is a preference, for the explorer's windows and for pickers each
+(`Preferences.sidebarShown`, "Show sidebar" on the Display page), which a window follows until it is closed or
+opened there by hand.
 
 The store is a file, `$XDG_CONFIG_HOME/prism/preferences.json`. A process has one store of it (`preferencesHere`,
 `app/search.kt`), which reads the file once, as the process starts, and hands every window what it holds and each

@@ -70,6 +70,7 @@ import prism.preferences.Preferences
 import prism.preferences.QuickAccess
 import prism.preferences.Reach
 import prism.preferences.Role
+import prism.preferences.ShownIn
 import prism.preferences.SidebarCollapse
 import prism.preferences.Spot
 import prism.preferences.ThemeName
@@ -639,6 +640,15 @@ class SettingsViewTest {
 			onNodeWithText("Off").performClick()
 			waitForIdle()
 			assertEquals(SidebarCollapse.Never, settings.edited.sidebarCollapse)
+
+			// Whether windows start with their sidebar: the explorer's and the pickers' each their own.
+			assertEquals(ShownIn.EVERYWHERE, settings.edited.sidebarShown)
+			onNodeWithTag("sidebar-shown:Picker").performClick()
+			waitForIdle()
+			assertEquals(
+				ShownIn(explorer = true, picker = false),
+				settings.over(Preferences.DEFAULT).sidebarShown,
+			)
 
 			assertFalse(settings.edited.compactActions)
 			onNodeWithTag("compact-actions").performClick()

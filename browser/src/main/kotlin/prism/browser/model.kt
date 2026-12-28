@@ -1710,7 +1710,7 @@ data class Sidebar(
 	val quick: QuickAccess,
 	val known: PersistentMap<Builtin, Place>,
 	val drives: PersistentList<Place>,
-	/** Which windows have their sidebar open: the explorer's, the pickers'. A window with it closed shows none. */
+	/** Which windows start with their sidebar open, as the preferences say: the explorer's, the pickers'. */
 	val open: ShownIn = ShownIn.EVERYWHERE,
 	val folded: PersistentSet<Fold> = persistentSetOf(),
 ) {
@@ -2138,6 +2138,11 @@ data class BrowserState(
 	val layout: Layout = Layout.List,
 	val zooms: Zooms = Zooms(),
 	/**
+	 * Whether the user closed the sidebar in this window, or opened it: null until they do either, and it is then as
+	 * the preferences have windows of its kind start. It is this window's alone, and kept nowhere.
+	 */
+	val sidebarShown: Boolean? = null,
+	/**
 	 * Whether the user opened the sidebar in this window while it was closed for want of room: it is then open until
 	 * the window is next made wide enough for it, or too narrow for it again.
 	 */
@@ -2346,14 +2351,15 @@ data class BrowserState(
 	val sidebarSqueezed: Boolean get() = narrow && !sidebarPinned
 
 	/**
-	 * Whether the sidebar is open in this window: as windows of its kind have theirs; but in one too narrow for it,
-	 * only where the user opened it there since it became so ([sidebarOpened]).
+	 * Whether the sidebar is open in this window: as the user left it here ([sidebarShown]), or as the preferences
+	 * have windows of its kind start; but in one too narrow for it, only where the user opened it there since it
+	 * became so ([sidebarOpened]).
 	 */
 	val sidebarOpen: Boolean get() =
 		if (sidebarSqueezed)
 			sidebarOpened
 		else
-			sidebar.open[role]
+			sidebarShown ?: sidebar.open[role]
 
 	/** Which hidden entries, and which kinds of file, what it shows shows, drawn as it is. */
 	val entryFilters: Filters get() = looks.filters(role, kind, layout)

@@ -584,8 +584,9 @@ sealed interface BrowserEvent : Input {
 	) : BrowserEvent
 
 	/**
-	 * The sidebar closed, where it is open, and opened where it is closed: for windows of its kind, and kept; but in
-	 * a window whose sidebar is closed for want of room, for that window alone, until its width next says otherwise.
+	 * The sidebar closed, where it is open, and opened where it is closed, in this window alone: whether windows
+	 * start with theirs open is the preferences' to say. In a window whose sidebar is closed for want of room, it
+	 * lasts until the window's width next says otherwise.
 	 */
 	data object ToggledSidebar : BrowserEvent
 
@@ -1692,12 +1693,6 @@ sealed interface Effect {
 	/** Quick access arranged as [quick]: a preference, so every window is given it. */
 	data class Arrange(
 		val quick: QuickAccess,
-	) : Effect
-
-	/** The sidebar of the windows for [role] kept [shown], or not: a preference, so each of them is given it. */
-	data class ShowSidebar(
-		val role: Role,
-		val shown: Boolean,
 	) : Effect
 
 	/** A search alias, [name] for [query], added to those there are: a preference, so every search is given it. */

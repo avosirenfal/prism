@@ -610,10 +610,10 @@ class PreferencesTest {
 
 	@Test
 	fun theSidebarIsShownOrNotInEachKindOfWindowApart() {
-		val closed = Preferences.DEFAULT.showingSidebar(Role.Picker, false)
+		val closed = Preferences.DEFAULT.sidebarShown.with(Role.Picker, false)
 
-		assertEquals(ShownIn(explorer = true, picker = false), closed.sidebarShown)
-		assertEquals(Preferences.DEFAULT, closed.showingSidebar(Role.Picker, true))
+		assertEquals(ShownIn(explorer = true, picker = false), closed)
+		assertEquals(ShownIn.EVERYWHERE, closed.with(Role.Picker, true))
 	}
 
 	@Test

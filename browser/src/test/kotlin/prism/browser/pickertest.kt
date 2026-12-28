@@ -195,7 +195,7 @@ class PickerTest {
 			// The sidebar closed: the listing across the window, the button that opens it where it was.
 			val closed = fixture(Choosing.Exploring(), BrowserEvent.ToggledSidebar)
 
-			assertFalse(closed.sidebar.open[Role.Explorer])
+			assertFalse(closed.sidebarOpen)
 			screenshot("sidebar-closed-$name", renderedPng(closed, 1100, 680, palette, scale = 2f))
 			screenshot(
 				"sidebar-open-$name",
