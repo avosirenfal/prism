@@ -951,21 +951,7 @@ class LinuxStorage(
 		}
 
 		/** File systems that are another machine's, reached over the network. */
-		val NETWORK =
-			setOf(
-				"nfs",
-				"nfs4",
-				"cifs",
-				"smb3",
-				"smbfs",
-				"9p",
-				"ceph",
-				"glusterfs",
-				"fuse.sshfs",
-				"fuse.rclone",
-				"davfs",
-				"fuse.davfs2",
-			)
+		val NETWORK = NETWORKED
 
 		/** File systems that are read only as they are made: images, and what holds programs to be run as they are. */
 		val READ_ONLY = setOf("squashfs", "iso9660", "udf", "erofs", "cramfs")
@@ -1048,3 +1034,20 @@ private fun outputOf(command: List<String>): String? {
 		Files.deleteIfExists(out)
 	}
 }
+
+/** File systems that are another machine's, reached over the network: the System page's, and the sidebar's. */
+internal val NETWORKED: Set<String> =
+	setOf(
+		"nfs",
+		"nfs4",
+		"cifs",
+		"smb3",
+		"smbfs",
+		"9p",
+		"ceph",
+		"glusterfs",
+		"fuse.sshfs",
+		"fuse.rclone",
+		"davfs",
+		"fuse.davfs2",
+	)

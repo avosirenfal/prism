@@ -34,6 +34,12 @@ interface Desktop {
 	val storage: StorageReader get() = StorageReader { Storage(persistentListOf()) }
 
 	/**
+	 * The volumes that come and go (a stick, a card, a share), as they change, and the one way anything is asked of
+	 * them; none known, and nothing to ask, where the desktop has no volume service prism speaks to.
+	 */
+	val volumes: Volumes get() = Volumes.NONE
+
+	/**
 	 * [paths] opened, each with the default application for its type: one start of an application for every file it
 	 * is given where it takes one at a time, or one for all of them where it takes several; each in a new window of
 	 * its application's where [newWindow] says so of its type ([Launcher.launch]). What no application opens is said,
