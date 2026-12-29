@@ -167,7 +167,6 @@ fun volumesOf(seen: Seen, viewer: Viewer): Found {
 			}.map { Blk(it.key, it.value) }
 	val byPath = blocks.associateBy { it.path }
 	val insides = blocks.filter { it.backing != null }.associateBy { it.backing }
-	val parts = blocks.filter { it.table != null }.groupBy { it.table }
 	val mounted = seen.mounts.associateBy { it.at }
 
 	val tabled =
@@ -242,7 +241,6 @@ fun volumesOf(seen: Seen, viewer: Viewer): Found {
 			val system = family.flatMap { it.mountPoints }.any { it in SYSTEM }
 			val device = deviceOf(blk, system)
 			val at = blk.mountPoints.firstOrNull { it in mounted } ?: blk.mountPoints.firstOrNull()
-			val tabledParts = parts[blk.path].orEmpty()
 
 			val state =
 				when {
@@ -254,8 +252,12 @@ fun volumesOf(seen: Seen, viewer: Viewer): Found {
 						Volume.State.Locked.takeIf {
 							insides[blk.path] == null
 						}
-					// A whole device with nothing on it that prism mounts, where prism would format it.
-					blk.path == whole.path && tabledParts.isEmpty() && blk.text("IdUsage").isEmpty() ->
+					// A whole device none of which prism mounts or unlocks, where prism would format it: with nothing
+					// on it at all, or with partitions that hold nothing the system knows (one written over, one
+					// never formatted). Listed as the device, so that what is plugged in is never out of reach; one with
+					// a volume the system is told to ignore is not such a device.
+					blk.path == whole.path &&
+						family.none { FILESYSTEM in it.interfaces || ENCRYPTED in it.interfaces } ->
 						Volume.State.Blank.takeIf { device.erasable && blk.size > 0 }
 					else -> null
 				} ?: return@mapNotNull null

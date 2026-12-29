@@ -218,6 +218,24 @@ class VolumesTest {
 		assertEquals(Volume.State.Blank, blank.state)
 		assertEquals(setOf(Offer.Remove, Offer.Format), blank.offers)
 		assertEquals("SanDisk Ultra", blank.label)
+
+		// Partitioned, and its one partition holds nothing the system knows: listed as the device all the same.
+		val empty =
+			block("sdb1", "stick", table = "sdb").let { (path, interfaces) ->
+				path to
+					(interfaces - FILESYSTEM).mapValues { (name, properties) ->
+						if (name == BLOCK)
+							properties + mapOf("IdUsage" to v(""), "IdType" to v(""))
+						else
+							properties
+					}
+			}
+
+		val unknown = volumesOf(seen(bare + block("sdb", "stick") + empty), viewer).drives
+
+		assertEquals(Volume.State.Blank, unknown.volume(key("sdb"))!!.state)
+		assertTrue(unknown.volume(key("sdb"))!!.shown)
+		assertEquals(null, unknown.volume(key("sdb1")))
 	}
 
 	@Test
