@@ -13,6 +13,7 @@ import prism.desktop.Bus
 import prism.desktop.Device
 import prism.desktop.Doing
 import prism.desktop.Drives
+import prism.desktop.FileSystem
 import prism.desktop.FormatChoice
 import prism.desktop.Managing
 import prism.desktop.Offer
@@ -41,6 +42,7 @@ internal const val ENCRYPTED = "$UDISKS.Encrypted"
 internal const val DRIVE = "$UDISKS.Drive"
 internal const val LOOP = "$UDISKS.Loop"
 internal const val JOB = "$UDISKS.Job"
+internal const val SWAPSPACE = "$UDISKS.Swapspace"
 
 /** A line of a mount table (`/etc/fstab`, or `/run/mount/utab`, which keeps the options the kernel does not). */
 data class Tabled(
@@ -65,6 +67,11 @@ data class Seen(
 	val shares: List<Path> = emptyList(),
 	val unmanaged: String? = null,
 	val formats: List<FormatChoice> = emptyList(),
+	/**
+	 * The device nodes something is built on that is not a mount of theirs (`/sys/class/block/<name>/holders`): a
+	 * volume group's, an array's, a cache's. What is built on is in use, whatever is or is not mounted.
+	 */
+	val built: Set<String> = emptySet(),
 )
 
 /** How an act on a volume is carried out: which of the system's services answers for it. */
@@ -131,6 +138,22 @@ private class Blk(
 		}
 	val table: ObjectPath? get() = interfaces[PARTITION]?.property<ObjectPath>("Table")
 	val size: Long get() = block.property<ULong>("Size")?.toLong() ?: 0L
+
+	/** What it holds, as a person would say it: "ZFS", "swap", "FAT"; null where nothing is known to be on it. */
+	val holds: String?
+		get() =
+			when (val type = text("IdType")) {
+				"" -> null
+				"zfs_member" -> "a ZFS pool's member"
+				"LVM2_member" -> "an LVM volume group's member"
+				"linux_raid_member" -> "a RAID array's member"
+				"swap" -> "swap"
+				else -> FileSystem.of(type)?.label ?: type
+			}
+
+	/** Whether it is a volume of its own: a file system or an encrypted one, that the system does not say to ignore. */
+	val listed: Boolean
+		get() = !flag("HintIgnore") && (FILESYSTEM in interfaces || ENCRYPTED in interfaces)
 
 	val mountPoints: List<Path>
 		get() =
@@ -234,11 +257,31 @@ fun volumesOf(seen: Seen, viewer: Viewer): Found {
 		)
 	}
 
+	/** Whether [blk] is in use by what is no mount of UDisks2's: built on, swapped to, or in a pool that is mounted. */
+	fun used(blk: Blk): Boolean =
+		blk.node.substringAfterLast('/') in seen.built ||
+			blk.interfaces[SWAPSPACE]?.property<Boolean>("Active") == true ||
+			blk.interfaces[BLOCK]
+				?.property<ObjectPath>(
+					"MDRaidMember",
+				)?.value
+				?.let { it != "/" } ==
+			true ||
+			(
+				blk.text("IdType") == "zfs_member" &&
+					seen.mounts.any {
+						it.type == "zfs" && it.source.substringBefore('/') == blk.text("IdLabel")
+					}
+			)
+
 	val fromBlocks =
 		blocks.mapNotNull { blk ->
 			val whole = whole(blk)
 			val family = blocks.filter { whole(it).path == whole.path }
-			val system = family.flatMap { it.mountPoints }.any { it in SYSTEM }
+			// In use by more than a mount prism could unmount: the system runs from it, or something is built on it
+			// or reads it (a pool that is imported, swap that is on). Such a device is neither erased nor let go of.
+			val system =
+				family.flatMap { it.mountPoints }.any { it in SYSTEM } || family.any(::used)
 			val device = deviceOf(blk, system)
 			val at = blk.mountPoints.firstOrNull { it in mounted } ?: blk.mountPoints.firstOrNull()
 
@@ -252,13 +295,28 @@ fun volumesOf(seen: Seen, viewer: Viewer): Found {
 						Volume.State.Locked.takeIf {
 							insides[blk.path] == null
 						}
-					// A whole device none of which prism mounts or unlocks, where prism would format it: with nothing
-					// on it at all, or with partitions that hold nothing the system knows (one written over, one
-					// never formatted). Listed as the device, so that what is plugged in is never out of reach; one with
-					// a volume the system is told to ignore is not such a device.
+					// A whole device none of which is a volume of its own: with nothing on it at all, or with only what
+					// prism does not mount (a pool's member, swap, beside a partition the system says to ignore). Listed as
+					// the device, so that what is plugged in is never out of reach: it is taken away from there, and
+					// formatted where prism formats such a device.
 					blk.path == whole.path &&
-						family.none { FILESYSTEM in it.interfaces || ENCRYPTED in it.interfaces } ->
-						Volume.State.Blank.takeIf { device.erasable && blk.size > 0 }
+						family.none { it.listed } ->
+						when {
+							// In use, there is nothing to ask of it; and a device inside is the System page's.
+							system || blk.size <= 0 -> null
+							!device.erasable && device.bus != Bus.Usb && device.bus != Bus.Sd -> null
+							// All that is on it is what the system says to ignore: ignored, the device with it.
+							family.any { it.flag("HintIgnore") } &&
+								family.none { !it.flag("HintIgnore") && it.holds != null } -> null
+							else ->
+								family
+									.filterNot { it.flag("HintIgnore") }
+									.mapNotNull { it.holds }
+									.distinct()
+									.takeIf { it.isNotEmpty() }
+									?.let { Volume.State.Foreign(it.joinToString(", ")) }
+									?: Volume.State.Blank.takeIf { device.erasable }
+						}
 					else -> null
 				} ?: return@mapNotNull null
 

@@ -83,8 +83,9 @@ internal fun planFor(volume: Volume, formats: List<FormatChoice>): FormatPlan {
 		fileSystem,
 		volume.label
 			.takeIf {
-				volume.state != Volume.State.Blank &&
-					fileSystem.refusal(it) == null
+				volume.state is Volume.State.Mounted || volume.state == Volume.State.Unmounted
+			}?.takeIf {
+				fileSystem.refusal(it) == null
 			}.orEmpty(),
 	)
 }
@@ -194,8 +195,14 @@ private fun FormatLayer(
 			)
 			if (volume.state != Volume.State.Blank)
 				Text(
-					"Now: ${volume.label}" +
-						(FileSystem.of(volume.fileSystem)?.let { " (${it.label})" } ?: ""),
+					"Now: " +
+						(
+							(volume.state as? Volume.State.Foreign)?.holds
+								?: (
+									volume.label +
+										(FileSystem.of(volume.fileSystem)?.let { " (${it.label})" } ?: "")
+								)
+						),
 					style = type.muted,
 				)
 		}

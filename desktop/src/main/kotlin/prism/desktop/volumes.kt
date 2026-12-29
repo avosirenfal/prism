@@ -262,8 +262,16 @@ data class Volume(
 		/** Encrypted, and not unlocked: nothing of it can be read. */
 		data object Locked : State
 
-		/** Nothing prism can mount is on it: it can only be formatted. */
+		/** Nothing is on it: it can only be formatted. */
 		data object Blank : State
+
+		/**
+		 * A device that [holds] only what prism does not mount (a ZFS pool's member, swap, a boot partition the
+		 * system says to leave alone): there is nowhere of it to go, and it can be taken away or formatted.
+		 */
+		data class Foreign(
+			val holds: String,
+		) : State
 	}
 
 	/** Where it is mounted; null where it is not. */
@@ -300,7 +308,7 @@ data class Volume(
 								add(Offer.Lock)
 						}
 						State.Locked -> add(Offer.Unlock)
-						State.Blank -> Unit
+						State.Blank, is State.Foreign -> Unit
 					}
 
 					if (leaves && state !is State.Mounted)
@@ -503,6 +511,11 @@ internal data class Gate(
 		return when {
 			!volume.managed -> Admitted.No(found.unmanagedWhy)
 			under != null -> Admitted.No("${volume.label} is already being ${volume.said(under)}")
+			act is DriveAct.Mount && volume.state is Volume.State.Foreign ->
+				Admitted.No(
+					"${volume.label} holds nothing prism can mount (${volume.state.holds}). " +
+						"It can be taken away or formatted from its menu",
+				)
 			act.offer !in volume.offers ->
 				Admitted.No("${volume.label} cannot be ${volume.said(act.offer)} as it is now")
 			act.offer in EXCLUSIVE && held.isNotEmpty() ->

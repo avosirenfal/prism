@@ -87,8 +87,11 @@ up for prism:
    `/run/media/<user>`), and under the home folder; what is mounted where the system lives (`/boot`, `/nix/store`,
    `/var`…) or under a hidden folder is not; a removable volume is listed even when it is not mounted.
 
-A USB device with nothing on it that can be mounted or unlocked (no partitions, or partitions that hold no file
-system the machine knows) is listed as the device itself, to be formatted: what is plugged in is never out of reach.
+A USB device none of which is a volume of its own is listed as the device itself, so that what is plugged in is never
+out of reach: with nothing on it, to be formatted; with only what prism does not mount (a ZFS pool's member, swap, an
+LVM or RAID member, a file system the machine does not know), to be safely removed or formatted, and a click on it
+says what it holds. Not so of a device in use (its pool imported, its swap on, something built on it), of which
+nothing is offered, nor of one all of whose contents the system says to ignore.
 A disk's other partitions, not mounted, stay on the System page.
 
 ## Without UDisks2

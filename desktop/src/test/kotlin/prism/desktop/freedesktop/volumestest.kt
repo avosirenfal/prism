@@ -238,6 +238,85 @@ class VolumesTest {
 		assertEquals(null, unknown.volume(key("sdb1")))
 	}
 
+	/**
+	 * A USB disk a system was installed on: a boot partition the system says to ignore, swap, and a ZFS pool's
+	 * member. None of it is a volume prism mounts.
+	 */
+	private fun installed(): Map<ObjectPath, Interfaces> {
+		fun member(node: String, type: String, label: String = "") =
+			block(node, "stick", "sdb", label = label, type = type).let { (path, interfaces) ->
+				path to
+					(interfaces - FILESYSTEM).mapValues { (name, properties) ->
+						if (name == BLOCK)
+							properties + mapOf("IdUsage" to v("other"))
+						else
+							properties
+					}
+			}
+
+		return machine() - ObjectPath("$BLOCKS/sdb1") +
+			block("sdb1", "stick", "sdb", ignore = true) +
+			member("sdb2", "swap") +
+			member("sdb3", "zfs_member", "zroot")
+	}
+
+	@Test
+	fun aUsbDiskThatHoldsOnlyWhatprismDoesNotMountIsListedAsTheDevice_ToBeTakenAwayOrFormatted() {
+		val found = volumesOf(seen(installed()), viewer).drives
+		val disk = found.volume(key("sdb"))!!
+
+		assertEquals(Volume.State.Foreign("swap, a ZFS pool's member"), disk.state)
+		assertEquals("SanDisk Ultra", disk.label)
+		assertTrue(disk.shown)
+		assertEquals(Volume.Kind.Removable, disk.kind)
+		assertEquals(setOf(Offer.Remove, Offer.Format), disk.offers)
+		assertEquals(
+			listOf(key("sdb")),
+			found.volumes
+				.filter {
+					it.device == disk.device
+				}.map { it.key },
+		)
+	}
+
+	@Test
+	fun aDeviceInUseIsNeitherTakenAwayNorFormatted_ThoughNothingOfItIsMounted() {
+		val objects = installed()
+
+		// Its pool imported: mounted by ZFS, of which UDisks2 knows nothing.
+		val imported =
+			volumesOf(
+				seen(
+					objects,
+					line(1, "/", "ext4", "/dev/nvme0n1p2"),
+					line(2, "/tank", "zfs", "zroot/data"),
+				),
+				viewer,
+			).drives
+
+		assertEquals(null, imported.volume(key("sdb")))
+
+		// Something built on one of its partitions (a volume group, an array).
+		val built =
+			volumesOf(
+				Seen(objects, mounts(), formats = formats, built = setOf("sdb2")),
+				viewer,
+			).drives
+
+		assertEquals(null, built.volume(key("sdb")))
+
+		// Its swap on.
+		val swapping =
+			objects.mapValues { (path, interfaces) ->
+				if (path.value.endsWith("/sdb2"))
+					interfaces + (SWAPSPACE to mapOf("Active" to v(true)))
+				else
+					interfaces
+			}
+
+		assertEquals(null, volumesOf(seen(swapping), viewer).drives.volume(key("sdb")))
+	}
+
 	@Test
 	fun whatUDisks2SaysToIgnoreIsNoVolume_AndTheMountTablesShowAndHideTheRest() {
 		val objects =

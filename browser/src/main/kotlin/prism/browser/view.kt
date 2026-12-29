@@ -1615,7 +1615,8 @@ internal fun openingOf(item: SidebarItem): BrowserEvent =
 			when (item.volume.state) {
 				Volume.State.Locked -> BrowserEvent.AskingDrive(Driving(item.volume, Offer.Unlock))
 				Volume.State.Blank -> BrowserEvent.AskingDrive(Driving(item.volume, Offer.Format))
-				Volume.State.Unmounted, is Volume.State.Mounted ->
+				// A device with nowhere to go: asked for all the same, so that why not is said, and what can be done.
+				Volume.State.Unmounted, is Volume.State.Mounted, is Volume.State.Foreign ->
 					BrowserEvent.Drive(DriveAct.Mount(item.volume.key), open = true)
 			}
 	}

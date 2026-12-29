@@ -157,6 +157,7 @@ class UDisks(
 	private val open: suspend () -> Opening = { Connection.system() },
 	private val mounts: () -> List<prime.platform.Mount> = Mounts::current,
 	private val tables: () -> List<Tabled> = ::systemTables,
+	private val built: () -> Set<String> = ::builtOn,
 	/** What has files open under a mount point, by name: said where an unmount is refused for being busy. */
 	private val users: (Path) -> List<String> = ::usersOf,
 	private val run: (List<String>) -> String? = ::ran,
@@ -219,7 +220,15 @@ class UDisks(
 
 		val found =
 			volumesOf(
-				Seen(objects, all, tables(), gvfs?.let(::children).orEmpty(), unmanaged, formats),
+				Seen(
+					objects,
+					all,
+					tables(),
+					gvfs?.let(::children).orEmpty(),
+					unmanaged,
+					formats,
+					built(),
+				),
 				viewer,
 			)
 
@@ -625,6 +634,22 @@ class UDisks(
 		}
 	}
 }
+
+/** The block devices something is built on, as sysfs lists who holds each. */
+private fun builtOn(): Set<String> =
+	try {
+		Path.of("/sys/class/block").listDirectoryEntries().mapNotNullTo(HashSet()) { device ->
+			device.fileName.toString().takeIf {
+				try {
+					device.resolve("holders").listDirectoryEntries().isNotEmpty()
+				} catch (gone: java.io.IOException) {
+					false
+				}
+			}
+		}
+	} catch (none: java.io.IOException) {
+		emptySet()
+	}
 
 /** What `/etc/fstab` and libmount's own table say of how mounts are shown. */
 private fun systemTables(): List<Tabled> =
