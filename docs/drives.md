@@ -87,11 +87,17 @@ up for prism:
    `/run/media/<user>`), and under the home folder; what is mounted where the system lives (`/boot`, `/nix/store`,
    `/var`…) or under a hidden folder is not; a removable volume is listed even when it is not mounted.
 
-A USB device none of which is a volume of its own is listed as the device itself, so that what is plugged in is never
-out of reach: with nothing on it, to be formatted; with only what prism does not mount (a ZFS pool's member, swap, an
-LVM or RAID member, a file system the machine does not know), to be safely removed or formatted, and a click on it
-says what it holds. Not so of a device in use (its pool imported, its swap on, something built on it), of which
-nothing is offered, nor of one all of whose contents the system says to ignore.
+The sidebar lists where there is to go, or could be. A USB device with no table and nothing on it is listed, to be
+formatted. A USB device none of which prism mounts is not: one that holds only a ZFS pool's member, swap, an LVM or
+RAID member, or partitions nothing is recognised on (a stick that reads on another system and not on this one).
+There is nowhere of it to go. It is on the System page, as every drive is, and asked of there: its card and its rows
+of what is not mounted, right-clicked, offer "Safely remove" and "Format…" (the same entries the sidebar's menu has,
+through the same gate, hidden and arranged by the same preferences), beside its device path to copy. Safely remove
+of a device with nothing mounted powers its port down, as it does once a mounted one is unmounted, so that it is
+pulled out with nothing in flight. A partition nothing is recognised on says so ("Nothing recognized"), with what
+the drive's partition table says it was meant for ("MBR partition marked FAT32 (0xc)") and that no file system was
+found, in place of a bare "Not mounted". Not so of a device in use (its pool imported, its swap on, something built
+on it), of which nothing is offered, nor of one all of whose contents the system says to ignore.
 A disk's other partitions, not mounted, stay on the System page.
 
 ## Without UDisks2

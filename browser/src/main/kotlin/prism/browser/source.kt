@@ -736,7 +736,10 @@ class JvmDisk(
 				stop.each(change.entries.withIndex().toList(), Change::Trash) { (index, entry) ->
 					stop.tell { Progress.Counted(index, change.entries.size, entry.name) }
 					// Told of, it is not begun where that was when it was stopped.
-					if (stop.stopped) null else trash.putBack(entry)
+					if (stop.stopped)
+						null
+					else
+						stop.whole { trash.putBack(entry) }
 				}
 			// What undoes copies is trashing them, which can be undone in turn.
 			is Change.Copy ->
@@ -826,7 +829,10 @@ class JvmDisk(
 						path.fileName?.toString() ?: "$path",
 					)
 				}
-				if (stop.stopped) null else trash.put(path)
+				if (stop.stopped)
+					null
+				else
+					stop.whole { trash.put(path) }
 			}
 
 		val undo = Change.PutBack(gone.went)
@@ -1013,7 +1019,7 @@ fun freeLinkName(folder: Path, name: String): String =
  * Stopping it is two things, done together ([stop]): it is marked [stopped], which the work looks at between one
  * entry and the next and between one piece of a file and the next; and the thread it is on is interrupted, which
  * ends a read or a write that is waiting on a slow drive or a server that has gone quiet, so that a stop does not
- * wait for what may never come. What tidies up after a stop ([settling]) is not interrupted.
+ * wait for what may never come. What must not be left half done ([whole]) is not interrupted.
  */
 internal class Stoppable(
 	private val watch: Watch,
@@ -1054,11 +1060,25 @@ internal class Stoppable(
 		}
 	}
 
-	/** [work] done to its end: from here on nothing interrupts this thread, and a stop only marks it stopped. */
-	fun <T> settling(work: () -> T): T {
-		settle()
+	/**
+	 * [work] done whole: nothing interrupts this thread while it is, and a stop meanwhile only marks it stopped, to
+	 * be seen once it is done. What must not be left half done is done so: a file's place in the trash and its
+	 * record of it, and what is tidied up after a stop.
+	 */
+	fun <T> whole(work: () -> T): T {
+		val was =
+			synchronized(lock) {
+				worker.also {
+					worker = null
+					Thread.interrupted()
+				}
+			}
 
-		return work()
+		return try {
+			work()
+		} finally {
+			synchronized(lock) { worker = was }
+		}
 	}
 
 	private fun settle() {
@@ -1398,7 +1418,7 @@ private class Hauling(
 	/** What was copied to [target] removed again, the copy having ended early; [because] is why, where it failed. */
 	private fun cleared(target: Path, because: IOException?) {
 		// To its end, whoever asks it to stop meanwhile: what is half there is not left half removed.
-		stop.settling {
+		stop.whole {
 			try {
 				if (Files.exists(target, LinkOption.NOFOLLOW_LINKS))
 					erased(target)

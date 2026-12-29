@@ -820,6 +820,13 @@ class LinuxStorage(
 									(record["ID_FS_LABEL"] ?: record["ID_PART_ENTRY_NAME"])?.takeIf {
 										it.isNotBlank()
 									},
+									record["ID_PART_ENTRY_TYPE"]?.takeIf { it.isNotBlank() }?.let { type ->
+										when (record["ID_PART_ENTRY_SCHEME"]) {
+											"dos" -> Part.Marked(Part.Marked.Table.Mbr, type)
+											"gpt" -> Part.Marked(Part.Marked.Table.Gpt, type)
+											else -> null
+										}
+									},
 								)
 							}.takeIf { size >= SMALLEST }
 				}

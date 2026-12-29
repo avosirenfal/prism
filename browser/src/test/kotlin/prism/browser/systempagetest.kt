@@ -16,18 +16,27 @@ import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import prime.ui.MenuEntry
 import prime.ui.Palette
 import prime.ui.PrimeTheme
 import prime.ui.renderedPng
 import prism.desktop.Boot
 import prism.desktop.Bus
+import prism.desktop.Device
 import prism.desktop.Drive
+import prism.desktop.DriveAct
+import prism.desktop.Drives
+import prism.desktop.Managing
+import prism.desktop.Offer
 import prism.desktop.Part
 import prism.desktop.Reached
+import prism.desktop.Removal
 import prism.desktop.Space
 import prism.desktop.Storage
 import prism.desktop.Store
 import prism.desktop.StoreKind
+import prism.desktop.Volume
+import prism.desktop.VolumeKey
 import prism.preferences.Builtin
 
 /**
@@ -382,6 +391,102 @@ class SystemPageTest {
 			onNodeWithTag("fold:${storage.stores.first().key}").performClick()
 			assertEquals(BrowserEvent.FoldedStore(storage.stores.first().key), events.last())
 		}
+
+	@Test
+	fun whatIsNotMountedSaysWhatIsOnIt_AndWhereNothingIsRecognizedWhatWasMeantToBe() {
+		val windows = Part.Unmounted("sdd1", 900 * gib, "ntfs", "Windows")
+
+		assertEquals("Windows", titleOf(windows))
+		assertEquals("NTFS  ·  sdd1  ·  not mounted", subtitleOf(windows))
+
+		// A stick that reads elsewhere and not here.
+		val unread =
+			Part.Unmounted("sdb1", 32 * gib, null, null, Part.Marked(Part.Marked.Table.Mbr, "0xc"))
+
+		assertEquals("Nothing recognized", titleOf(unread))
+		assertEquals(
+			"sdb1  ·  MBR partition marked FAT32 (0xc)  ·  no file system found",
+			subtitleOf(unread),
+		)
+		assertEquals(
+			"sdb1  ·  GPT partition marked 1234  ·  no file system found",
+			subtitleOf(unread.copy(marked = Part.Marked(Part.Marked.Table.Gpt, "1234"))),
+		)
+
+		// A drive with no partitions and nothing on it; and a partition known only by the name its table gives it.
+		val bare = Part.Unmounted("sdb", 58 * gib, null, null)
+
+		assertEquals("Nothing recognized", titleOf(bare))
+		assertEquals("sdb  ·  no partition table or file system found", subtitleOf(bare))
+		assertEquals("disk-main", titleOf(bare.copy(label = "disk-main")))
+		assertEquals("sdb  ·  nothing recognized", subtitleOf(bare.copy(label = "disk-main")))
+	}
+
+	@Test
+	fun aDeviceWithNowhereToGoIsFormattedAndTakenAwayFromItsStore_AsWellAsItsDevlinkCopied() {
+		val device =
+			Device(
+				"usb",
+				"Kingston DataTraveler",
+				58 * gib,
+				Bus.Usb,
+				Removal.PowerOff,
+				true,
+				node = "sdb",
+			)
+
+		val whole =
+			Volume(
+				VolumeKey("sdb"),
+				"Kingston DataTraveler",
+				Volume.Kind.Removable,
+				Volume.State.Foreign("partitions nothing is recognized on"),
+				Removal.PowerOff,
+				device,
+				shown = false,
+			)
+
+		val store =
+			Store(
+				StoreKind.Removable,
+				listOf(drive("sdb", "Kingston DataTraveler", 58 * gib, Bus.Usb)).toPersistentList(),
+				listOf<Part>(Part.Unmounted("sdb1", 32 * gib, null, null)).toPersistentList(),
+			)
+
+		val state =
+			explorer().let {
+				it.copy(
+					sidebar =
+						it.sidebar.copy(volumes = Drives(persistentListOf(whole), Managing.Managed)),
+				)
+			}
+
+		// Not the sidebar's: there is nowhere of it to go.
+		assertTrue(state.sidebar.items(state.context).none { it is SidebarItem.Unmounted })
+		assertEquals(
+			listOf(
+				"Safely remove" to BrowserEvent.Drive(DriveAct.Remove(whole.key)),
+				"Format…" to BrowserEvent.AskingDrive(Driving(whole, Offer.Format)),
+			),
+			deviceMenuOf(state, store, DEFAULT_BINDINGS)!!
+				.entries
+				.filterIsInstance<MenuEntry.Item<BrowserEvent>>()
+				.map { it.label to it.action },
+		)
+		// A store whose device is in use, or holds what is mounted, is asked nothing here; one with no devlink
+		// either offers nothing at all.
+		assertEquals(
+			null,
+			deviceMenuOf(explorer(), store, DEFAULT_BINDINGS),
+		)
+		assertEquals(
+			listOf("Copy device path"),
+			deviceMenuOf(explorer(), storage.stores.first(), DEFAULT_BINDINGS)!!
+				.entries
+				.filterIsInstance<MenuEntry.Item<BrowserEvent>>()
+				.map { it.label },
+		)
+	}
 
 	@Test
 	fun aStoreRightClickedOffersItsDrivesDevlinkToCopy() =

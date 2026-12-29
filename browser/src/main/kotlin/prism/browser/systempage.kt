@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
+import prime.keys.Bindings
 import prime.ui.Card
 import prime.ui.CardItem
 import prime.ui.ContextMenuHost
@@ -52,6 +53,7 @@ import prime.ui.Held
 import prime.ui.LocalPalette
 import prime.ui.LocalType
 import prime.ui.Menu
+import prime.ui.MenuEntry
 import prime.ui.Palette
 import prime.ui.Radius
 import prime.ui.ScrollArea
@@ -115,13 +117,49 @@ private fun Palette.hues(): List<Color> =
 
 /**
  * What a row of something mounted does: a click opens it ([open]); right-clicked, it offers what [menu] gives for its
- * name and folder, through [menus].
+ * name and folder, through [menus]. A store itself, and its rows of what is not mounted, offer what [device] gives
+ * for the store: what can be asked of a device with nowhere of it to go.
  */
 private class Rowing(
 	val menus: ContextMenus<BrowserEvent>,
 	val open: (FilePath) -> Unit,
+	val device: (Store, Set<Held>) -> Menu<BrowserEvent>?,
 	val menu: (String, FilePath, Set<Held>) -> Menu<BrowserEvent>,
 )
+
+/**
+ * What [store] offers right-clicked: where it is a device none of which prism mounts (nothing on it, or nothing
+ * recognised, or only a pool's member and the like), what the volume service offers of the device, taken away and
+ * formatted from here since the sidebar does not list it; and each of its drives' devlinks to copy. Nothing, where
+ * there is neither.
+ */
+internal fun deviceMenuOf(
+	state: BrowserState,
+	store: Store,
+	bindings: Bindings,
+	held: Set<Held> = emptySet(),
+): Menu<BrowserEvent>? {
+	val asked =
+		store.drives
+			.firstNotNullOfOrNull { state.sidebar.volumes.whole(it.name) }
+			?.let {
+				contextMenuOf(state, Target.Sidebar(SidebarItem.Unmounted(it)), bindings, held = held)
+					.entries
+			}.orEmpty()
+
+	val links = devlinksOf(store)?.entries.orEmpty()
+
+	val between: List<MenuEntry<BrowserEvent>> =
+		if (asked.isNotEmpty() && links.isNotEmpty())
+			listOf(MenuEntry.Separator)
+		else
+			emptyList()
+
+	return (asked + between + links)
+		.takeIf {
+			it.isNotEmpty()
+		}?.let { Menu(it.toPersistentList()) }
+}
 
 /**
  * The colour each of [store]'s parts is drawn in: its file systems each a hue; swap, what is not mounted, and a file
@@ -171,7 +209,11 @@ internal fun SystemPane(
 
 	// What a folder mounted offers, right-clicked: what a drive in the sidebar does, opened here or in a window of its own.
 	val rowing =
-		Rowing(menus, { onEvent(BrowserEvent.Opened(it)) }) { name, at, held ->
+		Rowing(
+			menus,
+			{ onEvent(BrowserEvent.Opened(it)) },
+			device = { store, held -> deviceMenuOf(state, store, bindings, held) },
+		) { name, at, held ->
 			contextMenuOf(
 				state,
 				// With what the volume service knows of it, where it is one of its volumes: taken away from here too.
@@ -259,7 +301,7 @@ internal fun Storage.narrowed(query: String): Storage {
 				has(titleOf(this), subtitleOf(this), source) ||
 					reached.any { has(it.name, it.at?.toString()) }
 			is Part.Swap -> has("Swap", device)
-			is Part.Unmounted -> has(label, type?.let(::typeNameOf), device, "not mounted")
+			is Part.Unmounted -> has(titleOf(this), subtitleOf(this))
 			is Part.Unallocated -> has("Unallocated", drive)
 		}
 
@@ -394,7 +436,7 @@ private fun StoreCard(
 	val title = titleOf(store)
 
 	Card(Modifier.testTag("store:$title")) {
-		CardItem(Modifier.contextMenu(rowing.menus) { devlinksOf(store) }) {
+		CardItem(Modifier.contextMenu(rowing.menus) { held -> rowing.device(store, held) }) {
 			Row(
 				verticalAlignment = Alignment.CenterVertically,
 				horizontalArrangement = Arrangement.spacedBy(Space.m),
@@ -453,7 +495,7 @@ private fun StoreCard(
 		}
 		if (!folded)
 			store.parts.forEachIndexed { index, part ->
-				PartRows(part, colors[index], rowing)
+				PartRows(store, part, colors[index], rowing)
 			}
 	}
 }
@@ -731,7 +773,9 @@ internal fun widthsOf(sizes: List<Long>, room: Float, least: Float): List<Float>
  * is mounted does as [rowing] says.
  */
 @Composable
-private fun PartRows(part: Part, color: Color, rowing: Rowing) {
+private fun PartRows(store: Store, part: Part, color: Color, rowing: Rowing) {
+	// What is not mounted is asked of as its device is.
+	val device = { held: Set<Held> -> rowing.device(store, held) }
 	val palette = LocalPalette.current
 
 	when (part) {
@@ -787,18 +831,15 @@ private fun PartRows(part: Part, color: Color, rowing: Rowing) {
 		is Part.Unmounted ->
 			PartRow(
 				Swatch.Filled(color.copy(alpha = 0.45f)),
-				part.label ?: "Not mounted",
-				listOfNotNull(
-					part.type?.let(::typeNameOf),
-					part.device,
-					"not mounted".takeIf { part.label != null },
-				).joinToString("  ·  "),
+				titleOf(part),
+				subtitleOf(part),
 				sizeOf(part.size),
 				null,
 				color,
 				warn = false,
 				at = null,
 				rowing = rowing,
+				device = device,
 			)
 		is Part.Unallocated ->
 			PartRow(
@@ -811,9 +852,37 @@ private fun PartRows(part: Part, color: Color, rowing: Rowing) {
 				warn = false,
 				at = null,
 				rowing = rowing,
+				device = device,
 			)
 	}
 }
+
+/** What a part with nothing of it mounted is called: its label; or that nothing on it is recognised, or mounted. */
+internal fun titleOf(part: Part.Unmounted): String =
+	part.label ?: if (part.type == null)
+		"Nothing recognized"
+	else
+		"Not mounted"
+
+/**
+ * What is said under it: what is on it and where; and of one nothing is recognised on, what its partition table
+ * says was meant to be there, and that no file system was found: a drive that reads elsewhere and not here.
+ */
+internal fun subtitleOf(part: Part.Unmounted): String =
+	listOfNotNull(
+		part.type?.let(::typeNameOf),
+		part.device,
+		part.marked?.takeIf { part.type == null }?.let { marked ->
+			"${marked.table.label} partition marked " +
+				(marked.purpose?.let { "$it (${marked.type})" } ?: marked.type)
+		},
+		when {
+			part.type != null -> "not mounted".takeIf { part.label != null }
+			part.label != null -> "nothing recognized"
+			part.marked != null -> "no file system found"
+			else -> "no partition table or file system found"
+		},
+	).joinToString("  ·  ")
 
 /** How a part's row is marked, to tell it in the bar. */
 @Immutable
@@ -846,6 +915,8 @@ private fun PartRow(
 	at: FilePath?,
 	rowing: Rowing,
 	indent: Boolean = false,
+	/** What the row offers right-clicked where it is of nothing mounted: its device's. */
+	device: ((Set<Held>) -> Menu<BrowserEvent>?)? = null,
 ) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
@@ -872,7 +943,7 @@ private fun PartRow(
 					Modifier
 						.clickable(source, indication = null, onClickLabel = "Open") { rowing.open(path) }
 						.contextMenu(rowing.menus) { held -> rowing.menu(title, path, held) }
-				} ?: Modifier,
+				} ?: device?.let { Modifier.contextMenu(rowing.menus, menu = it) } ?: Modifier,
 			).testTag("part:$title")
 			.padding(
 				start =

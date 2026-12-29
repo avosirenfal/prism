@@ -217,9 +217,9 @@ class FreedesktopTrash(
 		return entry.original
 	}
 
-	/** [entry] deleted for good, with its record. */
 	override fun kept(entry: Trashed): Path = entry.bin.resolve("files").resolve(entry.name)
 
+	/** [entry] deleted for good, with its record, which is kept for as long as any of it is. */
 	override fun erase(entry: Trashed, going: (Path) -> Boolean): Boolean =
 		erased(kept(entry), going).also {
 			if (it)

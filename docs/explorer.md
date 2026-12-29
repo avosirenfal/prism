@@ -775,8 +775,9 @@ was.
 One thing does all of it (`Stoppable`, browser/source.kt): it runs the work, tells whoever watches how far it has
 come, and stops it. A stop marks the work stopped, which it looks at between entries and between pieces of a file,
 and interrupts the thread it is on, which ends a read or a write that is waiting on a slow drive or a server that
-has gone quiet: Cancel does not wait for what may never come. What is tidied up after a stop (the half of a file
-that was copied, removed) is not interrupted. What the system does in one call that cannot be interrupted (a rename,
+has gone quiet: Cancel does not wait for what may never come. What must not be left half done is not interrupted:
+the half of a file that was copied being removed after a stop, and one entry going to the trash or coming back with
+its record. What the system does in one call that cannot be interrupted (a rename,
 one file's removal) is finished first, which is a moment.
 
 The work is its window's. Closing the window is pressing Cancel: every move, copy, trashing and deletion begun from

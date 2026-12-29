@@ -150,13 +150,60 @@ sealed interface Part {
 		val used: Long,
 	) : Part
 
-	/** A partition (or a drive with none) with nothing of it mounted: what udev says is on it, where it says. */
+	/**
+	 * A partition (or a drive with none) with nothing of it mounted: what udev says is on it ([type], [label]), where
+	 * it says; with no [type], nothing on it is recognised. [marked] is what the drive's partition table says the
+	 * partition is for, which is said of one nothing is recognised on: what was meant to be there.
+	 */
 	data class Unmounted(
 		val device: String,
 		override val size: Long,
 		val type: String?,
 		val label: String?,
+		val marked: Marked? = null,
 	) : Part
+
+	/** What a partition table says of a partition: the [table] it is in, and the [type] it gives it there. */
+	data class Marked(
+		val table: Table,
+		val type: String,
+	) {
+		enum class Table(
+			val label: String,
+		) {
+			Mbr("MBR"),
+			Gpt("GPT"),
+		}
+
+		/** What the type is for, where it is one of those met on drives carried about; null for any other. */
+		val purpose: String?
+			get() =
+				when (table) {
+					Table.Mbr ->
+						when (type.removePrefix("0x").toIntOrNull(16)) {
+							0x01, 0x04, 0x06, 0x0e -> "FAT16"
+							0x07 -> "NTFS or exFAT"
+							0x0b, 0x0c -> "FAT32"
+							0x82 -> "Linux swap"
+							0x83 -> "Linux"
+							0x8e -> "Linux LVM"
+							0xee -> "GPT protective"
+							0xef -> "EFI System"
+							else -> null
+						}
+					Table.Gpt ->
+						when (type.lowercase()) {
+							"c12a7328-f81f-11d2-ba4b-00a0c93ec93b" -> "EFI System"
+							"ebd0a0a2-b9e5-4433-87c0-68b6b72699c7" -> "Windows or exFAT data"
+							"e3c9e316-0b5c-4db8-817d-f92df00215ae" -> "Microsoft reserved"
+							"0fc63daf-8483-4772-8e79-3d69d8477de4" -> "Linux"
+							"0657fd6d-a4ab-43c4-84e5-0933c84b4f4f" -> "Linux swap"
+							"48465300-0000-11aa-aa11-00306543ecac" -> "macOS (HFS+)"
+							"7c3457ef-0000-11aa-aa11-00306543ecac" -> "macOS (APFS)"
+							else -> null
+						}
+				}
+	}
 
 	/** Room on the drive [drive] that no partition takes. */
 	data class Unallocated(

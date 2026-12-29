@@ -254,6 +254,7 @@ fun volumesOf(seen: Seen, viewer: Viewer): Found {
 			erasable =
 				!system &&
 					((bus == Bus.Usb && !whole.flag("HintSystem")) || (loop && viewer.loops)),
+			node = whole.node.substringAfterLast('/'),
 		)
 	}
 
@@ -296,9 +297,9 @@ fun volumesOf(seen: Seen, viewer: Viewer): Found {
 							insides[blk.path] == null
 						}
 					// A whole device none of which is a volume of its own: with nothing on it at all, or with only what
-					// prism does not mount (a pool's member, swap, beside a partition the system says to ignore). Listed as
-					// the device, so that what is plugged in is never out of reach: it is taken away from there, and
-					// formatted where prism formats such a device.
+					// prism does not mount (a pool's member, swap, partitions nothing is recognised on). A volume all the
+					// same, so that what is plugged in is never out of reach: it is taken away, and formatted where prism
+					// formats such a device, from the System page.
 					blk.path == whole.path &&
 						family.none { it.listed } ->
 						when {
@@ -315,6 +316,10 @@ fun volumesOf(seen: Seen, viewer: Viewer): Found {
 									.distinct()
 									.takeIf { it.isNotEmpty() }
 									?.let { Volume.State.Foreign(it.joinToString(", ")) }
+									// Partitions, and nothing known on any: not blank, for all prism can tell.
+									?: Volume.State
+										.Foreign("partitions nothing is recognized on")
+										.takeIf { family.size > 1 }
 									?: Volume.State.Blank.takeIf { device.erasable }
 						}
 					else -> null
@@ -359,13 +364,15 @@ fun volumesOf(seen: Seen, viewer: Viewer): Found {
 				fileSystem = blk.text("IdType").takeIf { it.isNotEmpty() },
 				size = blk.size.takeIf { it > 0 },
 				unlocked = blk.backing != null,
+				// The sidebar lists where there is to go, or could be: not a device with nowhere of it to go.
 				shown =
-					shows(
-						at,
-						at?.let(tabled::get) ?: blk.configured,
-						kind,
-						viewer,
-					),
+					state !is Volume.State.Foreign &&
+						shows(
+							at,
+							at?.let(tabled::get) ?: blk.configured,
+							kind,
+							viewer,
+						),
 				doing = (progress[blk.path] ?: progress[whole.path])?.let { Doing(Offer.Format, it) },
 			) to Handle.Block(blk.path)
 		}

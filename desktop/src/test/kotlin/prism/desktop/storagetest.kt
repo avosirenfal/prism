@@ -458,6 +458,57 @@ class StorageTest {
 	}
 
 	@Test
+	fun aPartitionNothingIsRecognizedOnSaysWhatItsTableMeantItFor() {
+		// A stick that reads elsewhere and not here: a partition its table marks as FAT32, and no file system found.
+		drive(
+			"sde",
+			"pci0000:00/0000:00:14.0/usb2/2-1/2-1:1.0/host6/target6:0:0/6:0:0:0",
+			Dev(8, 64),
+			58 * gib,
+			"DataTraveler 3.0",
+			vendor = "Kingston",
+			removable = true,
+			partitions =
+				listOf(
+					Triple(
+						"sde1",
+						32 * gib,
+						mapOf("ID_PART_ENTRY_SCHEME" to "dos", "ID_PART_ENTRY_TYPE" to "0xc"),
+					),
+				),
+		)
+		write("proc/self/mountinfo", "\n")
+		write("proc/swaps", "Filename\tType\tSize\tUsed\tPriority\n")
+
+		val part =
+			read()
+				.stores
+				.flatMap { it.parts }
+				.filterIsInstance<Part.Unmounted>()
+				.single { it.device == "sde1" }
+
+		assertEquals(
+			Part.Unmounted(
+				"sde1",
+				32 * gib,
+				null,
+				null,
+				Part.Marked(Part.Marked.Table.Mbr, "0xc"),
+			),
+			part,
+		)
+		assertEquals("FAT32", part.marked?.purpose)
+		assertEquals(
+			null,
+			Part.Marked(Part.Marked.Table.Gpt, "not-a-type-anyone-knows").purpose,
+		)
+		assertEquals(
+			"EFI System",
+			Part.Marked(Part.Marked.Table.Gpt, "C12A7328-F81F-11D2-BA4B-00A0C93EC93B").purpose,
+		)
+	}
+
+	@Test
 	fun aPartitionWithNothingMountedSaysWhatIsOnIt() {
 		workstation()
 

@@ -88,7 +88,7 @@ class StoppingTest {
 						came.set("slept through")
 					} catch (interrupted: InterruptedException) {
 						// Tidying up: stopped again meanwhile, it is not interrupted.
-						settling {
+						whole {
 							stop()
 							came.set(
 								if (Thread.currentThread().isInterrupted)

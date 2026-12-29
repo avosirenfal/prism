@@ -59,6 +59,8 @@ data class Device(
 	val bus: Bus,
 	val removal: Removal,
 	val erasable: Boolean,
+	/** The system's own name for it (`sdb`, `disk4`): what [Drive.name] is, of the same drive among the storage. */
+	val node: String? = null,
 )
 
 /** A file system prism formats a device with: its [type] as the tools that make one call it. */
@@ -266,8 +268,9 @@ data class Volume(
 		data object Blank : State
 
 		/**
-		 * A device that [holds] only what prism does not mount (a ZFS pool's member, swap, a boot partition the
-		 * system says to leave alone): there is nowhere of it to go, and it can be taken away or formatted.
+		 * A device that [holds] only what prism does not mount (a ZFS pool's member, swap, partitions nothing is
+		 * recognised on): there is nowhere of it to go, so the sidebar does not list it, and it can be taken away
+		 * or formatted from where the machine's storage is shown.
 		 */
 		data class Foreign(
 			val holds: String,
@@ -382,6 +385,16 @@ data class Drives(
 	val formats: PersistentList<FormatChoice> = persistentListOf(),
 ) {
 	fun volume(key: VolumeKey): Volume? = volumes.firstOrNull { it.key == key }
+
+	/**
+	 * The volume that stands for the whole device the system calls [node], where none of what is on it is a volume
+	 * of its own: what is asked of a device with nothing on it, or nothing prism mounts.
+	 */
+	fun whole(node: String): Volume? =
+		volumes.firstOrNull {
+			it.device?.node == node &&
+				(it.state == Volume.State.Blank || it.state is Volume.State.Foreign)
+		}
 
 	/** The volume [path] is on: the one mounted deepest above it. */
 	fun holding(path: Path): Volume? =

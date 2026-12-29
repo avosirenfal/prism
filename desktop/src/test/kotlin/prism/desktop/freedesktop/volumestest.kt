@@ -219,7 +219,8 @@ class VolumesTest {
 		assertEquals(setOf(Offer.Remove, Offer.Format), blank.offers)
 		assertEquals("SanDisk Ultra", blank.label)
 
-		// Partitioned, and its one partition holds nothing the system knows: listed as the device all the same.
+		// Partitioned, and its one partition holds nothing the system knows: not blank, for all prism can tell, and
+		// with nowhere to go, so not the sidebar's; a volume all the same, taken away and formatted from the System page.
 		val empty =
 			block("sdb1", "stick", table = "sdb").let { (path, interfaces) ->
 				path to
@@ -233,9 +234,18 @@ class VolumesTest {
 
 		val unknown = volumesOf(seen(bare + block("sdb", "stick") + empty), viewer).drives
 
-		assertEquals(Volume.State.Blank, unknown.volume(key("sdb"))!!.state)
-		assertTrue(unknown.volume(key("sdb"))!!.shown)
+		assertEquals(
+			Volume.State.Foreign("partitions nothing is recognized on"),
+			unknown.volume(key("sdb"))!!.state,
+		)
+		assertFalse(unknown.volume(key("sdb"))!!.shown)
+		assertEquals(setOf(Offer.Remove, Offer.Format), unknown.volume(key("sdb"))!!.offers)
+		assertEquals(unknown.volume(key("sdb")), unknown.whole("sdb"))
 		assertEquals(null, unknown.volume(key("sdb1")))
+		// The blank one is the sidebar's, and the device's too; a stick with a file system is no device to ask.
+		assertTrue(blank.shown)
+		assertEquals("sdb", blank.device?.node)
+		assertEquals(null, volumesOf(seen(machine()), viewer).drives.whole("sdb"))
 	}
 
 	/**
@@ -261,13 +271,14 @@ class VolumesTest {
 	}
 
 	@Test
-	fun aUsbDiskThatHoldsOnlyWhatprismDoesNotMountIsListedAsTheDevice_ToBeTakenAwayOrFormatted() {
+	fun aUsbDiskThatHoldsOnlyWhatprismDoesNotMountIsNoneOfTheSidebars_AndIsTakenAwayOrFormattedAsTheDevice() {
 		val found = volumesOf(seen(installed()), viewer).drives
 		val disk = found.volume(key("sdb"))!!
 
 		assertEquals(Volume.State.Foreign("swap, a ZFS pool's member"), disk.state)
 		assertEquals("SanDisk Ultra", disk.label)
-		assertTrue(disk.shown)
+		assertFalse(disk.shown)
+		assertEquals(disk, found.whole("sdb"))
 		assertEquals(Volume.Kind.Removable, disk.kind)
 		assertEquals(setOf(Offer.Remove, Offer.Format), disk.offers)
 		assertEquals(
