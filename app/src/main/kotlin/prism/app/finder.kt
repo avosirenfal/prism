@@ -93,6 +93,13 @@ internal class LiveFinder(
 
 	override fun keeping(): Keeping? = kept()
 
+	// Only of an index that hears each change as it happens, and is not being read: any other may be far from the disk.
+	override fun count(path: Path): Int? =
+		if (live.indexing == null && kept() is Keeping.Followed)
+			live.index.count(Where.of(path.toAbsolutePath().normalize()))
+		else
+			null
+
 	override fun folderAt(folder: FileId): String? =
 		live.index
 			.foldersAt(folder)

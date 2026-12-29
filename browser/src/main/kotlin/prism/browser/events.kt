@@ -1176,6 +1176,19 @@ sealed interface Task {
 
 	companion object {
 		/**
+		 * The task answering [asking] is, where it is one: what is shown under way, watched, and stopped. The one
+		 * place that says which effects are.
+		 */
+		fun of(asking: Effect.Asking): Task? =
+			when (asking) {
+				is Effect.Run -> Running(asking.job)
+				is Effect.ListPlace -> Listing(asking.placed)
+				is Effect.Make -> carrying(asking.change)
+				is Effect.Erase -> Deleting(asking.erasing)
+				else -> null
+			}
+
+		/**
 		 * The task making [change] is, where it is one that may take long, and so is shown and can be stopped: files
 		 * moved, copied, trashed or put back. The rest are done at once.
 		 */

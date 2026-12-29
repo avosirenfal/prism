@@ -235,6 +235,20 @@ class Index private constructor(
 		}
 	}
 
+	/**
+	 * How many entries are held at [where] and under it, itself among them; null where nothing is held there. Read
+	 * from what is held alone, so it is had at once, and is as right as the index is: what the index leaves out is
+	 * not counted.
+	 */
+	fun count(where: Where): Int? = held(where)?.let(::count)
+
+	private fun count(held: Held): Int =
+		1 +
+			if (held.kind == Kind.Directory)
+				children(held).sumOf(::count)
+			else
+				0
+
 	private fun isFolder(where: Where): Boolean = held(where)?.kind == Kind.Directory
 
 	/**

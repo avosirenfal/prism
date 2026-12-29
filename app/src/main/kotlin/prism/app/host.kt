@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.Path
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -438,7 +439,10 @@ internal class Windows(
 				val explorer =
 					remember {
 						Explorer(
-							JvmDisk(flushed = desktop.volumes::removable),
+							JvmDisk(
+								flushed = desktop.volumes::removable,
+								known = { hosting.finder?.count(it) },
+							),
 							hosting.finder,
 							desktop,
 							SystemFileClipboard,
@@ -492,8 +496,16 @@ internal class Windows(
 								combine(tally, explorer.windows) { asked, open ->
 									asked.done > 0 && asked.doing == 0 && open.isEmpty()
 								}.first { it }
-								// What a window closed left being done to the disk (a paste, a copy) is finished first.
-								Unfinished.SHARED.none.first { it }
+								// What a window closed left being done to the disk is brought to its end first: a file
+								// being written, written; what it stopped, each entry where it was or was going. But
+								// not for ever: what is stopped ends in moments, unless the system has it waiting on a
+								// drive or a server that does not answer, which nothing can call back. That is said,
+								// and prism ends, which is what ends it.
+								withTimeoutOrNull(SETTLED_WITHIN) { Unfinished.SHARED.none.first { it } }
+									?: Report.say(
+										"ended with work on the disk still not answered after " +
+											"$SETTLED_WITHIN: a drive or a server is not answering",
+									)
 								// What this prism copied is pasted from this prism: it stays, with no window,
 								// until the clipboard is another's, or long enough for it to have been pasted.
 								withTimeoutOrNull(CLIPBOARD_KEPT) {
@@ -512,6 +524,9 @@ internal class Windows(
 	private companion object {
 		/** How long a prism with no window left stays for what it put on the clipboard to be pasted. */
 		val CLIPBOARD_KEPT = 10.minutes
+
+		/** How long prism waits, with no window left, for what it was doing to the disk to end. */
+		val SETTLED_WITHIN = 30.seconds
 
 		/** How many times the windows may fail, every one at once, within [FAILING_WITHIN], before they are given up. */
 		const val FAILING_TOO_OFTEN = 3

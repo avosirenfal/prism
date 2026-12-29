@@ -141,6 +141,13 @@ interface Finder {
 	/** What [query] finds, best first, or why it cannot be run. */
 	fun find(query: Query): Searched
 
+	/**
+	 * How many entries are at [path] and under it, as an index that is kept as the disk changes has it, at once;
+	 * null where there is no such index, it is being read, or it holds nothing there. Only ever for saying how far
+	 * work has come: what is done to files is decided by the disk.
+	 */
+	fun count(path: Path): Int? = null
+
 	/** [paths] were given to the application at [at]: what ranks them, and the folders they came from, higher. */
 	fun picked(paths: List<Path>, at: Instant)
 

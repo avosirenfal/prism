@@ -104,7 +104,7 @@ class RealUDisksTest {
 				assertEquals("PRISM", it.label)
 				assertEquals(Volume.State.Mounted(at), it.state)
 				assertEquals(main, FileSystem.of(it.fileSystem))
-				assertEquals(setOf(Offer.Remove, Offer.Format, Offer.Rename), it.offers)
+				assertEquals(setOf(Offer.Remove, Offer.Rename), it.offers)
 			}
 
 			// What prism is at work on is not taken away, and says what the work is.
@@ -169,6 +169,11 @@ class RealUDisksTest {
 			// Formatted again as each of the others this machine can make, laid out the other way. One the kernel
 			// here does not mount is made all the same, and said to be made and not mounted; and is renamed as it is.
 			for (other in made - main) {
+				// What is mounted is not formatted: let go of first, where the last one was mounted. A loop device
+				// is let go of by unmounting it, which is what taking it away is.
+				if (stick().state is Volume.State.Mounted)
+					assertEquals(DriveOutcome.Done(), volumes.perform(DriveAct.Remove(stick().key)))
+
 				val again =
 					volumes.perform(
 						DriveAct.Format(stick().key, FormatPlan(Scheme.Gpt, other, "AGAIN")),

@@ -66,7 +66,11 @@ window stays, shows how far along it is where the system says, and cannot be clo
 be answered again. A device that was formatted and then would not mount (a file system this machine's kernel does not
 have) is formatted: the window closes and a notice says what did not follow, rather than offering to format it again.
 
-It formats the whole device: everything on it is unmounted, a new partition table is written (which is what erases
+Format is offered only of a volume that is not mounted, and refused of one that is ("STICK is mounted: unmount it
+before formatting it"): what is open is not erased from under whoever has it open, and unmounting it first is asked
+for in so many words.
+
+It formats the whole device: a new partition table is written (which is what erases
 what was there), one partition is made over all of it and formatted, and that is mounted.
 
 **Rename** sets the volume's label. The volume is unmounted, labelled, and mounted again: a mounted FAT volume's
@@ -146,7 +150,7 @@ arranges and hides them like any other ([menus](menus.md)):
 | `builtin.unmount` | Unmount | One volume of a device that stays plugged in |
 | `builtin.lock` | Lock | An unlocked volume, not mounted |
 | `builtin.rename-drive` | Rename… | USB devices only |
-| `builtin.format` | Format… | USB devices only |
+| `builtin.format` | Format… | USB devices only, and not while mounted |
 
 They are greyed while something is being done to the device or prism is at work on it. The same menu opens from a
 mounted volume's row on the System page.

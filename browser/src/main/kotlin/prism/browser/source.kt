@@ -457,13 +457,10 @@ private fun findingIn(tree: PlaceTree, search: Effect.Search): Finding =
 	}
 
 /**
- * The answer to [asking], from these. A command that is waited for (an action's, a place's listing) is watched by
- * what [watching] gives for its task, which is told how to stop it and what it writes.
+ * The answer to [asking], from these. What is a task ([Task.of]: a command waited for, files carried or deleted) is
+ * watched by [watch], which is told how to stop it, how far it has come, and what it writes.
  */
-fun Services.answer(
-	asking: Effect.Asking,
-	watching: (Task) -> Watch = { Watch.NONE },
-): Answer =
+fun Services.answer(asking: Effect.Asking, watch: Watch = Watch.NONE): Answer =
 	when (asking) {
 		is Effect.Read -> Answer.Arrived(asking.folder, disk.read(asking.folder))
 		is Effect.Look ->
@@ -488,7 +485,7 @@ fun Services.answer(
 					when (val change = asking.change) {
 						is Change.Pasted -> pasted(change)
 						else ->
-							Task.carrying(change)?.let { disk.make(change, watching(it)) }
+							Task.carrying(change)?.let { disk.make(change, watch) }
 								?: disk.make(change)
 					}
 				},
@@ -499,7 +496,7 @@ fun Services.answer(
 				asking.erasing,
 				Task.Deleting(asking.erasing).let { task ->
 					held(asking.erasing.touched, task.label, { it }) {
-						disk.erase(asking.erasing, watching(task))
+						disk.erase(asking.erasing, watch)
 					}
 				},
 			)
@@ -577,7 +574,7 @@ fun Services.answer(
 		is Effect.ListPlace ->
 			Answer.Listed(
 				asking.placed,
-				listingOf(asking.placed, commands, home, watching(Task.Listing(asking.placed))),
+				listingOf(asking.placed, commands, home, watch),
 			)
 		// Each command waited for in turn; the first that fails ends them, and is why.
 		// The folder made for them to work in goes when they end, however they do.
@@ -587,7 +584,7 @@ fun Services.answer(
 					asking.job,
 					asking.job.invocations.firstNotNullOfOrNull { invocation ->
 						commands
-							.run(invocation, watching(Task.Running(asking.job)))
+							.run(invocation, watch)
 							.takeUnless { it.worked }
 							?.why
 					}
@@ -703,6 +700,11 @@ class JvmDisk(
 	private val room: (Path) -> Room? = ::roomAt,
 	/** How often, in nanoseconds, whoever watches work is told how far it has come: a test is told of every step. */
 	private val told: Long = Stoppable.TOLD_EVERY,
+	/**
+	 * How many entries are at a path and under it, where something knows without reading the disk (an index kept as
+	 * the disk changes): what says how much there is to delete at once. Only ever shown; null where nothing knows.
+	 */
+	private val known: (Path) -> Int? = { null },
 	/**
 	 * How an entry is renamed from one path to another, which the system refuses between volumes
 	 * ([AtomicMoveNotSupportedException]): the system's own, unless a test has no second volume to move to.
@@ -895,9 +897,17 @@ class JvmDisk(
 					Erasing.Everything -> trash.entries().map { doomed(it.trashed) }
 				}
 
-			tell(now = true) { Progress.Measuring }
+			// How much there is: as the index has it, at once, where it has all of it; else counted from the disk.
+			val all =
+				doomed.map { known(it.kept) }.takeIf { each -> each.none { it == null } }?.sumOf {
+					it
+						?: 0
+				}
+					?: run {
+						tell(now = true) { Progress.Measuring }
+						doomed.sumOf { counted(it.kept) }
+					}
 
-			val all = doomed.sumOf { counted(it.kept) }
 			val done = AtomicInteger(0)
 
 			val gone =
@@ -905,7 +915,12 @@ class JvmDisk(
 					one
 						.erase { entry ->
 							tell {
-								Progress.Counted(done.get(), all, entry.fileName?.toString() ?: "$entry")
+								// Never more done than there is: where what was counted is behind the disk, it grows.
+								Progress.Counted(
+									done.get(),
+									maxOf(all, done.get() + 1),
+									entry.fileName?.toString() ?: "$entry",
+								)
 							}
 							// Asked once it is told of: what is said to be gone is gone, and no more.
 							!stopped.also { halted ->

@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
@@ -81,19 +82,17 @@ class Session(
 	private val inputs = Channel<Input>(Channel.UNLIMITED)
 
 	/**
-	 * How to stop each task under way, once its command has started ([running]); and the tasks asked to stop before
-	 * theirs had ([asked]). They change together: a task is stopped as it starts where that was asked, and asked to
-	 * where it has not started, and looking at one and then changing the other would lose a stop that came between.
+	 * What of this browser's work can be stopped, and whether the browser is still open ([Stopping]): one value, changed
+	 * whole by what happens to it, so that no stop comes between a look at it and a change to it and is lost.
 	 */
-	private class Stops {
-		val running = HashMap<Task, () -> Unit>()
-		val asked = HashSet<Task>()
+	private val stops = AtomicReference<Stopping>(Stopping.Open())
 
-		/** The browser is done with: whatever starts from here on is stopped as it starts. */
-		var closed = false
+	/** What [turn] makes of [stops] now, and what it says to stop, stopped. */
+	private fun turned(turn: (Stopping) -> Stopping.Turn) {
+		// What a turn makes of one standing is always the same, so what it says to stop is read from the standing
+		// it was made of in the end.
+		turn(stops.getAndUpdate { turn(it).then }).now.forEach { it() }
 	}
-
-	private val stops = Guarded(Stops())
 
 	/** How to stop a text search's command ([how], once it has started), and whether it is to be stopped ([wanted]). */
 	private class Halt {
@@ -340,11 +339,7 @@ class Session(
 			} finally {
 				// Files being moved, copied or deleted too: closing their window is stopping them, and each entry is
 				// left where it was or where it was going. What had not started is stopped as it does.
-				stops
-					.guarded {
-						closed = true
-						running.values.toList()
-					}.forEach { it() }
+				turned { it.closed() }
 				temps.forEach(services.temps::remove)
 				// The folders it went to that are not written yet, written.
 				services.recents.flush(clock())
@@ -512,17 +507,7 @@ class Session(
 				}
 			is Effect.Carry -> services.carried.set(effect.carried)
 			// Stopped, where its command has started; asked to be as it does, where it has not.
-			is Effect.Stop -> {
-				val stop =
-					stops.guarded {
-						running[effect.task].also {
-							if (it == null)
-								asked += effect.task
-						}
-					}
-
-				stop?.invoke()
-			}
+			is Effect.Stop -> turned { it.asked(effect.task) }
 			is Effect.Arrange ->
 				scope.launch(io) {
 					services.preferences.update { arranging(effect.quick) }
@@ -610,22 +595,15 @@ class Session(
 	}
 
 	/**
-	 * Who watches [task]'s command: this session, which keeps how to stop it while it runs (and stops it at once where
-	 * that was already asked), and is told what it writes. A listing's output is its entries, which are not for
-	 * reading; what it writes to standard error is.
+	 * Who watches [run]: this session, which keeps how to stop it while it runs (and stops it at once where that was
+	 * already asked, or the browser is closed), and is told what it writes. A listing's output is its entries, which
+	 * are not for reading; what it writes to standard error is.
 	 */
-	private fun watching(task: Task): Watch =
+	private fun watching(run: Stopping.Run): Watch =
 		object : Watch {
-			override fun started(stop: () -> Unit) {
-				val unwanted =
-					stops.guarded {
-						running[task] = stop
-						asked.remove(task) || closed
-					}
+			val task = run.task
 
-				if (unwanted)
-					stop()
-			}
+			override fun started(stop: () -> Unit) = turned { it.started(run, stop) }
 
 			override fun said(line: String, error: Boolean) {
 				if (error || task is Task.Running)
@@ -643,9 +621,15 @@ class Session(
 	 * mistake of prism's: said in full where prism says what goes wrong, and answered as that ([Answer.Broke]), never
 	 * as an answer made up to look like one.
 	 */
-	private fun answerOf(asking: Effect.Asking): Answer =
+	private fun answerOf(asking: Effect.Asking): Answer {
+		val run = Task.of(asking)?.let(Stopping::Run)
+
+		return answered(asking, run)
+	}
+
+	private fun answered(asking: Effect.Asking, run: Stopping.Run?): Answer =
 		try {
-			services.answer(asking, ::watching).also {
+			services.answer(asking, run?.let(::watching) ?: Watch.NONE).also {
 				if (it is Answer.TempMade)
 					temps.add(it.folder)
 
@@ -665,18 +649,7 @@ class Session(
 				?.let { refusedOf(asking, it.message ?: it.toString()) }
 				?: broke(asking, failed)
 		} finally {
-			when (asking) {
-				is Effect.Run -> Task.Running(asking.job)
-				is Effect.ListPlace -> Task.Listing(asking.placed)
-				is Effect.Make -> Task.carrying(asking.change)
-				is Effect.Erase -> Task.Deleting(asking.erasing)
-				else -> null
-			}?.let {
-				stops.guarded {
-					running.remove(it)
-					asked.remove(it)
-				}
-			}
+			run?.let { ended -> stops.updateAndGet { it.ended(ended) } }
 		}
 }
 

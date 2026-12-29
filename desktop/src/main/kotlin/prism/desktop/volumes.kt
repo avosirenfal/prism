@@ -286,7 +286,7 @@ data class Volume(
 	/**
 	 * What can be asked of it in the state it is in. Taking it away is offered of what can leave; unmounting it alone
 	 * only where that is something else (a stick's one volume unmounted, the stick left in). Formatting and renaming
-	 * are offered of an [Device.erasable] device's volumes and of no other.
+	 * are offered of an [Device.erasable] device's volumes and of no other, and formatting of none that is mounted.
 	 */
 	val offers: Set<Offer>
 		get() =
@@ -318,7 +318,10 @@ data class Volume(
 						add(Offer.Remove)
 
 					if (device?.erasable == true) {
-						add(Offer.Format)
+						// Not of what is mounted: what is open is not erased from under whoever has it open, and
+						// the way to it is to unmount it first, which is asked for in so many words.
+						if (state !is State.Mounted)
+							add(Offer.Format)
 
 						val written =
 							(state as? State.Mounted)?.readOnly == false || state == State.Unmounted
@@ -529,6 +532,9 @@ internal data class Gate(
 					"${volume.label} holds nothing prism can mount (${volume.state.holds}). " +
 						"It can be taken away or formatted from its menu",
 				)
+			act is DriveAct.Format && volume.state is Volume.State.Mounted &&
+				volume.device?.erasable == true ->
+				Admitted.No("${volume.label} is mounted: unmount it before formatting it")
 			act.offer !in volume.offers ->
 				Admitted.No("${volume.label} cannot be ${volume.said(act.offer)} as it is now")
 			act.offer in EXCLUSIVE && held.isNotEmpty() ->

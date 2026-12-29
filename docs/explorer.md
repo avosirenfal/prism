@@ -780,9 +780,23 @@ the half of a file that was copied being removed after a stop, and one entry goi
 its record. What the system does in one call that cannot be interrupted (a rename,
 one file's removal) is finished first, which is a moment.
 
+How much there is to delete is had at once where an index is kept as the disk changes (the daemon's, following the
+kernel) and is not being read: it is asked how many entries are under each thing deleted. Otherwise they are counted
+from the disk first ("Counting…"). The count is only ever shown: what is deleted is what the disk holds, entry by
+entry, so an index that is behind makes the bar a little wrong and nothing else, and no more is ever said done than
+there is. What is copied is measured in bytes from the disk, since whether it fits where it goes is decided by that,
+and the index holds no sizes.
+
 The work is its window's. Closing the window is pressing Cancel: every move, copy, trashing and deletion begun from
-it is stopped, each entry left where it was or where it was going, and prism waits for that before it ends
-(`Unfinished`). A file being written by a paste is still written whole.
+it is stopped, each entry left where it was or where it was going. What a window can stop is one value
+(`Stopping`, browser/stopping.kt): open, with how to stop each piece of work that has started; or closed, holding
+nothing. Each thing that happens to it (work starts, ends, is asked to stop, the window closes) makes the next value
+from the last and says what to stop now, so a window that is closed cannot hold work it did not stop, and work that
+starts after it closed is stopped as it starts. A file being written by a paste is still written whole.
+
+prism, its last window closed, waits for that work to end before it ends itself (`Unfinished`), for half a minute at
+most. What is stopped ends in moments, unless the system has it waiting on a drive or a server that does not answer,
+which nothing in a process can call back; then prism says so on standard error and ends, which is what ends it.
 
 ## Paste as file
 

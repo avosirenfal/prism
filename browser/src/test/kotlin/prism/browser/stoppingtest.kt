@@ -181,6 +181,22 @@ class StoppingTest {
 		)
 		assertEquals("kept", kept.readText())
 
+		// Where something knows how much there is without reading the disk, it is not counted, and is said at once;
+		// and what it knows being behind the disk, no more is ever said done than there is.
+		val indexed = Watching()
+
+		assertNull(
+			JvmDisk(trash = FreedesktopTrash(bin), told = 0, known = { 3 })
+				.erase(Erasing.Files(persistentListOf(album.resolve("deep"))), indexed),
+		)
+		assertFalse(Progress.Measuring in indexed.told)
+		assertEquals(
+			Progress.Counted(0, 3, "1.txt").of,
+			(indexed.told.first() as Progress.Counted).of,
+		)
+		assertTrue(indexed.told.filterIsInstance<Progress.Counted>().all { it.done < it.of })
+		assertFalse(album.resolve("deep").exists())
+
 		// Not stopped, all of it goes.
 		assertNull(disk.erase(erasing, Watching()))
 		assertFalse(album.exists())

@@ -362,7 +362,14 @@ class GraftsTest {
 				world.children(path).takeIf { node.kind == Kind.Directory },
 				index.childrenOf(where(path))?.map { it.where.toString() },
 			) { "$said: what $path holds" }
+			// Itself and all under it: what a path under a path begins with, with a slash between.
+			if (path != "/")
+				assertEquals(
+					world.at.keys.count { it == path || it.startsWith("$path/") },
+					index.count(where(path)),
+				) { "$said: how many are at and under $path" }
 		}
+		assertNull(index.count(where("/never/there"))) { said }
 		assertNull(index.find(where("/never/there"))) { said }
 		assertNull(index.childrenOf(where("/never/there"))) { said }
 

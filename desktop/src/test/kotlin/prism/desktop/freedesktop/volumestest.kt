@@ -175,7 +175,7 @@ class VolumesTest {
 		assertEquals("SanDisk Ultra", stick.device!!.name)
 		assertEquals(Bus.Usb, stick.device.bus)
 		assertEquals(
-			setOf(Offer.Remove, Offer.Unmount, Offer.Format, Offer.Rename),
+			setOf(Offer.Remove, Offer.Unmount, Offer.Rename),
 			stick.offers,
 		)
 		assertEquals("Safely remove", stick.labelOf(Offer.Remove))
@@ -668,19 +668,27 @@ class FakeUDisksTest {
 		}
 
 	@Test
-	fun aStickIsFormattedWhole_LetGoOfFirst_ThenLaidOut_ThenMounted_AndOnlyAsWhatThisMachineMakes() =
+	fun aStickIsFormattedWhole_OnlyOnceItIsUnmounted_ThenLaidOut_ThenMounted_AndOnlyAsWhatThisMachineMakes() =
 		live { bus ->
 			service(bus).use {
 				val volumes = volumes(bus).also { it.refresh() }
+				val plan = FormatPlan(Scheme.Gpt, FileSystem.ExFat, "NEW")
+
+				// Mounted, it is not formatted, whatever asks: it is unmounted first, in so many words.
+				assertEquals(
+					DriveOutcome.Refused("STICK is mounted: unmount it before formatting it"),
+					volumes.perform(DriveAct.Format(key("sdb1"), plan)),
+				)
+				assertEquals(emptyList<String>(), asked, "nothing was asked of UDisks2")
+				objects = machine(stickAt = emptyList())
+				volumes.refresh()
 
 				assertEquals(
 					DriveOutcome.Done(Path.of("/run/media/avery/NEW")),
-					volumes.perform(
-						DriveAct.Format(key("sdb1"), FormatPlan(Scheme.Gpt, FileSystem.ExFat, "NEW")),
-					),
+					volumes.perform(DriveAct.Format(key("sdb1"), plan)),
 				)
 				assertEquals(
-					listOf("unmount sdb1", "table", "partition as exfat called NEW", "mount sdb1"),
+					listOf("table", "partition as exfat called NEW", "mount sdb1"),
 					asked,
 				)
 

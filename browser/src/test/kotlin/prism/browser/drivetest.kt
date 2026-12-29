@@ -257,7 +257,6 @@ class DriveTest {
 				"Safely remove",
 				"Unmount",
 				"Rename…",
-				"Format…",
 				"Bind shortcut…",
 			),
 			menu.items().map { it.label },
@@ -276,7 +275,7 @@ class DriveTest {
 			contextMenuOf(explorer, Target.Sidebar(rootItem)).items().map { it.label },
 		)
 
-		// Not mounted: mounted from here, and taken away all the same.
+		// Not mounted: mounted from here, taken away all the same, and only now formatted.
 		val unmounted = after(explorer, services, BrowserEvent.Drive(DriveAct.Unmount(stick)))
 
 		assertEquals(
@@ -296,7 +295,7 @@ class DriveTest {
 		val greyed = contextMenuOf(held, Target.Sidebar(held.drives().last())).items()
 
 		assertEquals(
-			listOf("Safely remove", "Unmount", "Rename…", "Format…"),
+			listOf("Safely remove", "Unmount", "Rename…"),
 			greyed.filterNot { it.enabled }.map { it.label },
 		)
 
@@ -363,7 +362,8 @@ class DriveTest {
 
 	@Test
 	fun theWindowThatFormatsStaysUntilItIsDone_SaysWhyWhereItIsNot_AndClosesWhenItIs() {
-		val (sticks, volumes) = machine()
+		// Not mounted: what is mounted is not offered to be formatted.
+		val (sticks, volumes) = machine(Volume.State.Unmounted)
 		val services = services(volumes)
 		val explorer = explorer(services)
 		val volume = explorer.drives().last().known!!
@@ -414,7 +414,8 @@ class DriveTest {
 
 	@Test
 	fun aStickFormattedThatThenWillNotMountIsFormatted_TheWindowClosesAndWhatDidNotFollowIsSaid() {
-		val (sticks, volumes) = machine()
+		// Not mounted: what is mounted is not offered to be formatted.
+		val (sticks, volumes) = machine(Volume.State.Unmounted)
 		val services = services(volumes)
 		val explorer = explorer(services)
 		val volume = explorer.drives().last().known!!

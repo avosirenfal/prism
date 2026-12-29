@@ -200,7 +200,7 @@ class FittingTest {
 					ChangeResult.Failed("STICK is being safely removed"),
 					Doing.New,
 				),
-				services.answer(Effect.Make(change)) { Watch.NONE },
+				services.answer(Effect.Make(change), Watch.NONE),
 			)
 
 		assertEquals(emptyList<Path>(), at.listDirectoryEntries())
@@ -213,9 +213,7 @@ class FittingTest {
 			(
 				services.answer(
 					Effect.Make(Change.MakeFolder(at.resolve("new"))),
-				) {
-					Watch.NONE
-				} as Answer.Changed
+				) as Answer.Changed
 			).result,
 		)
 		assertTrue(Files.isDirectory(at.resolve("new")))
