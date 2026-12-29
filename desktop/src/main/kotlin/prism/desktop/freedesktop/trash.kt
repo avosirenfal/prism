@@ -218,10 +218,13 @@ class FreedesktopTrash(
 	}
 
 	/** [entry] deleted for good, with its record. */
-	override fun erase(entry: Trashed) {
-		erased(entry.bin.resolve("files").resolve(entry.name))
-		Files.deleteIfExists(recordOf(entry))
-	}
+	override fun kept(entry: Trashed): Path = entry.bin.resolve("files").resolve(entry.name)
+
+	override fun erase(entry: Trashed, going: (Path) -> Boolean): Boolean =
+		erased(kept(entry), going).also {
+			if (it)
+				Files.deleteIfExists(recordOf(entry))
+		}
 
 	/** Every trash there is now: the home trash, and each mount's that has been made. */
 	fun bins(): List<Bin> {

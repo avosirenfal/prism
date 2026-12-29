@@ -103,7 +103,8 @@ class SystemTrash(
 		return entry.original
 	}
 
-	override fun erase(entry: Trashed) = erased(entry.bin.resolve(entry.name))
+	override fun erase(entry: Trashed, going: (Path) -> Boolean): Boolean =
+		erased(kept(entry), going)
 
 	/**
 	 * What each trash there is holds now, as Finder shows it. What prism put there says where it came from, and is put

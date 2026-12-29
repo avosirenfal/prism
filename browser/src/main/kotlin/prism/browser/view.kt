@@ -4583,9 +4583,12 @@ private fun WorkLayer(work: Work, onEvent: (BrowserEvent) -> Unit) {
 			null -> Unit
 			Progress.Measuring ->
 				Text("Counting…", style = type.body, modifier = Modifier.testTag("work-progress"))
-			is Progress.Carried -> {
+			is Progress.Along -> {
 				Text(
-					"${sizeOf(progress.done)} of ${sizeOf(progress.of)}",
+					when (progress) {
+						is Progress.Carried -> "${sizeOf(progress.done)} of ${sizeOf(progress.of)}"
+						is Progress.Counted -> "${progress.done} of ${progress.of} items"
+					},
 					style = type.body,
 					modifier = Modifier.testTag("work-progress"),
 				)

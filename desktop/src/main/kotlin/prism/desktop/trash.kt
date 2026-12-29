@@ -66,8 +66,14 @@ interface Trash {
 	/** [entry] put back where it was, never over something there now; answered with where it is back. */
 	fun putBack(entry: Trashed): Path
 
-	/** [entry] deleted for good. */
-	fun erase(entry: Trashed)
+	/**
+	 * [entry] deleted for good, [going] asked before each of the entries it holds whether to go on ([erased]). Whether
+	 * it is gone: stopped part of the way, it is still in the trash, with what was not yet deleted.
+	 */
+	fun erase(entry: Trashed, going: (Path) -> Boolean = { true }): Boolean
+
+	/** Where [entry] is kept while it is in the trash: what is counted, to say how much there is to delete. */
+	fun kept(entry: Trashed): Path = entry.bin.resolve(entry.name)
 
 	/** Every entry of every trash the user has. */
 	fun entries(zone: ZoneId = ZoneId.systemDefault()): List<TrashEntry>
@@ -84,7 +90,7 @@ interface Trash {
 		override fun putBack(entry: Trashed): Path =
 			throw IOException("There is no trash to put “${entry.name}” back from.")
 
-		override fun erase(entry: Trashed) =
+		override fun erase(entry: Trashed, going: (Path) -> Boolean): Boolean =
 			throw IOException("There is no trash to delete “${entry.name}” from.")
 
 		override fun entries(zone: ZoneId): List<TrashEntry> = emptyList()
@@ -106,27 +112,43 @@ interface Trash {
  * entry that cannot be, having deleted what came before it.
  */
 fun erased(path: Path) {
-	if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-		Files.delete(path)
+	erased(path) { true }
+}
 
-		return
-	}
+/**
+ * As [erased], asked as it goes: [going] is given each entry before it is deleted, and says whether to go on. Where
+ * it says no, that entry and what is left are as they were. Whether all of it is gone.
+ */
+fun erased(path: Path, going: (Path) -> Boolean): Boolean {
+	if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
+		return going(path).also {
+			if (it)
+				Files.delete(path)
+		}
 
-	Files.walkFileTree(
-		path,
+	val gone =
 		object : SimpleFileVisitor<Path>() {
-			override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
-				Files.delete(file)
+			var whole = true
 
-				return FileVisitResult.CONTINUE
-			}
+			fun deleting(entry: Path): FileVisitResult =
+				if (going(entry)) {
+					Files.delete(entry)
+					FileVisitResult.CONTINUE
+				} else {
+					whole = false
+					FileVisitResult.TERMINATE
+				}
+
+			override fun visitFile(file: Path, attributes: BasicFileAttributes) = deleting(file)
 
 			override fun postVisitDirectory(folder: Path, failed: IOException?): FileVisitResult {
 				failed?.let { throw it }
-				Files.delete(folder)
 
-				return FileVisitResult.CONTINUE
+				return deleting(folder)
 			}
-		},
-	)
+		}
+
+	Files.walkFileTree(path, gone)
+
+	return gone.whole
 }

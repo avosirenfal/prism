@@ -88,6 +88,9 @@ class Session(
 	private class Stops {
 		val running = HashMap<Task, () -> Unit>()
 		val asked = HashSet<Task>()
+
+		/** The browser is done with: whatever starts from here on is stopped as it starts. */
+		var closed = false
 	}
 
 	private val stops = Guarded(Stops())
@@ -335,10 +338,13 @@ class Session(
 			try {
 				awaitCancellation()
 			} finally {
-				// But for files being moved or copied, which are finished though the window is gone.
+				// Files being moved, copied or deleted too: closing their window is stopping them, and each entry is
+				// left where it was or where it was going. What had not started is stopped as it does.
 				stops
-					.guarded { running.filterKeys { it !is Task.Carrying }.values.toList() }
-					.forEach { it() }
+					.guarded {
+						closed = true
+						running.values.toList()
+					}.forEach { it() }
 				temps.forEach(services.temps::remove)
 				// The folders it went to that are not written yet, written.
 				services.recents.flush(clock())
@@ -614,7 +620,7 @@ class Session(
 				val unwanted =
 					stops.guarded {
 						running[task] = stop
-						asked.remove(task)
+						asked.remove(task) || closed
 					}
 
 				if (unwanted)
@@ -663,6 +669,7 @@ class Session(
 				is Effect.Run -> Task.Running(asking.job)
 				is Effect.ListPlace -> Task.Listing(asking.placed)
 				is Effect.Make -> Task.carrying(asking.change)
+				is Effect.Erase -> Task.Deleting(asking.erasing)
 				else -> null
 			}?.let {
 				stops.guarded {

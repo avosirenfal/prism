@@ -766,9 +766,22 @@ What takes a move back says how much was copied to make it (`Change.Relocate.car
 it is answered nothing is done, and the move is still there to undo. A rename, a small move and a copy (which is
 undone by the trash) are taken back at once.
 
-The move is not the window's. It is begun for whichever window asked, and finished though that window is closed,
-and though every window is: a prism with no window left stays until it is done (`Unfinished`). Closing a window stops
-the commands it was waiting on, and not this. With no window, nothing shows it, and nothing can stop it.
+Trashing, putting back and deleting for good are shown the same way, by the same modal after the same moment
+("Moving 12 items to the trash…", "Deleting “Album”…", "Emptying the trash…"), with how many entries are done of how
+many (deleting counts what the folders hold first) and which is next, and are stopped the same way: between one entry
+and the next. Stopped, what went to the trash is put back by an undo; what was deleted is gone, and the rest is as it
+was.
+
+One thing does all of it (`Stoppable`, browser/source.kt): it runs the work, tells whoever watches how far it has
+come, and stops it. A stop marks the work stopped, which it looks at between entries and between pieces of a file,
+and interrupts the thread it is on, which ends a read or a write that is waiting on a slow drive or a server that
+has gone quiet: Cancel does not wait for what may never come. What is tidied up after a stop (the half of a file
+that was copied, removed) is not interrupted. What the system does in one call that cannot be interrupted (a rename,
+one file's removal) is finished first, which is a moment.
+
+The work is its window's. Closing the window is pressing Cancel: every move, copy, trashing and deletion begun from
+it is stopped, each entry left where it was or where it was going, and prism waits for that before it ends
+(`Unfinished`). A file being written by a paste is still written whole.
 
 ## Paste as file
 

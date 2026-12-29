@@ -127,7 +127,7 @@ class DiskTest {
 		// Something of the same name made meanwhile: putting back would replace it, so it is refused.
 		notes.writeText("newer")
 		assertEquals(
-			ChangeResult.Failed("“notes.md” already exists here."),
+			ChangeResult.Partly(null, "“notes.md” already exists here."),
 			disk.make(back),
 		)
 		assertEquals("newer", notes.readText())
@@ -142,7 +142,7 @@ class DiskTest {
 		assertFalse(bin.resolve("info/notes.md.trashinfo").exists())
 		// Gone from the trash meanwhile: said so.
 		assertEquals(
-			ChangeResult.Failed("“notes.md” is no longer in the trash."),
+			ChangeResult.Partly(null, "“notes.md” is no longer in the trash."),
 			disk.make(back),
 		)
 	}

@@ -455,7 +455,7 @@ class HaulingTest {
 	}
 
 	@Test
-	fun aMoveUnderWayIsStoppedFromItsWindowAndNotByItsWindowClosing() {
+	fun aMoveUnderWayIsStoppedFromItsWindow_AndByItsWindowClosing() {
 		val album = album()
 		val into = work.resolve("Into").createDirectories()
 		val real = disk
@@ -521,7 +521,7 @@ class HaulingTest {
 			}
 		}
 
-		// Its window closed, it is not stopped, and is finished.
+		// Its window closed, it is stopped, as by its button; and what waits for prism's work to end waits for it.
 		held().let { (slow, begun, ending) ->
 			val services = Services(slow, unfinished = Unfinished())
 			val window = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -530,11 +530,10 @@ class HaulingTest {
 			assertTrue(begun.await(10, TimeUnit.SECONDS))
 			window.cancel()
 			runBlocking { withTimeout(10_000) { window.coroutineContext.job.join() } }
-			assertFalse(ending.second.get())
-			ending.first.countDown()
 			runBlocking { withTimeout(10_000) { services.unfinished.none.first { it } } }
-			assertFalse(album.exists())
-			assertEquals("one", into.resolve("Album/one.txt").readText())
+			assertTrue(ending.second.get())
+			assertEquals("one", album.resolve("one.txt").readText())
+			assertFalse(into.resolve("Album").exists())
 		}
 	}
 }

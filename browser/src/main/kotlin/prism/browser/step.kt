@@ -674,9 +674,13 @@ private fun noticed(state: BrowserState, notice: Notice, event: BrowserEvent): S
 		BrowserEvent.Confirmed ->
 			when (notice) {
 				is Notice.Replace -> state.finished(listOf(notice.path))
+				// Shown as under way until it is done, as files carried are, and stopped as they are.
 				is Notice.ConfirmErase ->
 					Step(
-						state.copy(notice = null),
+						state.copy(
+							notice = null,
+							running = (state.running + Work(Task.Deleting(notice.erasing))).toPersistentList(),
+						),
 						listOf(Effect.Erase(notice.erasing)).toPersistentList(),
 					)
 				is Notice.NotFound, is Notice.NotAFolder, is Notice.Trouble, is Notice.NoFolder ->
@@ -1654,18 +1658,25 @@ private fun answered(state: BrowserState, answer: Answer): Step =
 		is Answer.Changed -> state.changed(answer.change, answer.result, answer.doing)
 		// Gone for good: whatever is shown read again, and where something could not be, why.
 		is Answer.Erased ->
-			state.reread().let {
-				Step(
-					it.state.copy(
-						notice =
-							answer.failed?.let { why ->
-								Notice.Failed("Couldn't delete ${erasedOf(answer.erasing)}", why)
-							}
-								?: it.state.notice,
-					),
-					it.effects,
-				)
-			}
+			state
+				.copy(
+					running =
+						state.running
+							.filterNot { it.task == Task.Deleting(answer.erasing) }
+							.toPersistentList(),
+				).reread()
+				.let {
+					Step(
+						it.state.copy(
+							notice =
+								answer.failed?.let { why ->
+									Notice.Failed("Couldn't delete ${erasedOf(answer.erasing)}", why)
+								}
+									?: it.state.notice,
+						),
+						it.effects,
+					)
+				}
 		is Answer.TrashRead ->
 			if (state.inTrash)
 				Step(state.arrived(answer.read))

@@ -1153,43 +1153,82 @@ sealed interface Task {
 	}
 
 	/**
-	 * Files being moved or copied, which takes as long as there is to carry where they go to another volume. Unlike a
-	 * command, it is not the window's: begun, it goes on though the window is closed, and ends only when stopped.
+	 * Files being moved, copied, trashed or put back, which takes as long as there is of them. Like a command, it is
+	 * its window's: stopped where the window is closed, as by its button, each entry left where it was or where it
+	 * was going.
 	 */
 	data class Carrying(
 		val change: Change,
 		override val label: String,
 	) : Task
 
+	/** Files being deleted for good: its window's too, and stopped with it; what is gone by then is gone. */
+	data class Deleting(
+		val erasing: Erasing,
+	) : Task {
+		override val label: String
+			get() =
+				when (erasing) {
+					Erasing.Everything -> "Emptying the trash"
+					is Erasing.Files, is Erasing.FromTrash -> "Deleting ${erasedOf(erasing)}"
+				}
+	}
+
 	companion object {
-		/** The task making [change] is, where it is one that is shown and can be stopped: a move, or a copy. */
+		/**
+		 * The task making [change] is, where it is one that may take long, and so is shown and can be stopped: files
+		 * moved, copied, trashed or put back. The rest are done at once.
+		 */
 		fun carrying(change: Change): Carrying? =
 			when (change) {
 				is Change.Move -> "Moving ${countOf(change.sources)}"
 				is Change.Relocate -> "Moving ${countOf(change.moves.map { it.from })}"
 				is Change.Copy -> "Copying ${countOf(change.sources)}"
-				is Change.Rename, is Change.Trash, is Change.PutBack, is Change.MakeFolder,
-				is Change.RemoveFolder, is Change.MakeFile, is Change.RemoveFile, is Change.Pasted,
-				is Change.Link,
+				is Change.Trash -> "Moving ${countOf(change.paths)} to the trash"
+				is Change.PutBack -> "Putting back ${countOf(change.originals)}"
+				is Change.Rename, is Change.MakeFolder, is Change.RemoveFolder, is Change.MakeFile,
+				is Change.RemoveFile, is Change.Pasted, is Change.Link,
 				-> null
 			}?.let { Carrying(change, it) }
 	}
 }
 
-/** How far files being carried to another volume have come. */
+/** How far work on files has come. */
 @Immutable
 sealed interface Progress {
-	/** What there is to carry is being counted. */
+	/** What there is to do is being counted. */
 	data object Measuring : Progress
+
+	/** How far along it is, and what it is at now. */
+	sealed interface Along : Progress {
+		/** What is being carried or deleted now, by its name. */
+		val name: String
+
+		/** The share of it done, from none to all. */
+		val fraction: Float
+	}
+
+	/** [done] of [of] entries are trashed, put back or deleted, and the one called [name] is next. */
+	data class Counted(
+		val done: Int,
+		val of: Int,
+		override val name: String,
+	) : Along {
+		override val fraction: Float
+			get() =
+				if (of <= 0)
+					1f
+				else
+					(done.toFloat() / of).coerceIn(0f, 1f)
+	}
 
 	/** [done] bytes of [of] are where they are going, and the file called [name] is being carried now. */
 	data class Carried(
 		val done: Long,
 		val of: Long,
-		val name: String,
-	) : Progress {
-		/** The share of it done, from none to all. */
-		val fraction: Float
+		override val name: String,
+	) : Along {
+		override val fraction: Float
 			get() =
 				if (of <= 0)
 					1f
