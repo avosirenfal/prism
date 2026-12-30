@@ -21,13 +21,13 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readLines
-import prime.linux.rename
-import prime.linux.RenameFlags
-import prime.linux.Errno
 import prime.linux.AtFlags
+import prime.linux.Errno
 import prime.linux.Fd
 import prime.linux.Mounts
+import prime.linux.RenameFlags
 import prime.linux.Sys
+import prime.linux.rename
 import prime.linux.statx
 import prime.linux.uid
 import prime.platform.Mount
@@ -214,7 +214,13 @@ class FreedesktopTrash(
 		// is written over.
 		when (
 			val moved =
-				rename(Fd.CWD, kept.toString(), Fd.CWD, entry.original.toString(), RenameFlags.NO_REPLACE)
+				rename(
+					Fd.CWD,
+					kept.toString(),
+					Fd.CWD,
+					entry.original.toString(),
+					RenameFlags.NO_REPLACE,
+				)
 		) {
 			is Sys.Ok -> Unit
 			is Sys.Failed ->

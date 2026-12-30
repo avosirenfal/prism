@@ -7,8 +7,6 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import prime.coroutines.Beat
 import prime.coroutines.Lanes
 import prime.coroutines.Pool
@@ -56,14 +54,15 @@ sealed interface Unreached {
 	 * This as it is with [standing] what is silent now: the same with its numbers as they are; or nothing, where
 	 * what it was for want of has answered, and the read is worth asking again.
 	 */
-	fun now(standing: Map<Lane, Silent>): Unreached? =
+	fun now(standing: Map<Lane, Silent>, full: Boolean): Unreached? =
 		when (this) {
 			is Quiet -> standing[lane]?.let { copy(silent = it) }
-			// A thread has come free once fewer are held than were.
+			// Over as soon as there is a thread to read with, whatever is still held; and with nothing held.
 			is Crowded ->
 				standing
-					.takeIf { held -> held.isNotEmpty() && held.values.sumOf { it.calls } >= by.values.sumOf { it.calls } }
-					?.let { Crowded(it.toPersistentMap()) }
+					.takeIf {
+						full && it.isNotEmpty()
+					}?.let { Crowded(it.toPersistentMap()) }
 		}
 }
 
@@ -78,13 +77,16 @@ class Reach(
 	/** Where the file systems of other machines are mounted, read without touching any of them. */
 	private val remote: () -> List<Path> = ::remoteMounts,
 ) : AutoCloseable {
-	private val lanes = Lanes<Lane>(pool.waiting, patience, full = { pool.waitingNow >= pool.most })
+	private val lanes = Lanes<Lane>(pool.waiting, patience, full = ::full)
 
 	/** What is silent now, and how much is waiting on each. */
 	val standing: Flow<Map<Lane, Silent>> get() = lanes.standing
 
-	/** [why] as it comes to be: each time it differs, and nothing once it is over, after which nothing more. */
-	fun following(why: Unreached): Flow<Unreached?> = lanes.standing.map(why::now).distinctUntilChanged()
+	/** [why] as it is with [standing] what is silent: nothing, once it is over ([Unreached.now]). */
+	fun now(why: Unreached, standing: Map<Lane, Silent>): Unreached? =
+		why.now(standing, full())
+
+	private fun full(): Boolean = pool.waitingNow >= pool.most
 
 	private val mounted = AtomicReference(Mounted(emptyList(), read = Long.MIN_VALUE))
 
@@ -96,38 +98,47 @@ class Reach(
 	/** What [path] is asked through: the remote mount it is under, by its name alone, or its own folder. */
 	fun laneOf(path: Path): Lane {
 		val now = System.nanoTime()
+		val last = mounted.get()
 
+		// Read again a second on at the soonest: what is mounted changes rarely, and is asked on every read. Read by
+		// whoever finds it old, and by nobody else meanwhile.
 		val table =
-			mounted.updateAndGet {
-				// Read again a second on at the soonest: what is mounted changes rarely, and is asked on every read.
-				if (now - it.read < REREAD_NANOS && it.read != Long.MIN_VALUE)
-					it
-				else
-					Mounted(remote().sortedByDescending { at -> at.nameCount }, now)
-			}
+			if (now - last.read < REREAD_NANOS && last.read != Long.MIN_VALUE)
+				last
+			else
+				Mounted(
+					remote().sortedByDescending { at ->
+						at.nameCount
+					},
+					now,
+				).also { mounted.set(it) }
 
-		return table.remote.firstOrNull(path::startsWith)?.let(Lane::Mount) ?: Lane.Folder(path)
+		val whole = path.toAbsolutePath().normalize()
+
+		return table.remote.firstOrNull(whole::startsWith)?.let(Lane::Mount)
+			?: Lane.Folder(whole)
 	}
 
 	/** What [work] reads of [path], or why it was not waited for. */
-	suspend fun <T> read(path: Path, work: (Beat) -> T): Asked<T> = asked(lanes.ask(laneOf(path), work))
+	suspend fun <T> read(path: Path, work: (Beat) -> T): Asked<T> =
+		asked(lanes.ask(laneOf(path), work))
 
 	/**
-	 * [work], which changes what is at [paths], done, and waited for however long it takes; or not begun, where what
-	 * one of them is on is not answering.
+	 * [work], which changes what is at [paths], done, and waited for however long it takes; or not begun, where one
+	 * of them is on another machine that is not answering. It is not itself counted as silence, however long it
+	 * takes: a large file is long in the writing and says nothing meanwhile, and nothing is to take that for a
+	 * share that has gone. A change that does wait on one that has is found so by the next read there.
 	 */
 	suspend fun <T> changing(paths: List<Path>, work: suspend () -> T): Asked<T> =
 		paths
+			.asSequence()
 			.map(::laneOf)
+			.filterIsInstance<Lane.Mount>()
 			.distinct()
-			.fold(suspend { Asked.Did(work()) as Asked<T> }) { inner, lane ->
-				suspend {
-					when (val reached = asked(lanes.during(lane) { inner() })) {
-						is Asked.Did -> reached.value
-						is Asked.Not -> reached
-					}
-				}
-			}()
+			.firstNotNullOfOrNull { lane ->
+				lanes.silentOn(lane)?.let { Unreached.Quiet(lane, it) }
+			}?.let { Asked.Not(it) }
+			?: Asked.Did(work())
 
 	private fun <T> asked(reached: Reached<Lane, T>): Asked<T> =
 		when (reached) {
@@ -160,14 +171,34 @@ class Reach(
 	}
 }
 
-/** The kinds of file system that are another machine's, or a program's that may be asking one. */
+/**
+ * The kinds of file system that are another machine's, or a program's that may be asking one (FUSE; but not
+ * `fuseblk`, which is a disk of this machine read by a program: a stick in NTFS).
+ */
 private val REMOTE =
-	setOf("nfs", "nfs4", "cifs", "smb3", "smbfs", "9p", "ceph", "glusterfs", "davfs", "afs", "ncpfs")
+	setOf(
+		"nfs",
+		"nfs4",
+		"cifs",
+		"smb3",
+		"smbfs",
+		"9p",
+		"ceph",
+		"glusterfs",
+		"davfs",
+		"afs",
+		"ncpfs",
+	)
 
 /** Where they are mounted here, as the kernel's own list says, which asks nothing of them. */
 private fun remoteMounts(): List<Path> =
 	if (Os.current == Os.Linux)
-		Mounts.current().filter { it.type in REMOTE || it.type.startsWith("fuse") }.map { it.at }
+		Mounts
+			.current()
+			.filter {
+				it.type in REMOTE ||
+					(it.type.startsWith("fuse") && it.type != "fuseblk")
+			}.map { it.at }
 	else
 		emptyList()
 
@@ -181,12 +212,19 @@ fun saidOf(why: Unreached): Pair<String, String> =
 			"Everything prism reads with is waiting" to
 				why.by.entries
 					.sortedByDescending { it.value.calls }
-					.joinToString("\n") { (lane, silent) -> "“${lane.title}” (${lane.at}): ${waiting(silent)}" } +
+					.joinToString(
+						"\n",
+					) { (lane, silent) -> "“${lane.title}” (${lane.at}): ${waiting(silent)}" } +
 				"\nNothing more can be read until one of them answers."
 	}
 
 private fun waiting(silent: Silent): String =
-	(if (silent.calls == 1) "1 request has" else "${silent.calls} requests have") +
+	(
+		if (silent.calls == 1)
+			"1 request has"
+		else
+			"${silent.calls} requests have"
+	) +
 		" been waiting on it for ${lasting(silent.since)}"
 
 private fun lasting(time: Duration): String =

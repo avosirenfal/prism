@@ -1,6 +1,5 @@
 package prism.app
 
-import prism.browser.Uring
 import java.io.BufferedOutputStream
 import java.io.FileDescriptor
 import java.io.FileOutputStream
@@ -12,6 +11,7 @@ import prime.cli.execute
 import prime.concurrent.Published
 import prime.linux.freedMemoryGivenBack
 import prime.platform.Os
+import prism.browser.Uring
 
 /**
  * The command line: every command, in its category, in the order `prism --help` lists them. `prism` with no command

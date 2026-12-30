@@ -345,6 +345,7 @@ internal class Windows(
 					// (agent.kt), and so does logging in.
 					if (Os.current == Os.MacOS) {
 						Report.say("macOS asked prism to quit: ending")
+						runBlocking { ended() }
 						exitProcess(0)
 					}
 
@@ -488,6 +489,7 @@ internal class Windows(
 						}
 						launch {
 							stopping.await()
+							ended()
 							exitApplication()
 						}
 						// A prism with no window open holds less: the heap's slack, and the pictures (resting.kt).
@@ -506,17 +508,17 @@ internal class Windows(
 								// not for ever: what is stopped ends in moments, unless the system has it waiting on a
 								// drive or a server that does not answer, which nothing can call back. That is said,
 								// and prism ends, which is what ends it.
-								withTimeoutOrNull(SETTLED_WITHIN) { Unfinished.SHARED.none.first { it } }
-									?: Report
-										.say(
-											"ended with work on the disk still not answered after " +
-												"$SETTLED_WITHIN: a drive or a server is not answering",
-										).also { Unfinished.SHARED.abandon() }
+								if (!Unfinished.SHARED.settled(SETTLED_WITHIN))
+									Report.say(
+										"work on the disk still not answered after $SETTLED_WITHIN: a drive or a " +
+											"server is not answering",
+									)
 								// What this prism copied is pasted from this prism: it stays, with no window,
 								// until the clipboard is another's, or long enough for it to have been pasted.
 								withTimeoutOrNull(CLIPBOARD_KEPT) {
 									SystemClipboard.offering.first { !it }
 								}
+								ended()
 								exitApplication()
 							}
 					}
@@ -678,6 +680,20 @@ internal fun opened(
 }
 
 /** What another prism ran for this one, said as this one's own: its errors on standard error, the rest its outcome. */
+private val ENDED_WITHIN = 30.seconds
+
+/**
+ * What is still being done to the disk ended, as prism ends, whichever way it came to: cancelled, which leaves each
+ * entry where it was or where it was going, and waited for while it removes the half of a file it had written. Not
+ * for ever: what waits on a drive or a server that does not answer is left to the process's end.
+ */
+private suspend fun ended() {
+	if (!Unfinished.SHARED.ended(ENDED_WITHIN))
+		Report.say(
+			"ended with work on the disk still not answered: a drive or a server is not answering",
+		)
+}
+
 private fun printed(ran: Ran): Outcome {
 	if (ran.err.isNotEmpty())
 		System.err.println(ran.err)

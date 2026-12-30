@@ -794,8 +794,10 @@ of them stopped when the window closes. Work that begins as the window closes is
 moment between at which one goes on. A file being written by a paste is still written whole.
 
 prism, its last window closed, waits for that work to end before it ends itself (`Unfinished`), for half a minute at
-most. What is stopped ends in moments, unless the system has it waiting on a drive or a server that does not answer,
-which nothing in a process can call back; then prism says so on standard error, cancels what is left, and ends.
+most. However prism comes to end (its last window closed, the daemon stopped, macOS asking it to quit), what is still
+being done is cancelled first and given as long again to leave each entry whole. What is stopped ends in moments,
+unless the system has it waiting on a drive or a server that does not answer, which nothing in a process can call
+back; then prism says so on standard error and ends.
 
 What is put back from the trash is moved by a call that the kernel refuses where something is already there
 (`renameat2` with `RENAME_NOREPLACE`), so a file made at that name between prism's look and its move is never written

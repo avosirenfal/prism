@@ -12,23 +12,23 @@ import java.time.Instant
 import kotlin.io.path.name
 import prime.coroutines.attempted
 import prime.coroutines.or
-import prime.platform.Os
-import prime.platform.Stat
-import prime.linux.statxInto
-import prime.linux.statOf
-import prime.linux.Ring
 import prime.linux.AtFlags
 import prime.linux.DirentBuffer
 import prime.linux.Errno
 import prime.linux.Fd
 import prime.linux.OpenFlags
+import prime.linux.Ring
 import prime.linux.Sys
 import prime.linux.close
 import prime.linux.openat
+import prime.linux.statOf
 import prime.linux.statx
+import prime.linux.statxInto
 import prime.macos.FOLDER_REFUSED
 import prime.macos.keptByMacOS
 import prime.platform.FileKind
+import prime.platform.Os
+import prime.platform.Stat
 import prism.desktop.macos.Packages
 
 /*
@@ -162,7 +162,9 @@ internal fun rowOf(entry: Path): Row? =
 /** Entries read through the JVM: every platform's, and what is used where statx(2) is not there to ask. */
 private object JvmEntries {
 	fun all(folder: Path, beat: () -> Unit = {}): List<Row> =
-		Files.newDirectoryStream(folder).use { entries -> entries.mapNotNull { one(it).also { beat() } } }
+		Files.newDirectoryStream(folder).use { entries ->
+			entries.mapNotNull { one(it).also { beat() } }
+		}
 
 	fun one(entry: Path): Row? {
 		val own =
@@ -236,14 +238,15 @@ internal object LinuxEntries {
 
 	private const val RING_ENTRIES = 256
 
+	private const val BEAT_EVERY = 64
+
+	/** What a ring that failed may yet be written into by the kernel: kept, so that it is never freed under it. */
+	private val LEFT = java.util.concurrent.ConcurrentLinkedQueue<MemorySegment>()
+
 	/** A ring to ask through, where the kernel gives one. */
 	val ASKING: () -> Ring? = { (Ring.open(RING_ENTRIES) as? Sys.Ok)?.value }
 
-	fun all(
-		folder: Path,
-		beat: () -> Unit = {},
-		asking: (() -> Ring?)? = null,
-	): List<Row> =
+	fun all(folder: Path, beat: () -> Unit = {}, asking: (() -> Ring?)? = null): List<Row> =
 		Arena.ofConfined().use { arena ->
 			val dir =
 				when (val opened = openat(Fd.CWD, folder.toString(), FOR_READING)) {
@@ -257,9 +260,10 @@ internal object LinuxEntries {
 				val buffer = DirentBuffer(arena)
 				val scratch = arena.allocate(STATX_BYTES, 8)
 				val rows = ArrayList<Row>()
-				val stats by lazy { arena.allocate(STATX_BYTES * RING_ENTRIES, 8) }
-
-				fun stats() = stats
+				// What a ring's answers are written into is not the arena's, which is freed as this returns: a ring
+				// that failed may have asked what the kernel has yet to answer, and writes it when it does.
+				val stats by lazy { Arena.ofAuto().allocate(STATX_BYTES * RING_ENTRIES, 8) }
+				var asking = asking
 
 				while (true) {
 					val length =
@@ -274,16 +278,34 @@ internal object LinuxEntries {
 					beat()
 
 					// Asked about many at a time where the kernel takes them so, once there are enough to be worth it.
-					val ring = ringed ?: asking.takeIf { counted(buffer, length) >= WORTH_A_RING }?.invoke()
+					val ring =
+						ringed ?: asking.takeIf { counted(buffer, length) >= WORTH_A_RING }?.invoke()
 
 					ringed = ring
-					if (ring == null || !asked(ring, dir, buffer, length, stats(), scratch, folder, rows))
+
+					val through =
+						ring != null && asked(ring, dir, buffer, length, stats, scratch, folder, rows, beat)
+
+					// A ring that failed is not asked again: what it was asked and has not answered is still in it.
+					if (ring != null && !through) {
+						ring.close()
+						LEFT += stats
+						ringed = null
+						asking = null
+					}
+					if (!through) {
+						var read = 0
+
 						buffer.forEach(length) { _, _, name, nameLength ->
 							// One that went between being listed and being asked about is not there.
 							read(dir, buffer.nameSegment(name, nameLength), scratch)?.let {
 								rows += rowOf(folder, buffer.nameString(name), it)
 							}
+							// On a share each is a trip there and back: a sign of life every so many.
+							if (++read % BEAT_EVERY == 0)
+								beat()
 						}
+					}
 				}
 
 				rows
@@ -315,10 +337,13 @@ internal object LinuxEntries {
 		scratch: MemorySegment,
 		folder: Path,
 		rows: MutableList<Row>,
+		beat: () -> Unit,
 	): Boolean {
 		val names = LongArray(counted(buffer, length))
 		val lengths = IntArray(names.size)
-		val came = IntArray(ring.entries)
+		// As many at once as the ring takes and there is room for the answers of.
+		val most = minOf(ring.entries, RING_ENTRIES)
+		val came = IntArray(most)
 		val found = ArrayList<Row>(names.size)
 		var at = 0
 
@@ -328,8 +353,8 @@ internal object LinuxEntries {
 			at++
 		}
 
-		for (first in names.indices step ring.entries) {
-			val count = minOf(ring.entries, names.size - first)
+		for (first in names.indices step most) {
+			val count = minOf(most, names.size - first)
 
 			val through =
 				ring.asked(
@@ -347,6 +372,7 @@ internal object LinuxEntries {
 
 			if (through is Sys.Failed)
 				return false
+			beat()
 
 			repeat(count) { index ->
 				// One that went between being listed and being asked about is not there.
@@ -357,7 +383,12 @@ internal object LinuxEntries {
 						rowOf(
 							folder,
 							buffer.nameString(names[first + index]),
-							entryOf(statOf(stats.asSlice(index * STATX_BYTES, STATX_BYTES)), dir, name, scratch),
+							entryOf(
+								statOf(stats.asSlice(index * STATX_BYTES, STATX_BYTES)),
+								dir,
+								name,
+								scratch,
+							),
 						)
 				}
 			}
@@ -380,7 +411,9 @@ internal object LinuxEntries {
 
 	/** What a row shows of the entry at [path] (a C string) under [dir]; null where it is not there. */
 	private fun read(dir: Fd, path: MemorySegment, scratch: MemorySegment): EntryRead? =
-		(statx(dir, path, ITSELF, scratch) as? Sys.Ok)?.value?.let { entryOf(it, dir, path, scratch) }
+		(statx(dir, path, ITSELF, scratch) as? Sys.Ok)?.value?.let {
+			entryOf(it, dir, path, scratch)
+		}
 
 	/** What a row shows of the entry at [path] under [dir], which is itself [own]. */
 	private fun entryOf(

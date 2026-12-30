@@ -130,8 +130,7 @@ private fun program(): Path? =
 				} catch (unfollowed: IOException) {
 					it
 				}
-			}
-			.orElse(null)
+			}.orElse(null)
 	}
 
 /**

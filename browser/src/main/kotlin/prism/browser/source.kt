@@ -1,14 +1,5 @@
 package prism.browser
 
-import prime.coroutines.whole
-import prime.coroutines.interruptibly
-import prime.coroutines.endedBy
-import prime.coroutines.Stop
-import prime.coroutines.Pool
-import prime.coroutines.or
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
-import kotlin.coroutines.cancellation.CancellationException
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -46,11 +37,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.io.path.Path
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 import kotlin.io.path.name
 import kotlin.io.path.readLines
+import kotlin.time.Duration
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.persistentListOf
@@ -59,16 +52,28 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import prime.concurrent.Guarded
+import prime.coroutines.Pool
+import prime.coroutines.Stop
+import prime.coroutines.endedBy
+import prime.coroutines.interruptibly
+import prime.coroutines.or
+import prime.coroutines.whole
 import prime.macos.EventStream
 import prime.macos.FsFlag
 import prime.platform.Os
@@ -464,8 +469,22 @@ class Unfinished {
 		}
 	}
 
-	/** Everything still being done cancelled: what prism does as it ends, having waited as long as it will. */
+	/** Everything still being done cancelled: each entry is left where it was or where it was going. */
 	fun abandon() = scope.coroutineContext.cancelChildren()
+
+	/** Whether all of it came to its end, waited for [within] at most. */
+	suspend fun settled(within: Duration): Boolean =
+		withTimeoutOrNull(within) { none.first { it } } != null
+
+	/**
+	 * All of it ended now, as prism ends: cancelled, and waited for [within] at most while it leaves each thing whole
+	 * (the half of a file removed). Whether it did.
+	 */
+	suspend fun ended(within: Duration): Boolean {
+		abandon()
+
+		return settled(within)
+	}
 
 	companion object {
 		/** This process's, every window's. */
@@ -686,6 +705,7 @@ fun Finder?.findingOf(search: Effect.Search): Finding =
  * cannot leave): nothing is taken away from under it. Not begun at all, and [refused] with why, where one of them is
  * being taken away or formatted this moment.
  */
+
 /**
  * [work], which waits on a command, done where a stop ([asked]) or a cancellation kills the command: it is given
  * who watches it, which the command tells how to end it. Stopped, it answers as the command ended; cancelled,
@@ -789,7 +809,8 @@ class JvmDisk(
 		Files.move(from, to, StandardCopyOption.ATOMIC_MOVE)
 	},
 ) : Disk {
-	override fun read(folder: Path, beat: () -> Unit): Listing.Read = listingOf(folder, beat, bulk = remote(folder))
+	override fun read(folder: Path, beat: () -> Unit): Listing.Read =
+		listingOf(folder, beat, bulk = remote(folder))
 
 	override fun entries(folder: Path, names: Set<String>): Map<String, Row?> =
 		entriesOf(folder, names)
@@ -801,11 +822,8 @@ class JvmDisk(
 	 * several stops at the first that fails, and what was trashed before it is still put back by the undo. Entries
 	 * moved or copied go one after another ([Hauling]), until one fails or [watch] stops them.
 	 */
-	override suspend fun make(
-		change: Change,
-		stop: Stop,
-		watch: Watch,
-	): ChangeResult = withContext(on) { made(change, Going(stop, watch, told)) }
+	override suspend fun make(change: Change, stop: Stop, watch: Watch): ChangeResult =
+		withContext(on) { made(change, Going(stop, watch, told)) }
 
 	private suspend fun made(change: Change, stop: Going): ChangeResult =
 		when (change) {
@@ -963,11 +981,7 @@ class JvmDisk(
 	 * What [erasing] names deleted, one after another, each with all it holds: how much there is said first, so that
 	 * how many are gone is a share of all of them, and asked before each entry whether to go on.
 	 */
-	override suspend fun erase(
-		erasing: Erasing,
-		stop: Stop,
-		watch: Watch,
-	): String? =
+	override suspend fun erase(erasing: Erasing, stop: Stop, watch: Watch): String? =
 		withContext(on) {
 			val going = Going(stop, watch, told)
 
@@ -981,10 +995,13 @@ class JvmDisk(
 			// How much there is: as the index has it, at once, where it has all of it; else counted from the disk.
 			// Stopped while it is counted, nothing is deleted and nothing failed.
 			val all =
-				doomed.map { known(it.kept) }.takeIf { each -> each.none { it == null } }?.sumOf { it ?: 0 }
+				doomed.map { known(it.kept) }.takeIf { each -> each.none { it == null } }?.sumOf {
+					it
+						?: 0
+				}
 					?: stop.unlessStopped {
 						going.tell(now = true) { Progress.Measuring }
-						interruptibly { doomed.sumOf { counted(it.kept) } }
+						interruptibly { doomed.sumOf { counted(it.kept) { going.stopped } } }
 					}
 					?: return@withContext null
 
@@ -1160,13 +1177,21 @@ internal class Going(
 	 */
 	suspend fun <S, T : Any> through(items: List<S>, one: suspend (S) -> T?): Went<T> =
 		items.fold(Went()) { went, item ->
+			// Cancelled, it goes no further, though nothing it does to one entry waits to be told so.
+			currentCoroutineContext().ensureActive()
 			when {
 				went.ended != null -> went
 				stop.asked -> went.copy(ended = Ended.Stopped)
 				else ->
 					when (val made = tried { one(item) }) {
 						is Tried.Failed ->
-							went.copy(ended = if (stop.asked) Ended.Stopped else Ended.Failed(made.why))
+							went.copy(
+								ended =
+									if (stop.asked)
+										Ended.Stopped
+									else
+										Ended.Failed(made.why),
+							)
 						is Tried.Did ->
 							made.value?.let { went.copy(went = went.went.adding(it)) }
 								?: went.copy(ended = Ended.Stopped)
@@ -1207,9 +1232,9 @@ private class Doomed(
 )
 
 /** How many entries are at and under [path]; one, where it cannot be read (it is tried all the same, and says why). */
-private fun counted(path: Path): Int =
+private fun counted(path: Path, stopped: () -> Boolean): Int =
 	try {
-		Files.walk(path).use { it.count().toInt() }
+		Files.walk(path).use { all -> all.takeWhile { !stopped() }.count().toInt() }
 	} catch (unreadable: IOException) {
 		1
 	} catch (unreadable: java.io.UncheckedIOException) {
@@ -1232,7 +1257,7 @@ private class Hauling(
 	// How large each source is, read once anything is to be copied: one moved by then is gone, and counts for nothing.
 	private val sizes: Map<Path, Long> by lazy {
 		stop.tell(now = true) { Progress.Measuring }
-		sources.associateWith(::measured)
+		sources.associateWith { measured(it) { stop.stopped } }
 	}
 
 	// How much of it all is before each source.
@@ -1352,6 +1377,9 @@ private class Hauling(
 		// Whether what is at the target is this copy's: only what it made is ever removed.
 		val made = AtomicBoolean(false)
 
+		// Whether how the copy ended was seen to: come to its end, or cleared for having failed or been cancelled.
+		val dealt = AtomicBoolean(false)
+
 		suspend fun cleared(because: IOException?) =
 			whole {
 				if (made.get())
@@ -1360,70 +1388,80 @@ private class Hauling(
 
 		val poured =
 			try {
-				stop.stop.unlessStopped {
-					interruptibly {
-					Files.walkFileTree(
-						source,
-						object : SimpleFileVisitor<Path>() {
-							override fun preVisitDirectory(
-								dir: Path,
-								read: BasicFileAttributes,
-							): FileVisitResult {
-								if (stop.stopped)
-									return FileVisitResult.TERMINATE
+				stop.stop
+					.unlessStopped {
+						interruptibly {
+							Files.walkFileTree(
+								source,
+								object : SimpleFileVisitor<Path>() {
+									override fun preVisitDirectory(
+										dir: Path,
+										read: BasicFileAttributes,
+									): FileVisitResult {
+										if (stop.stopped)
+											return FileVisitResult.TERMINATE
 
-								Files.createDirectory(at(dir))
-						if (dir == source)
-							made.set(true)
-								// Each source is told of as it is begun, however lately the last was.
-								if (dir == source)
-									tell(dir, 0, now = true)
+										Files.createDirectory(at(dir))
+										if (dir == source)
+											made.set(true)
+										// Each source is told of as it is begun, however lately the last was.
+										if (dir == source)
+											tell(dir, 0, now = true)
 
-								return FileVisitResult.CONTINUE
-							}
-
-							override fun visitFile(file: Path, read: BasicFileAttributes): FileVisitResult {
-								if (stop.stopped)
-									return FileVisitResult.TERMINATE
-
-								tell(file, 0, now = file == source)
-								if (read.isRegularFile)
-									poured(file, at(file), flushing, { made.set(made.get() || file == source) }) {
-										tell(file, it)
+										return FileVisitResult.CONTINUE
 									}
-								else
-									Files
-										.copy(
-											file,
-											at(file),
-											StandardCopyOption.COPY_ATTRIBUTES,
-											LinkOption.NOFOLLOW_LINKS,
-										).also { made.set(made.get() || file == source) }
 
-								return going()
-							}
+									override fun visitFile(file: Path, read: BasicFileAttributes): FileVisitResult {
+										if (stop.stopped)
+											return FileVisitResult.TERMINATE
 
-							// A folder is given what its source had once it is full: before, it could not be written into
-							// where its source cannot, and each entry made in it would change its date.
-							override fun postVisitDirectory(dir: Path, failed: IOException?): FileVisitResult {
-								if (failed != null)
-									throw failed
-								attributed(dir, at(dir))
+										tell(file, 0, now = file == source)
+										if (read.isRegularFile)
+											poured(file, at(file), flushing, { made.set(made.get() || file == source) }) {
+												tell(file, it)
+											}
+										else
+											Files
+												.copy(
+													file,
+													at(file),
+													StandardCopyOption.COPY_ATTRIBUTES,
+													LinkOption.NOFOLLOW_LINKS,
+												).also { made.set(made.get() || file == source) }
 
-								return going()
-							}
-						},
-					)
+										return going()
+									}
 
-						!stop.stopped
-					}
-				}
+									// A folder is given what its source had once it is full: before, it could not be written into
+									// where its source cannot, and each entry made in it would change its date.
+									override fun postVisitDirectory(
+										dir: Path,
+										failed: IOException?,
+									): FileVisitResult {
+										if (failed != null)
+											throw failed
+										attributed(dir, at(dir))
+
+										return going()
+									}
+								},
+							)
+
+							!stop.stopped
+						}
+					}.also { dealt.set(true) }
 			} catch (failed: IOException) {
+				dealt.set(true)
 				cleared(failed)
 				throw failed
 			} catch (cancelled: CancellationException) {
+				dealt.set(true)
 				cleared(null)
 				throw cancelled
+			} finally {
+				// Whatever else ended it (refused by the system's own guard, a mistake of prism's): no half of it left.
+				if (!dealt.get())
+					cleared(null)
 			}
 
 		if (poured != true)
@@ -1555,7 +1593,7 @@ private fun largestOver(path: Path, most: Long): Pair<Path, Long>? =
 	}
 
 /** How many bytes the files at and under [path] hold; what cannot be read, or is gone, counts for nothing. */
-private fun measured(path: Path): Long {
+private fun measured(path: Path, stopped: () -> Boolean): Long {
 	val bytes = AtomicLong(0)
 
 	try {
@@ -1566,7 +1604,10 @@ private fun measured(path: Path): Long {
 					if (read.isRegularFile)
 						bytes.addAndGet(read.size())
 
-					return FileVisitResult.CONTINUE
+					return if (stopped())
+						FileVisitResult.TERMINATE
+					else
+						FileVisitResult.CONTINUE
 				}
 
 				override fun visitFileFailed(file: Path, failed: IOException): FileVisitResult =

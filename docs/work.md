@@ -122,13 +122,17 @@ whole of the rule, and it is why the message cannot be left up by mistake: what 
 times out and cleared when something notices, it is *worked out*, by one thread that does nothing else, from the
 reads in flight and the clock. When the stuck read returns, however much later and however it ends, the next
 working-out finds nothing silent, and the window, which has been following that, reads the folder again
-(`Session.followed`, `Answer.Stood`). The read that was given up on answers to nobody; its result is dropped.
+(`Answer.Stood`). The window does not remember that it was told so either: for as long as the
+message is what it shows, what it shows is compared with what is silent whenever either changes. The read that was given up on answers to nobody; its result is dropped.
 
-Changes (a copy into the share) are counted the same but never given up on, since a write abandoned is a write that
-may still happen unseen. One is not begun where its share is silent, and says why.
+A change (a copy into the share) is not begun where its share is silent, and says why. It is not itself timed:
+a large file is long in the writing and gives no sign meanwhile, and that must not be taken for a share that has
+gone (which would have a long copy into Downloads say that Downloads is not answering). A change that does come to
+wait on a dead share is found out by the next read there.
 
-If every waiting thread is held by shares that do not answer, a read that cannot begin says so in the same place:
-**Everything prism reads with is waiting**, with each share, where it is mounted, and how many requests it holds.
+If every waiting thread is held, and some by shares that do not answer, a read that cannot begin says so in the
+same place: **Everything prism reads with is waiting**, with each share, where it is mounted, and how many requests
+it holds. That is over as soon as a thread is free, whatever is still silent.
 
 Two limits, plainly. A link from a local folder into a dead share is not known to lead there until it is followed,
 so that read is counted against the local folder, which then is the one said not to answer; other local folders are

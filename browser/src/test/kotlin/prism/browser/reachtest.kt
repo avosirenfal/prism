@@ -86,7 +86,9 @@ class ReachTest {
 			// Gone into, it is waited for, given up on, and said to be not answering.
 			session.send(BrowserEvent.Opened(nas))
 
-			val quiet = (session.shows { it is Listing.Unreached }.listing as Listing.Unreached).why
+			val quiet =
+				(session.shows { it is Listing.Unreached }.listing as Listing.Unreached)
+					.why
 
 			assertEquals(Lane.Mount(nas), (quiet as Unreached.Quiet).lane)
 			assertEquals("“nas” is not answering", saidOf(quiet).first)
@@ -101,7 +103,12 @@ class ReachTest {
 			session.send(BrowserEvent.Opened(local))
 			assertEquals(
 				listOf("b.txt"),
-				(session.shows { it is Listing.Shown }.listing as Listing.Shown).entries.map { it.name },
+				(
+					session
+						.shows {
+							it is Listing.Shown
+						}.listing as Listing.Shown
+				).entries.map { it.name },
 			)
 
 			// Back in the share, and the server back: it is shown, nobody having asked again.
@@ -110,7 +117,12 @@ class ReachTest {
 			disk.released.countDown()
 			assertEquals(
 				setOf("a.txt", "films"),
-				(session.shows { it is Listing.Shown }.listing as Listing.Shown).entries.map { it.name }.toSet(),
+				(
+					session
+						.shows {
+							it is Listing.Shown
+						}.listing as Listing.Shown
+				).entries.map { it.name }.toSet(),
 			)
 			// What the read given up on answered, when at last it did, went nowhere.
 			assertEquals(nas, session.state.value.folder)
@@ -137,18 +149,89 @@ class ReachTest {
 			).state.copy(listing = Listing.Unreached(was))
 
 		// What is waiting changes: said.
-		assertEquals(Listing.Unreached(more), step(state, Answer.Stood(was, more)).state.listing)
+		assertEquals(
+			Listing.Unreached(more),
+			step(state, Answer.Stood(was, more)).state.listing,
+		)
 		// It answers: the folder is read again.
-		assertEquals(persistentListOf<Effect>(Effect.Read(work)), step(state, Answer.Stood(was, null)).effects)
+		assertEquals(
+			persistentListOf<Effect>(Effect.Read(work)),
+			step(state, Answer.Stood(was, null)).effects,
+		)
 		// Of something no longer shown, nothing comes.
 		assertEquals(Step(state), step(state, Answer.Stood(more, null)))
 
 		// What it was is worked out from what is silent now, and from nothing else.
-		assertEquals(more, was.now(mapOf(nas to more.silent)))
-		assertNull(was.now(emptyMap()))
-		assertNull(was.now(mapOf(Lane.Folder(work) to more.silent)))
+		assertEquals(more, was.now(mapOf(nas to more.silent), full = false))
+		assertNull(was.now(emptyMap(), full = true))
+		assertNull(was.now(mapOf(Lane.Folder(work) to more.silent), full = true))
 		assertInstanceOf(Lane.Folder::class.java, Reach(remote = { emptyList() }).laneOf(work))
-		assertTrue(saidOf(Unreached.Crowded(kotlinx.collections.immutable.persistentMapOf(nas to more.silent))).second
-			.contains("3 requests have been waiting on it for 0 s"))
+
+		// With every thread held: over as soon as there is one to read with, whatever is still silent.
+		val crowded =
+			Unreached.Crowded(
+				kotlinx.collections.immutable.persistentMapOf(nas to more.silent),
+			)
+
+		assertEquals(crowded, crowded.now(mapOf(nas to more.silent), full = true))
+		assertNull(crowded.now(mapOf(nas to more.silent), full = false))
+		assertNull(crowded.now(emptyMap(), full = true))
+		assertTrue(
+			saidOf(crowded).second.contains("3 requests have been waiting on it for 0 s"),
+		)
 	}
+
+	@Test
+	fun aChangeThatIsLongInTheMakingIsNoSilence_AndOneIsNotBegunWhereAShareIsSilent() =
+		runBlocking<Unit> {
+			val nas = work.resolve("nas").createDirectories()
+			val local = work.resolve("local").createDirectories()
+			val pool = Pool(cores = 4, most = 8)
+			val reach = Reach(pool, patience = 100.milliseconds, remote = { listOf(nas) })
+
+			try {
+				// Many times as long as a read may say nothing, to a folder of this machine and to the share alike.
+				val did =
+					reach.changing((0 until 5000).map { local.resolve("file-$it") } + nas.resolve("x")) {
+						kotlinx.coroutines.delay(600)
+						assertEquals(emptyMap<Lane, Silent>(), reach.standing.first())
+						"done"
+					}
+
+				assertEquals(Reach.Asked.Did("done"), did)
+				assertInstanceOf(Reach.Asked.Did::class.java, reach.read(local) { "read" })
+				assertInstanceOf(Reach.Asked.Did::class.java, reach.read(nas) { "read" })
+
+				// The share gone silent: a read of it held, and given up on.
+				val held = java.util.concurrent.CountDownLatch(1)
+
+				val gone =
+					reach.read(nas) {
+						while (held.count > 0)
+							try {
+								held.await()
+							} catch (interrupted: InterruptedException) {
+								// A hard mount is not interrupted.
+							}
+					}
+
+				assertInstanceOf(Reach.Asked.Not::class.java, gone)
+				// A change there is not begun; one elsewhere is made.
+				assertInstanceOf(
+					Reach.Asked.Not::class.java,
+					reach.changing(
+						listOf(nas.resolve("x")),
+					) {
+						error("begun")
+					},
+				)
+				assertEquals(Reach.Asked.Did(1), reach.changing(listOf(local.resolve("x"))) { 1 })
+				held.countDown()
+				withTimeout(10_000) { reach.standing.first { it.isEmpty() } }
+				assertEquals(Reach.Asked.Did(2), reach.changing(listOf(nas.resolve("x"))) { 2 })
+			} finally {
+				reach.close()
+				pool.close()
+			}
+		}
 }

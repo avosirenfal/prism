@@ -119,8 +119,7 @@ object SkiaPictures : Pictures {
 	 * What [read] reads, or null where Skia cannot: it throws for a file it cannot map (gone since it was asked of)
 	 * and for what is no picture it knows, and nothing else here is expected to fail.
 	 */
-	private inline fun <T> reading(read: () -> T?): T? =
-		attempted(read).or { null }
+	private inline fun <T> reading(read: () -> T?): T? = attempted(read).or { null }
 
 	/**
 	 * [pixels], which are a picture as its file holds it, the way up [origin] says it is (a photograph taken with the

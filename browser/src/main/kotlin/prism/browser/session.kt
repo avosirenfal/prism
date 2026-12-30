@@ -15,7 +15,10 @@ import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST
 import kotlinx.coroutines.channels.Channel
@@ -27,15 +30,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import prime.concurrent.Guarded
 import prime.concurrent.Published
 import prime.coroutines.Attempt
@@ -43,6 +47,7 @@ import prime.coroutines.Pool
 import prime.coroutines.Runs
 import prime.coroutines.Stop
 import prime.coroutines.attempted
+import prime.coroutines.attemptedHere
 import prime.coroutines.endedBy
 import prime.keys.Chord
 import prime.values.Handle
@@ -327,17 +332,40 @@ class Session(
 
 		// A browser done with (its window closed) leaves nothing behind it, and nothing running.
 		// Done as the browser is cancelled, and not once its work has ended: its work is waiting on those commands.
-		scope.launch {
+		// Begun here and now, on no thread but this one, so that it is waiting before anything can cancel the
+		// browser: one that had yet to be given a thread when the browser was cancelled would never run.
+		scope.launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
 			try {
 				awaitCancellation()
 			} finally {
 				// Files being moved, copied or deleted too: closing their window is stopping them, and each entry is
 				// left where it was or where it was going. What had not started is stopped as it does.
 				runs.close()
-				temps.forEach(services.temps::remove)
-				// The folders it went to that are not written yet, written.
-				services.recents.flush(clock())
+				withContext(NonCancellable + io) {
+					temps.forEach(services.temps::remove)
+					// The folders it went to that are not written yet, written.
+					services.recents.flush(clock())
+				}
 			}
+		}
+
+		// A folder not read for want of an answer is followed for as long as that is what is shown: whenever what
+		// is shown, or what is silent, changes, the one is worked out against the other, and the browser told where
+		// they differ; that it is over reads the folder again. Nothing here remembers that anything was silent, so
+		// nothing can be left saying so.
+		scope.launch {
+			combine(
+				state.map { (it.listing as? Listing.Unreached)?.why }.distinctUntilChanged(),
+				services.reach.standing,
+			) { why, standing -> why?.let { it to services.reach.now(it, standing) } }
+				.collect {
+					it?.let { (was, now) ->
+						if (now !=
+							was
+						)
+							inputs.send(Answer.Stood(was, now))
+					}
+				}
 		}
 
 		scope.launch(io) {
@@ -478,7 +506,12 @@ class Session(
 			// closed, the window stops it, and each entry is left where it was or where it was going.
 			is Effect.Altering -> {
 				val run = begun(effect)
-				val done = services.unfinished.finished(io, { run?.close() }) { answered(effect, run) }
+
+				val done =
+					services.unfinished.finished(
+						io,
+						{ run?.close() },
+					) { answered(effect, run) }
 
 				scope.launch { inputs.send(done.await()) }
 			}
@@ -488,10 +521,7 @@ class Session(
 
 				scope
 					.launch(io) {
-						val answer = answered(effect, run)
-
-						inputs.send(answer)
-						((answer as? Answer.Arrived)?.read as? Listing.Unreached)?.let { followed(it.why) }
+						inputs.send(answered(effect, run))
 					}.invokeOnCompletion { run?.close() }
 			}
 			is Effect.Copy -> clipboard(effect.text)
@@ -588,7 +618,8 @@ class Session(
 	}
 
 	/** [asking] begun, as a task of this browser's where it is one ([Task.of]): stopped already where that is closed. */
-	private fun begun(asking: Effect.Asking): Runs<Task>.Run? = Task.of(asking)?.let(runs::begin)
+	private fun begun(asking: Effect.Asking): Runs<Task>.Run? =
+		Task.of(asking)?.let(runs::begin)
 
 	/** Who is told what [task] writes and how far it has come: this session. */
 	private fun watching(task: Task): Watch =
@@ -604,22 +635,6 @@ class Session(
 			}
 		}
 
-	/**
-	 * A folder not read for want of an answer ([why]) followed until it is otherwise: the browser told each time
-	 * what is waiting changes, and then that it is over, which reads the folder again. What says so is what is
-	 * silent as it stands, asked afresh; nothing here remembers that anything was.
-	 */
-	private suspend fun followed(why: Unreached) {
-		services.reach
-			.following(why)
-			.transformWhile {
-				emit(it)
-				it != null
-			}.scan(why to (why as Unreached?)) { (_, last), now -> (last ?: why) to now }
-			.drop(1)
-			.collect { (was, now) -> inputs.send(Answer.Stood(was, now)) }
-	}
-
 	/** The answer to [asking] where it is no task: what the browser asks for itself. */
 	private suspend fun answerOf(asking: Effect.Asking): Answer = answered(asking, null)
 
@@ -633,7 +648,7 @@ class Session(
 	private suspend fun answered(asking: Effect.Asking, run: Runs<Task>.Run?): Answer =
 		when (
 			val came =
-				attempted {
+				attemptedHere {
 					services.answer(
 						asking,
 						run?.stop ?: Stop(),

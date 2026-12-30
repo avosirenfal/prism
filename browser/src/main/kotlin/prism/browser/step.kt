@@ -1653,7 +1653,8 @@ private fun answered(state: BrowserState, answer: Answer): Step =
 		is Answer.Stood ->
 			when {
 				state.listing != Listing.Unreached(answer.was) -> Step(state)
-				answer.now == null -> state.reread()
+				// Reading, and no longer said not to answer: what else is told of it meanwhile has nothing to change.
+				answer.now == null -> state.copy(listing = Listing.Reading).reread()
 				else -> Step(state.copy(listing = Listing.Unreached(answer.now)))
 			}
 		// A read of a folder no longer shown is too late to matter.

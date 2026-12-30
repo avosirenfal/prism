@@ -89,7 +89,6 @@ class HaulingTest {
 			throw AtomicMoveNotSupportedException(from.toString(), to.toString(), "Not one volume")
 		}
 
-
 	private fun album(): Path {
 		val album = work.resolve("Album").createDirectories()
 
@@ -453,24 +452,21 @@ class HaulingTest {
 			// A disk whose move is still under way until it is let go, or stopped.
 			val slow =
 				object : Disk by real {
-					override suspend fun make(
-						change: Change,
-						stop: Stop,
-						watch: Watch,
-					): ChangeResult =
-						stop.whenAsked {
-							stopped.set(true)
-							released.countDown()
-						}.use {
-							watch.progressed(Progress.Measuring)
-							begun.countDown()
-							released.await()
+					override suspend fun make(change: Change, stop: Stop, watch: Watch): ChangeResult =
+						stop
+							.whenAsked {
+								stopped.set(true)
+								released.countDown()
+							}.use {
+								watch.progressed(Progress.Measuring)
+								begun.countDown()
+								released.await()
 
-							if (stopped.get())
-								ChangeResult.Partly(null, null)
-							else
-								real.make(change, stop, watch)
-						}
+								if (stopped.get())
+									ChangeResult.Partly(null, null)
+								else
+									real.make(change, stop, watch)
+							}
 				}
 
 			return Triple(slow, begun, released to stopped)

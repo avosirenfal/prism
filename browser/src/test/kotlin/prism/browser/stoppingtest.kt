@@ -37,7 +37,6 @@ class StoppingTest {
 	// Told of every entry, and not as often as a person can read: what is stopped at is then one entry and no other.
 	private val disk get() = JvmDisk(trash = FreedesktopTrash(bin), told = 0)
 
-
 	private fun explorerOf(folder: Path): BrowserState =
 		opened(
 			Choosing.Exploring(),

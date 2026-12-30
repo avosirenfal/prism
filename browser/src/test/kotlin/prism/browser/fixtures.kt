@@ -1,13 +1,13 @@
 package prism.browser
 
-import kotlinx.coroutines.runBlocking
-import prime.coroutines.Stop
 import java.nio.file.Path
 import java.time.Instant
 import kotlin.io.path.Path
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.coroutines.runBlocking
+import prime.coroutines.Stop
 import prism.desktop.Place
 import prism.desktop.Trashed
 import prism.preferences.Builtin
@@ -177,11 +177,7 @@ object Fixtures {
 		 * what would undo it, the trash keeping each entry under its own name.
 		 */
 
-		override suspend fun make(
-			change: Change,
-			stop: Stop,
-			watch: Watch,
-		): ChangeResult =
+		override suspend fun make(change: Change, stop: Stop, watch: Watch): ChangeResult =
 			if (change is Change.Trash)
 				ChangeResult.Trashed(
 					Change.PutBack(
@@ -239,11 +235,7 @@ object Fixtures {
 				)
 
 		/** Everything deleted, as far as a disk held in code can say. */
-		override suspend fun erase(
-			erasing: Erasing,
-			stop: Stop,
-			watch: Watch,
-		): String? = null
+		override suspend fun erase(erasing: Erasing, stop: Stop, watch: Watch): String? = null
 
 		/** A trash holding [trashRows]. */
 		override fun trash(): Listing.Read = Listing.Shown(trashRows)

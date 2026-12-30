@@ -190,7 +190,10 @@ class TrashTest {
 
 		val a = rows.single { it.name == "a.txt" }.item as Item.InTrash
 
-		assertEquals(null, disk.erasedAll(Erasing.FromTrash(listOf(a.trashed).toPersistentList())))
+		assertEquals(
+			null,
+			disk.erasedAll(Erasing.FromTrash(listOf(a.trashed).toPersistentList())),
+		)
 		assertEquals(listOf("b.txt"), (disk.trash() as Listing.Shown).entries.map { it.name })
 
 		assertEquals(null, disk.erasedAll(Erasing.Everything))

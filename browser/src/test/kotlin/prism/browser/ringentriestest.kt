@@ -40,11 +40,19 @@ class RingEntriesTest {
 		assertEquals(plain, bulk)
 		// A ring that cannot be had, or that fails, leaves the folder read as ever.
 		assertEquals(plain, LinuxEntries.all(work, asking = { null }).sortedBy { it.name })
+
 		// Too few to be worth a ring: none is asked for.
 		val few = work.resolve("folder-0")
 
 		few.resolve("only.txt").writeText("x")
-		assertEquals(listOf("only.txt"), LinuxEntries.all(few, asking = { error("not asked for") }).map { it.name })
+		assertEquals(
+			listOf("only.txt"),
+			LinuxEntries
+				.all(few, asking = {
+					error("not asked for")
+				})
+				.map { it.name },
+		)
 	}
 
 	@Test
@@ -55,7 +63,12 @@ class RingEntriesTest {
 		repeat(100_000) { work.resolve("file-$it").writeText("") }
 
 		fun timed(asking: (() -> Ring?)?): Long =
-			(0 until 7).map { measureNanoTime { assertEquals(100_000, LinuxEntries.all(work, asking = asking).size) } }.min()
+			(0 until 7)
+				.map {
+					measureNanoTime {
+						assertEquals(100_000, LinuxEntries.all(work, asking = asking).size)
+					}
+				}.min()
 
 		// Warmed, each; then the best of several.
 		timed(null)
@@ -79,7 +92,9 @@ class RingEntriesTest {
 
 		println(
 			"RING-BENCH warm plain=${plain / 1_000_000}ms bulk=${bulk / 1_000_000}ms; cold " +
-				colds.joinToString { (one, many) -> "plain=${one?.div(1_000_000)}ms bulk=${many?.div(1_000_000)}ms" },
+				colds.joinToString { (one, many) ->
+					"plain=${one?.div(1_000_000)}ms bulk=${many?.div(1_000_000)}ms"
+				},
 		)
 		assertTrue(plain > 0 && bulk > 0)
 	}
