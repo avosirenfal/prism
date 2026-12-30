@@ -11,6 +11,8 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import prime.concurrent.Guarded
+import prime.coroutines.attempted
+import prime.coroutines.or
 import prime.stored.Format
 import prime.stored.OnDisk
 import prime.stored.Stored
@@ -167,14 +169,14 @@ class Away private constructor(
 			Format.lines(
 				null,
 				read = { lines ->
-					runCatching {
+					attempted {
 						Kept(
 							VolumeId(lines[0]),
 							Where(unhex(lines[1])),
 							Instant.ofEpochSecond(lines[2].toLong()),
 							lines[3].toInt(),
 						)
-					}.getOrNull()
+					}.or { null }
 				},
 				written = { kept ->
 					kept
@@ -197,7 +199,7 @@ class Away private constructor(
 					lines
 						.mapNotNull { line ->
 							line.split('\t').takeIf { it.size == 2 }?.let { (place, volume) ->
-								runCatching { Where(unhex(place)) to VolumeId(volume) }.getOrNull()
+								attempted { Where(unhex(place)) to VolumeId(volume) }.or { null }
 							}
 						}.toMap()
 				},

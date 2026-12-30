@@ -7,6 +7,8 @@ plugins {
 
 dependencies {
 	api("dev.primelibs:dbus")
+	// A dialog's failure caught where its being cancelled is not one.
+	implementation("dev.primelibs:coroutines")
 
 	testImplementation(libs.kotlinx.coroutines.test)
 }

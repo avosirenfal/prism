@@ -20,6 +20,8 @@ import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 import prime.concurrent.Once
 import prime.concurrent.Published
+import prime.coroutines.attempted
+import prime.coroutines.or
 import prime.linux.Sys
 import prime.macos.EventStream
 import prime.macos.FsEvent
@@ -223,7 +225,7 @@ data class Upkeep(
  * both folders read again.
  */
 fun changedOf(observed: Observed): List<Changed> {
-	val name = runCatching { Name.of(observed.name.bytes()) }.getOrNull()
+	val name = attempted { Name.of(observed.name.bytes()) }.or { null }
 
 	return when (val what = observed.what) {
 		is Done.Made, is Done.Removed -> listOf(Changed(observed.folder, name))
@@ -249,7 +251,7 @@ fun changedOf(event: FsEvent): Changed? {
 
 	val folder = event.path.parent ?: return null
 	val name =
-		runCatching { Name.of(event.path.fileName.toString()) }.getOrNull() ?: return null
+		attempted { Name.of(event.path.fileName.toString()) }.or { null } ?: return null
 
 	return try {
 		val stat = Files.readAttributes(folder, "unix:dev,ino", LinkOption.NOFOLLOW_LINKS)
@@ -666,7 +668,9 @@ class Daemon private constructor(
 	 * The index written, and a failure to write reported when it is not the one reported last: a disk that is full is
 	 * said once, not every few seconds. What could not be written is held as it is, and written the next time.
 	 */
+	@Suppress("ktlint:house:no-broad-catch")
 	private fun written() {
+		// Done in a tick, and a tick that threw would be the last: whatever is thrown is reported here.
 		try {
 			live.write()
 			wrote = System.nanoTime()
@@ -682,7 +686,9 @@ class Daemon private constructor(
 	}
 
 	/** [work] done, and what it throws reported as a failure of [doing], and gone on from. */
+	@Suppress("ktlint:house:no-broad-catch")
 	private fun carrying(doing: String, work: () -> Unit) {
+		// What a tick does, and what closing does one after another: anything let out would be the last of either.
 		try {
 			work()
 		} catch (failed: Throwable) {
@@ -744,7 +750,9 @@ class Daemon private constructor(
 		}
 
 		/** Begins making what is queued, and what will be, in [live]. */
+		@Suppress("ktlint:house:no-broad-catch")
 		fun into(live: LiveIndex) {
+			// The whole of a thread: anything let out of its loop would end it, and no change would be made again.
 			thread.set(
 				Thread.ofPlatform().name("prism-changes").daemon().start {
 					while (running) {
@@ -837,17 +845,17 @@ class Daemon private constructor(
 			val relay = Relay(settings.report)
 
 			// The watcher first: from here on, nothing is missed, and what is seen waits in the queue for the index.
-			// A feed that cannot even say why it will not start is no feed, and the daemon runs without.
+			// A feed that cannot even say why it will not start is no feed, and the daemon runs without: whatever
+			// it throws, a part of the watcher that could not be loaded with the rest.
+			@Suppress("ktlint:house:no-broad-catch")
 			fun starting(): Feeding =
 				try {
 					feed.start { batch ->
 						relay.seen(batch)
 						// Whoever else is told is told after the index, and whatever comes of telling them is theirs:
 						// the feed goes on.
-						try {
-							settings.telling.changed(batch)
-						} catch (failed: RuntimeException) {
-							settings.report("telling of ${batch.size} changes", failed)
+						attempted { settings.telling.changed(batch) }.or {
+							settings.report("telling of ${batch.size} changes", it)
 						}
 					}
 				} catch (failed: Throwable) {

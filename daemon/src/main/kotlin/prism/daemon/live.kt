@@ -17,6 +17,7 @@ import kotlin.time.toJavaDuration
 import kotlinx.collections.immutable.toPersistentList
 import prime.concurrent.Guarded
 import prime.concurrent.Published
+import prime.coroutines.attempted
 import prime.platform.Mount
 import prism.index.Away
 import prism.index.Change
@@ -276,6 +277,7 @@ class LiveIndex private constructor(
 		}
 
 		/** The place read for searches alone that holds [place]: one already, or one begun now. */
+		@Suppress("ktlint:house:no-broad-catch")
 		fun adHocFor(place: Where, now: Instant): AdHoc {
 			adHoc.values.firstOrNull { place.within(it.place) }?.let { held ->
 				return held.copy(used = now).also { adHoc = adHoc + (held.place to it) }
@@ -286,6 +288,8 @@ class LiveIndex private constructor(
 			val begun = AdHoc(place, own, null, Meanwhile.NONE, CompletableFuture(), now)
 
 			adHoc = adHoc + (place to begun)
+			// Whatever reading it throws is told to whoever waits for it to be ready, who would wait for good if it
+			// were let out to the thread instead.
 			adHocScanning.execute {
 				try {
 					val read = Index.EMPTY.with(own.index(place))
@@ -657,31 +661,27 @@ class LiveIndex private constructor(
 
 		return CompletableFuture
 			.supplyAsync({
-				val changes =
-					try {
-						read().also { beforeMaking(places) }
-					} catch (failed: Throwable) {
-						changing.guarded { scans = scans - id }
+				// A scan that failed is one no longer, however far it got.
+				try {
+					val changes = read().also { beforeMaking(places) }
 
-						throw failed
+					changing.guarded {
+						val meanwhile = scans.getValue(id).changed.all()
+
+						make(changes)
+						make(made(meanwhile, store.index, indexer))
+						scans = scans - id
 					}
-
-				changing.guarded {
-					val meanwhile = scans.getValue(id).changed.all()
-
-					make(changes)
-					make(made(meanwhile, store.index, indexer))
-					scans = scans - id
+				} finally {
+					changing.guarded { scans = scans - id }
 				}
 				// The first index there is, is written as soon as it is read: reading it is what takes long, and
 				// until it is written a prism that starts has none. After that the file is written when whoever keeps
 				// this says ([write]: a daemon, once an hour and as it closes). What was read is made whether or not it
 				// can be written now: a write that fails is said by whoever writes next.
-				try {
+				attempted {
 					if (store.unwritten)
 						store.write()
-				} catch (unwritten: Exception) {
-					// Said by whoever writes next.
 				}
 			}, scanning)
 	}

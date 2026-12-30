@@ -19,6 +19,8 @@ dependencies {
 	// The name of prism, as its folders are named for it.
 	implementation(project(":shared"))
 	api("dev.primelibs:concurrent")
+	// The pool the machine's background work is done on, and failures caught where being cancelled is not one.
+	implementation("dev.primelibs:coroutines")
 	api("dev.primelibs:stored")
 	api("dev.primelibs:values")
 	// Which platform this is, and so which desktop; and the XDG Base Directory folders freedesktop's is under.

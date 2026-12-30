@@ -19,6 +19,8 @@ import org.jetbrains.skia.Color
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Surface
+import prime.coroutines.attempted
+import prime.coroutines.or
 import prime.window.SystemClipboard
 import prism.markup.Block
 import prism.markup.Document
@@ -606,11 +608,7 @@ private const val JPEG_QUALITY = 90
 
 /** The picture [encoded] holds, read; null where it is no picture Skia reads. */
 private fun <T> picture(encoded: ByteArray, read: (Image) -> T): T? =
-	try {
-		Image.makeFromEncoded(encoded).use(read)
-	} catch (unreadable: RuntimeException) {
-		null
-	}
+	attempted { Image.makeFromEncoded(encoded).use(read) }.or { null }
 
 /** Whether the picture [encoded] holds has nothing see-through in it; false where it is no picture Skia reads. */
 fun isOpaque(encoded: ByteArray): Boolean =

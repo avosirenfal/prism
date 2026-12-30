@@ -5,13 +5,13 @@ import java.nio.file.Path
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import prime.coroutines.Pool
 import prime.values.Value
 import prism.preferences.PreferenceStore
 import prism.thumbnails.Budget
@@ -225,7 +225,7 @@ class Relocator(
 	private val preferences: PreferenceStore,
 	private val scope: CoroutineScope,
 	private val written: (String?) -> Unit,
-	private val io: CoroutineDispatcher = Dispatchers.IO,
+	private val io: CoroutineDispatcher = Pool.machine.waiting,
 ) {
 	private val doing = MutableStateFlow<Relocating?>(null)
 

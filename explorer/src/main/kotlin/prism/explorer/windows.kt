@@ -41,11 +41,11 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.withContext
+import prime.coroutines.Pool
 import prime.keys.Bindings
 import prime.keys.Chord
 import prime.keys.isPrimaryPressed
@@ -177,7 +177,7 @@ private fun EveryWindow(explorer: Explorer, palette: Palette, alwaysDecorated: B
 	// this runs on: whatever a finder does to answer, no window waits for it.
 	val reading by produceState<IndexReading?>(null, explorer) {
 		while (true) {
-			value = withContext(Dispatchers.Default) { explorer.finder?.reading() }
+			value = withContext(Pool.machine.compute) { explorer.finder?.reading() }
 			delay(INDEX_LOOKED_AT)
 		}
 	}
@@ -532,7 +532,7 @@ private fun SettingsWindow(
 	val facts by produceState(ThumbnailFacts(), service, pictured) {
 		if (service != null && pictured) {
 			val ffmpeg =
-				withContext(Dispatchers.IO) { service.ffmpeg.await() }
+				withContext(Pool.machine.waiting) { service.ffmpeg.await() }
 					?.let(ThumbnailFacts.Found::Installed)
 					?: ThumbnailFacts.Found.Missing
 
@@ -552,7 +552,7 @@ private fun SettingsWindow(
 	// What each program is called, by its id, as its desktop entry says: read off the disk as the window opens.
 	val programs by produceState(emptyMap<String, String>()) {
 		value =
-			withContext(Dispatchers.IO) {
+			withContext(Pool.machine.waiting) {
 				explorer.desktop.applications.all().associate {
 					it.id.removeSuffix(".desktop") to
 						it.name
@@ -562,7 +562,7 @@ private fun SettingsWindow(
 
 	// The terminals there are to choose from, found on the disk as the window opens.
 	val terminals by produceState(TerminalOptions.NONE) {
-		value = withContext(Dispatchers.IO) { explorer.desktop.launcher.terminals() }
+		value = withContext(Pool.machine.waiting) { explorer.desktop.launcher.terminals() }
 	}
 	// How the windows are drawn, and the graphics devices, looked at afresh each time the Renderer page is opened.
 	val native = LocalNativeWindow.current
@@ -570,7 +570,9 @@ private fun SettingsWindow(
 	val graphics by produceState<GraphicsReport?>(null, native, examining) {
 		if (examining && native != null)
 			value =
-				withContext(Dispatchers.IO) { Graphics.examine(native.rendering, native.drawnOn) }
+				withContext(Pool.machine.waiting) {
+					Graphics.examine(native.rendering, native.drawnOn)
+				}
 	}
 
 	// While a colour is being picked, every window is drawn in the theme it is a colour of, as picked; and in what is

@@ -40,9 +40,9 @@ import androidx.compose.ui.unit.dp
 import java.io.IOException
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import prime.coroutines.Pool
 import prime.platform.Os
 import prime.ui.Act
 import prime.ui.ButtonRow
@@ -196,7 +196,7 @@ fun OpenWithView(choice: Choice, explorer: Explorer, onClose: () -> Unit) {
 
 	val loaded by produceState<Chooser?>(null, choice) {
 		value =
-			withContext(Dispatchers.IO) {
+			withContext(Pool.machine.waiting) {
 				chooserOf(
 					choice,
 					desktop.applications,
@@ -224,7 +224,7 @@ fun OpenWithView(choice: Choice, explorer: Explorer, onClose: () -> Unit) {
 
 		scope.launch {
 			failure =
-				withContext(Dispatchers.IO) {
+				withContext(Pool.machine.waiting) {
 					try {
 						confirmed(chooser, application, explorer)
 					} catch (failed: IOException) {

@@ -53,9 +53,9 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import prime.coroutines.Pool
 import prime.ui.Act
 import prime.ui.ButtonRow
 import prime.ui.Caption
@@ -1997,7 +1997,7 @@ private fun TrialModal(
 	fun run() {
 		trying(trial.copy(result = Tried.Running))
 		scope.launch {
-			val tried = withContext(Dispatchers.IO) { work(trial) }
+			val tried = withContext(Pool.machine.waiting) { work(trial) }
 
 			// Shown in whichever window is editing by then: this one, if it is still open, and the form's otherwise.
 			editing { it.trying(it.trial.copy(result = tried), it.trying) }

@@ -5,11 +5,12 @@ import java.net.URISyntaxException
 import java.nio.file.FileSystemNotFoundException
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
+import prime.coroutines.attempted
+import prime.coroutines.or
 import prime.dbus.Answer
 import prime.dbus.AnyVariant
 import prime.dbus.Connection
@@ -393,7 +394,9 @@ fun Connection.serveFileChooser(
 
 			val picking =
 				scope.async {
-					choose(ChooserRequest(AppId.of(call.appId), Parent.of(call.parentWindow), asked))
+					attempted {
+						choose(ChooserRequest(AppId.of(call.appId), Parent.of(call.parentWindow), asked))
+					}
 				}
 
 			val closing =
@@ -404,11 +407,12 @@ fun Connection.serveFileChooser(
 
 			val picked =
 				try {
-					picking.await()
-				} catch (closed: CancellationException) {
-					Picked.Cancelled
-				} catch (failed: RuntimeException) {
-					Picked.Failed(failed.message ?: failed.toString())
+					// Waited for, not asked: taken away, the dialog is cancelled, and whoever serves this is not.
+					picking.join()
+					if (picking.isCancelled)
+						Picked.Cancelled
+					else
+						picking.await().or { Picked.Failed(it.message ?: it.toString()) }
 				} finally {
 					closing.close()
 				}

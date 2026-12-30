@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.LongAdder
 import kotlin.time.Duration
 import kotlin.time.measureTimedValue
 import prime.coroutines.Pool
+import prime.coroutines.attempted
+import prime.coroutines.or
 import prime.linux.AtFlags
 import prime.linux.DirentBuffer
 import prime.linux.Fd
@@ -80,11 +82,7 @@ class Where internal constructor(
 
 	/** The path as the JVM names it, or null where it cannot. */
 	val path: Path? by lazy {
-		try {
-			Path.of(bytes.decodeToString(throwOnInvalidSequence = true))
-		} catch (unspellable: Exception) {
-			null
-		}
+		attempted { Path.of(bytes.decodeToString(throwOnInvalidSequence = true)) }.or { null }
 	}
 
 	/**

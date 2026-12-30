@@ -12,7 +12,6 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -31,6 +30,9 @@ import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 import org.jetbrains.skia.makeFromFileName
 import prime.concurrent.Guarded
+import prime.coroutines.Pool
+import prime.coroutines.attempted
+import prime.coroutines.or
 import prime.platform.OwnFolders
 import prism.desktop.Desktop
 import prism.desktop.SessionEnvironment
@@ -118,11 +120,7 @@ object SkiaPictures : Pictures {
 	 * and for what is no picture it knows, and nothing else here is expected to fail.
 	 */
 	private inline fun <T> reading(read: () -> T?): T? =
-		try {
-			read()
-		} catch (undecodable: RuntimeException) {
-			null
-		}
+		attempted(read).or { null }
 
 	/**
 	 * [pixels], which are a picture as its file holds it, the way up [origin] says it is (a photograph taken with the
@@ -258,7 +256,8 @@ class Thumbnails(
 
 	private val kept = Guarded(Kept(budget))
 
-	private val decoding: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(parallel)
+	private val decoding: CoroutineDispatcher =
+		Pool.machine.compute.limitedParallelism(parallel)
 
 	/**
 	 * Every picture kept let go of, for when no window is left to draw one: they are sixty megabytes or so outside
@@ -412,7 +411,7 @@ fun thumbnailsFor(
 			processes = processes,
 			typeOf = { file -> desktop?.types?.of(file)?.name },
 			ffmpeg =
-				scope.async(Dispatchers.IO) {
+				scope.async(Pool.machine.waiting) {
 					Ffmpeg.find(Ffmpeg.pathOf(SessionEnvironment.variables), processes)
 				},
 			usage = usage,

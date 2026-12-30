@@ -124,7 +124,13 @@ private fun program(): Path? =
 			.info()
 			.command()
 			.map(::Path)
-			.map { runCatching { it.toRealPath() }.getOrDefault(it) }
+			.map {
+				try {
+					it.toRealPath()
+				} catch (unfollowed: IOException) {
+					it
+				}
+			}
 			.orElse(null)
 	}
 
@@ -177,6 +183,8 @@ private const val NO_JAVA = 127
 /** The status of a mistake of prism's own, as the Java prism has it (`EX_SOFTWARE`). */
 private const val FAILED = 70
 
+// The last place anything thrown is seen: let out, it would end the process with what it held unwritten.
+@Suppress("ktlint:house:no-broad-catch")
 fun main(args: Array<String>) {
 	val out =
 		PrintStream(

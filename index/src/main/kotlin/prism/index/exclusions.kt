@@ -5,6 +5,8 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import prime.concurrent.Guarded
+import prime.coroutines.attempted
+import prime.coroutines.or
 import prime.platform.Dev
 import prime.platform.KernelDev
 import prime.platform.Os
@@ -641,14 +643,12 @@ class Exclusions private constructor(
 		private fun linuxTrashes(): List<String> =
 			listOf(".local/share/Trash/", ".Trash/") +
 				listOfNotNull(
-					try {
+					attempted {
 						".Trash-${java.nio.file.Files.getAttribute(
 							Path.of(System.getProperty("user.home")),
 							"unix:uid",
 						)}/"
-					} catch (unknown: Exception) {
-						null
-					},
+					}.or { null },
 				)
 
 		/** The defaults of the platform this runs on. */

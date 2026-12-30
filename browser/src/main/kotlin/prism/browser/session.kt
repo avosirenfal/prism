@@ -16,7 +16,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST
 import kotlinx.coroutines.channels.Channel
@@ -40,6 +39,7 @@ import kotlinx.coroutines.launch
 import prime.concurrent.Guarded
 import prime.concurrent.Published
 import prime.coroutines.Attempt
+import prime.coroutines.Pool
 import prime.coroutines.Runs
 import prime.coroutines.Stop
 import prime.coroutines.attempted
@@ -70,7 +70,7 @@ class Session(
 	first: Step,
 	private val services: Services,
 	private val scope: CoroutineScope,
-	private val io: CoroutineDispatcher = Dispatchers.IO,
+	private val io: CoroutineDispatcher = Pool.machine.waiting,
 	private val clipboard: (String) -> Unit = ::toClipboard,
 	private val requests: (Request) -> Unit = {},
 	private val clock: () -> Instant = Instant::now,
@@ -80,7 +80,7 @@ class Session(
 		first: Step,
 		disk: Disk,
 		scope: CoroutineScope,
-		io: CoroutineDispatcher = Dispatchers.IO,
+		io: CoroutineDispatcher = Pool.machine.waiting,
 		clipboard: (String) -> Unit = ::toClipboard,
 		finder: Finder? = null,
 		clock: () -> Instant = Instant::now,

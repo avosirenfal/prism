@@ -8,6 +8,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import prime.coroutines.attempted
+import prime.coroutines.or
 
 /*
  * What a prism that stays holds of memory while it has no window open.
@@ -51,18 +53,20 @@ internal interface VmOptions {
 	companion object {
 		/** This JVM's; null where it is not HotSpot. */
 		fun ofThisProcess(): VmOptions? =
-			runCatching {
-				ManagementFactory.getPlatformMXBean(
-					HotSpotDiagnosticMXBean::class.java,
-				)
-			}.getOrNull()
-				?.let { vm ->
-					object : VmOptions {
-						override fun get(name: String): String = vm.getVMOption(name).value
+			try {
+				ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java)
+			} catch (absent: IllegalArgumentException) {
+				null
+			} catch (absent: LinkageError) {
+				// A JVM that is not HotSpot may not have the class at all.
+				null
+			}?.let { vm ->
+				object : VmOptions {
+					override fun get(name: String): String = vm.getVMOption(name).value
 
-						override fun set(name: String, value: String) = vm.setVMOption(name, value)
-					}
+					override fun set(name: String, value: String) = vm.setVMOption(name, value)
 				}
+			}
 	}
 }
 
@@ -95,7 +99,7 @@ internal class Heap private constructor(
 		/** The heap [options] are of; null where they have no such words (another JVM, or none to ask). */
 		fun of(options: VmOptions?): Heap? =
 			options?.let {
-				runCatching { Heap(it, HeapSlack(it[LEAST].toInt(), it[MOST].toInt())) }.getOrNull()
+				attempted { Heap(it, HeapSlack(it[LEAST].toInt(), it[MOST].toInt())) }.or { null }
 			}
 
 		/** This process's, read once: how it was started is what it had before anything here changed it. */

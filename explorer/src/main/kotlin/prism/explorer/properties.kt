@@ -31,9 +31,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import prime.coroutines.Pool
 import prime.ui.Act
 import prime.ui.ButtonRow
 import prime.ui.Card
@@ -276,7 +276,7 @@ fun PropertiesView(paths: PersistentList<Path>, explorer: Explorer, onClose: () 
 	val defaults by explorer.defaults.collectAsState()
 
 	val facts by produceState<List<Facts>?>(null, paths, readings) {
-		value = withContext(Dispatchers.IO) { paths.mapNotNull(desktop.facts::of) }
+		value = withContext(Pool.machine.waiting) { paths.mapNotNull(desktop.facts::of) }
 	}
 	val read = facts ?: return Message("Loading…")
 
@@ -292,7 +292,7 @@ fun PropertiesView(paths: PersistentList<Path>, explorer: Explorer, onClose: () 
 
 	// Counted once, however often the facts are read again for their permissions.
 	val counted by produceState<Contents?>(null, paths) {
-		value = withContext(Dispatchers.IO) { tallyOf(read, desktop.facts::contents) }
+		value = withContext(Pool.machine.waiting) { tallyOf(read, desktop.facts::contents) }
 	}
 	val one = read.singleOrNull()
 	val common =
@@ -306,7 +306,7 @@ fun PropertiesView(paths: PersistentList<Path>, explorer: Explorer, onClose: () 
 	val opener by produceState<String?>(null, common, defaults) {
 		value =
 			common?.let {
-				withContext(Dispatchers.IO) {
+				withContext(Pool.machine.waiting) {
 					desktop.applications.defaultFor(it)?.name
 						?: "No default application"
 				}
@@ -370,7 +370,7 @@ fun PropertiesView(paths: PersistentList<Path>, explorer: Explorer, onClose: () 
 								PermissionGrid(permissions, facts.kind == FileKind.Folder, mine) { changed ->
 									scope.launch {
 										refused =
-											withContext(Dispatchers.IO) { desktop.facts.permit(facts.path, changed) }
+											withContext(Pool.machine.waiting) { desktop.facts.permit(facts.path, changed) }
 										readings++
 									}
 								}

@@ -9,6 +9,8 @@ plugins {
 
 dependencies {
 	api("dev.primelibs:concurrent")
+	// The pool the machine's background work is done on, and failures caught where being cancelled is not one.
+	implementation("dev.primelibs:coroutines")
 	api("dev.primelibs:stored")
 	api("dev.primelibs:values")
 	// Which platform this is, and prism's own folders on it.

@@ -7,9 +7,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import kotlin.coroutines.coroutineContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import prime.coroutines.Pool
 
 /*
  * A cache taken to another folder, or done away with, when the user sets another folder for thumbnails. Either is done
@@ -72,7 +72,7 @@ object Relocation {
 		progress: (Relocated) -> Unit,
 		act: (Entry) -> Unit,
 	): Relocated =
-		withContext(Dispatchers.IO) {
+		withContext(Pool.machine.waiting) {
 			val folders = cache.folders()
 			val entries = cache.entries().map { it.entry }.toList()
 			var at = Relocated(0, 0, entries.size)

@@ -5,6 +5,8 @@ import com.github.luben.zstd.ZstdDecompressCtx
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicReferenceArray
 import java.util.stream.IntStream
+import prime.coroutines.attempted
+import prime.coroutines.or
 
 /*
  * How a block holds its entries: in the order they are in, cut into chunks of [Chunks.EACH] entries, each chunk
@@ -218,13 +220,14 @@ internal class Chunks private constructor(
 	 */
 	fun checked(root: Where, devices: Int): Chunks =
 		also {
-			try {
-				Checking(root, devices).run()
-			} catch (wrong: IllegalArgumentException) {
-				throw wrong
-			} catch (wrong: RuntimeException) {
-				// Streams that are not what the chunks' own writing makes: read past their end, or into no array.
-				throw IllegalArgumentException("a block's chunks do not read: $wrong", wrong)
+			attempted { Checking(root, devices).run() }.or { wrong ->
+				throw when (wrong) {
+					is IllegalArgumentException -> wrong
+					// Streams that are not what the chunks' own writing makes: read past their end, or into no array.
+					is RuntimeException ->
+						IllegalArgumentException("a block's chunks do not read: $wrong", wrong)
+					else -> wrong
+				}
 			}
 		}
 

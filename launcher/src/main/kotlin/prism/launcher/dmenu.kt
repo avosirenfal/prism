@@ -8,7 +8,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -17,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import prime.concurrent.Guarded
+import prime.coroutines.Pool
 import prime.values.Handle
 import prism.preferences.LauncherPreferences
 
@@ -334,7 +334,7 @@ class DmenuSession(
 	asked: Dmenu,
 	private val scope: CoroutineScope,
 	preferences: LauncherPreferences = LauncherPreferences(),
-	private val matching: CoroutineDispatcher = Dispatchers.Default,
+	private val matching: CoroutineDispatcher = Pool.machine.compute,
 ) {
 	private val first = opened(asked, preferences)
 	private val held = MutableStateFlow(first.state)

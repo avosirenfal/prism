@@ -57,9 +57,9 @@ import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import prime.coroutines.Pool
 import prime.keys.isPrimaryPressed
 import prime.ui.Act
 import prime.ui.ButtonRow
@@ -253,7 +253,7 @@ internal fun IndexMonitor(
 private fun <T> readOften(key: Any, live: Boolean, first: T, read: () -> T): T {
 	val value by produceState(first, key, live) {
 		do {
-			value = withContext(Dispatchers.Default) { read() }
+			value = withContext(Pool.machine.compute) { read() }
 			if (live)
 				delay(READ_EVERY)
 		} while (live)

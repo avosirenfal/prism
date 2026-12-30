@@ -12,7 +12,6 @@ import kotlin.io.path.extension
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.FilterMipmap
@@ -24,6 +23,9 @@ import org.jetbrains.skia.Surface
 import org.jetbrains.skia.svg.SVGDOM
 import org.jetbrains.skia.svg.SVGLength
 import org.jetbrains.skia.svg.SVGLengthUnit
+import prime.coroutines.Pool
+import prime.coroutines.attempted
+import prime.coroutines.or
 import prism.desktop.Icons
 
 /*
@@ -43,7 +45,8 @@ class IconImages(
 	)
 
 	private val kept = ConcurrentHashMap<Key, Optional<ImageBitmap>>()
-	private val drawing: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(parallel)
+	private val drawing: CoroutineDispatcher =
+		Pool.machine.compute.limitedParallelism(parallel)
 
 	/** The picture of the icon [name], [pixels] across, where it is made already: null where it is not, or there is none. */
 	fun kept(name: String, pixels: Int): ImageBitmap? = kept[Key(name, pixels)]?.orElse(null)
@@ -82,14 +85,12 @@ class IconImages(
 					return null
 				}
 
-			return try {
+			return attempted {
 				if (file.extension.equals("svg", ignoreCase = true))
 					vector(bytes, pixels)
 				else
 					raster(bytes, pixels)
-			} catch (undrawable: RuntimeException) {
-				null
-			}
+			}.or { null }
 		}
 
 		private fun raster(bytes: ByteArray, pixels: Int): ImageBitmap =

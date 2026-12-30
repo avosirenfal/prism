@@ -3,7 +3,9 @@ package prism.desktop.freedesktop
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
@@ -14,7 +16,6 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import prime.concurrent.Guarded
+import prime.coroutines.Pool
+import prime.coroutines.attempted
+import prime.coroutines.or
 import prime.dbus.AnyVariant
 import prime.dbus.BusName
 import prime.dbus.Calling
@@ -349,7 +353,7 @@ class UDisks(
 
 	/** A mount that is not UDisks2's taken away by [command], the tool whose mount it is. */
 	private suspend fun unmounted(volume: Volume, command: List<String>): DriveOutcome =
-		withContext(Dispatchers.IO) {
+		withContext(Pool.machine.waiting) {
 			run(command)?.let {
 				DriveOutcome.Refused("${volume.label} could not be disconnected: $it")
 			}
@@ -620,7 +624,7 @@ class UDisks(
 		fun volumes(viewer: Viewer): Volumes {
 			val backend = UDisks(viewer)
 			val gated = GatedVolumes(backend)
-			val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+			val scope = CoroutineScope(SupervisorJob() + Pool.machine.waiting)
 
 			scope.launch {
 				backend.changes().collect {
@@ -674,7 +678,9 @@ private fun children(gvfs: Path): List<Path> =
 			.supplyAsync {
 				gvfs.listDirectoryEntries().filter { it.isDirectory() }.sortedBy { it.name }
 			}.get(1, TimeUnit.SECONDS)
-	} catch (unanswered: Exception) {
+	} catch (unanswered: TimeoutException) {
+		emptyList()
+	} catch (unreadable: ExecutionException) {
 		emptyList()
 	}
 
@@ -688,12 +694,10 @@ private fun usersOf(at: Path): List<String> =
 			.filter { it.name.all(Char::isDigit) }
 			.mapNotNull { process ->
 				val held =
-					try {
+					attempted {
 						(listOf(process.resolve("cwd")) + process.resolve("fd").listDirectoryEntries())
 							.any { Files.readSymbolicLink(it).startsWith(at) }
-					} catch (unreadable: Exception) {
-						false
-					}
+					}.or { false }
 
 				if (held)
 					try {

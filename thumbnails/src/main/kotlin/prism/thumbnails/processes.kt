@@ -7,8 +7,8 @@ import java.io.InputStream
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
+import prime.coroutines.Pool
 
 /*
  * The programs that make thumbnails, run. Each is a process of its own, so that whatever a file does to the program
@@ -59,7 +59,7 @@ fun interface Processes {
 		 */
 		fun system(environment: () -> Map<String, String>?): Processes =
 			Processes { words, limit, most ->
-				runInterruptible(Dispatchers.IO) { ran(words, limit, most, environment()) }
+				runInterruptible(Pool.machine.waiting) { ran(words, limit, most, environment()) }
 			}
 
 		private fun ran(

@@ -10,6 +10,8 @@ import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
 import java.time.Instant
 import kotlin.io.path.name
+import prime.coroutines.attempted
+import prime.coroutines.or
 import prime.platform.Os
 import prime.platform.Stat
 import prime.linux.statxInto
@@ -213,9 +215,7 @@ internal object LinuxEntries {
 	val there: Boolean by lazy {
 		System.getProperty("os.name") == "Linux" &&
 			try {
-				statx(Fd.CWD, "/") is Sys.Ok
-			} catch (missing: RuntimeException) {
-				false
+				attempted { statx(Fd.CWD, "/") is Sys.Ok }.or { false }
 			} catch (missing: LinkageError) {
 				false
 			}

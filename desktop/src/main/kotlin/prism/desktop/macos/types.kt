@@ -5,6 +5,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.extension
+import prime.coroutines.Attempt
+import prime.coroutines.attempted
 import prime.macos.UniformType
 import prime.macos.UniformTypes
 import prism.desktop.FileTypes
@@ -107,7 +109,7 @@ class UniformFileTypes : FileTypes {
 				start.isEmpty() -> MimeType.EMPTY
 				0.toByte() !in start &&
 					Charsets.UTF_8.newDecoder().let { decoder ->
-						runCatching { decoder.decode(java.nio.ByteBuffer.wrap(start)) }.isSuccess
+						attempted { decoder.decode(java.nio.ByteBuffer.wrap(start)) } is Attempt.Did
 					}
 				-> MimeType.TEXT
 				else -> MimeType.BINARY

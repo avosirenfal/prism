@@ -17,7 +17,6 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -45,6 +44,10 @@ import prime.cli.Ran
 import prime.cli.invocation
 import prime.concurrent.Guarded
 import prime.concurrent.Once
+import prime.coroutines.Pool
+import prime.coroutines.attempted
+import prime.coroutines.attemptedHere
+import prime.coroutines.or
 import prime.dbus.Connection
 import prime.platform.Os
 import prime.platform.OwnFolders
@@ -134,7 +137,7 @@ internal fun processThumbnails(
 ): Thumbnails =
 	thumbnailsFor(
 		preferences,
-		CoroutineScope(SupervisorJob() + Dispatchers.Default),
+		CoroutineScope(SupervisorJob() + Pool.machine.compute),
 		desktop,
 		watching,
 		report = Report::problem,
@@ -187,6 +190,8 @@ internal class Windows(
 
 		private val wanted = Guarded(Wanted())
 
+		// Whatever the work throws is the asker's to hear of, who would wait for good on an answer never given.
+		@Suppress("ktlint:house:no-broad-catch")
 		suspend fun run(explorer: Explorer) {
 			val job = currentCoroutineContext()[Job]
 
@@ -486,7 +491,7 @@ internal class Windows(
 							exitApplication()
 						}
 						// A prism with no window open holds less: the heap's slack, and the pictures (resting.kt).
-						launch(Dispatchers.Default) {
+						launch(Pool.machine.compute) {
 							Resting(Heap.ofThisProcess, thumbnails::forget)
 								.follow(explorer.windows.map { it.isEmpty() })
 						}
@@ -637,7 +642,7 @@ internal fun opened(
 		}
 
 	// This prism's own request is done as another's would be: asked of the instance, once its windows run.
-	val asking = CoroutineScope(Dispatchers.Default)
+	val asking = CoroutineScope(Pool.machine.compute)
 
 	return listening.use {
 		val own =
@@ -663,7 +668,7 @@ internal fun opened(
 			asking.cancel()
 		}
 
-		when (val reply = runBlocking { runCatching { own.await() }.getOrNull() }) {
+		when (val reply = runBlocking { attemptedHere { own.await() }.or { null } }) {
 			is Reply.Done -> printed(reply.ran)
 			is Reply.Unable -> throw InputError(reply.why)
 			// Ended before it was answered: closed, or stopped, as it opened.
@@ -706,7 +711,7 @@ internal fun serveOnBus(
 	warn: (String) -> Unit,
 ): BusServing {
 	val desktop = windowsDesktop()
-	val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+	val scope = CoroutineScope(SupervisorJob() + Pool.machine.compute)
 
 	/** Whether this has [name] now; where it has not, why, said. */
 	fun owned(name: String): Boolean =
@@ -872,7 +877,7 @@ internal fun stayed(
 	serving?.let(closing::add)
 	if (needsBus && serving?.any != true) {
 		warn(command, "nothing to serve")
-		closing.forEach { runCatching(it::close) }
+		closing.forEach { attempted(it::close) }
 
 		return
 	}
@@ -880,6 +885,6 @@ internal fun stayed(
 	try {
 		instance.windows.run()
 	} finally {
-		closing.forEach { runCatching(it::close) }
+		closing.forEach { attempted(it::close) }
 	}
 }

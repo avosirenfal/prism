@@ -9,6 +9,8 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
 import prime.concurrent.Guarded
 import prime.concurrent.Published
+import prime.coroutines.attempted
+import prime.coroutines.or
 import prime.values.Handle
 
 /*
@@ -396,7 +398,7 @@ class ActivityLog(
 
 /** What the process [pid] is called: the kernel's name for it on Linux, its program's file's name elsewhere. */
 fun processNameOf(pid: Int): String? =
-	runCatching { Files.readString(Path.of("/proc/$pid/comm")).trimEnd() }.getOrNull()
+	attempted { Files.readString(Path.of("/proc/$pid/comm")).trimEnd() }.or { null }
 		?: ProcessHandle
 			.of(pid.toLong())
 			.flatMap { it.info().command() }

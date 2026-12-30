@@ -28,8 +28,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import prime.coroutines.Pool
 import prime.ui.ComboBox
 import prime.ui.Field
 import prime.ui.LocalPalette
@@ -157,7 +157,7 @@ private fun Shown(preview: PastePreview) {
 
 			val later by produceState<ImageBitmap?>(null, preview.bytes) {
 				if (now == null)
-					value = withContext(Dispatchers.Default) { decoded(preview.bytes) }
+					value = withContext(Pool.machine.compute) { decoded(preview.bytes) }
 			}
 
 			(now ?: later)?.let {

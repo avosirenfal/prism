@@ -5,6 +5,7 @@ import prime.coroutines.interruptibly
 import prime.coroutines.endedBy
 import prime.coroutines.Stop
 import prime.coroutines.Pool
+import prime.coroutines.or
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -404,14 +405,13 @@ class SystemWorld(
 			thing.kind == ThingKind.Folder -> listOf(MimeType.FOLDER.name)
 			types == null -> emptyList()
 			else ->
-				try {
-					// An entry of a place has only its name to tell its type by.
-					types.lineage(types.of(thing.path ?: Path("/nowhere").resolve(thing.name))).map {
-						it.name
-					}
-				} catch (failed: RuntimeException) {
-					emptyList()
-				}
+				prime.coroutines
+					.attempted {
+						// An entry of a place has only its name to tell its type by.
+						types
+							.lineage(types.of(thing.path ?: Path("/nowhere").resolve(thing.name)))
+							.map { it.name }
+					}.or { emptyList() }
 		}
 
 	override fun installed(program: String): Boolean =

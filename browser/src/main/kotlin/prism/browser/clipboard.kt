@@ -5,7 +5,6 @@ import java.nio.file.Path
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import prime.coroutines.Pool
 import prime.window.ClipOffer
 import prime.window.SystemClipboard
 
@@ -65,7 +65,7 @@ object SystemFileClipboard : FileClipboard {
 	override val reader: ClipReader get() = SystemClipReader
 
 	/** Where what is on the clipboard is read as it changes: once a change, whichever windows show it. */
-	private val reading = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+	private val reading = CoroutineScope(SupervisorJob() + Pool.machine.waiting)
 
 	override val clips: Flow<FileClip?> =
 		SystemClipboard.changed

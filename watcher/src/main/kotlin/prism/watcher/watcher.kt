@@ -60,7 +60,9 @@ class Watcher private constructor(
 	/** How many changes the watcher could not send since it started, the ring being full; null where it cannot say. */
 	fun lost(): Long? = (watch.lost() as? Sys.Ok)?.value
 
+	@Suppress("ktlint:house:no-broad-catch")
 	private fun read() {
+		// The whole of the thread that reads the ring: what got out of it would end it with nobody told.
 		try {
 			while (running) {
 				val batch = ArrayList<Observed>()

@@ -589,12 +589,13 @@ class Explorer(
 		val ending = window.async { session.answer.await() }
 
 		return try {
-			ending.await()
-		} catch (stopped: CancellationException) {
-			// Cancelled from outside, as it is; otherwise it was the window that went.
-			currentCoroutineContext().ensureActive()
-
-			DmenuAnswer.Dismissed
+			// Cancelled from outside, this is cancelled as it waits; an answer that was, was the window going.
+			ending.join()
+			when (val stopped = ending.getCompletionExceptionOrNull()) {
+				null -> ending.getCompleted()
+				is CancellationException -> DmenuAnswer.Dismissed
+				else -> throw stopped
+			}
 		} finally {
 			close(showing)
 		}
@@ -656,17 +657,21 @@ class Explorer(
 
 		making.opened(picking)
 		window.launch {
+			val outcome = picking.session.outcome
+
 			// Answered however the picker ends: one whose window failed chose nothing, and whoever asked is told so
 			// rather than left waiting.
-			val chosen =
-				try {
-					(picking.session.outcome.await() as? Outcome.Chosen)?.paths?.firstOrNull()
-				} catch (stopped: CancellationException) {
-					null
-				}
+			try {
+				outcome.join()
+			} finally {
+				val chosen =
+					outcome
+						.takeIf { it.isCompleted && !it.isCancelled }
+						?.getCompleted() as? Outcome.Chosen
 
-			reply(BrowserEvent.Answered(chosen))
-			close(picking)
+				reply(BrowserEvent.Answered(chosen?.paths?.firstOrNull()))
+				close(picking)
+			}
 		}
 	}
 

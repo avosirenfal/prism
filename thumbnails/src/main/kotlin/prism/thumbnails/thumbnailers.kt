@@ -17,6 +17,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import prime.coroutines.attempted
 import prime.values.PersistentListSerializer
 import prime.values.PersistentSetSerializer
 import prime.values.Value
@@ -407,7 +408,7 @@ suspend fun Thumbnailer.run(
 						}
 				}
 			} finally {
-				output?.let { runCatching { Files.deleteIfExists(it) } }
+				output?.let { attempted { Files.deleteIfExists(it) } }
 			}
 		}
 	}

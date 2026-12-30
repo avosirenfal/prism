@@ -9,6 +9,8 @@ import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readLines
 import kotlin.io.path.readText
+import prime.coroutines.attempted
+import prime.coroutines.or
 import prime.linux.Sys
 import prime.linux.fsidOf
 import prime.platform.Mount
@@ -131,7 +133,7 @@ class Volumes(
 		file("dev/disk/by-uuid")
 			.takeIf { it.isDirectory() }
 			?.listDirectoryEntries()
-			?.firstOrNull { link -> runCatching { link.toRealPath() }.getOrNull() == node }
+			?.firstOrNull { link -> attempted { link.toRealPath() }.or { null } == node }
 			?.name
 
 	private fun file(path: String): Path = root.resolve(path.removePrefix("/"))
@@ -141,16 +143,16 @@ class Volumes(
 		file(path)
 			.takeIf {
 				Files.exists(it)
-			}?.let { runCatching { it.toRealPath() }.getOrNull() }
+			}?.let { attempted { it.toRealPath() }.or { null } }
 
 	private fun text(path: String): String? =
 		file(path)
 			.takeIf {
 				it.exists()
-			}?.let { runCatching { it.readText().trim() }.getOrNull() }
+			}?.let { attempted { it.readText().trim() }.or { null } }
 
 	private fun lines(path: String): List<String>? =
-		file(path).takeIf { it.exists() }?.let { runCatching { it.readLines() }.getOrNull() }
+		file(path).takeIf { it.exists() }?.let { attempted { it.readLines() }.or { null } }
 
 	/** Whether a file system of [type] is another machine's. */
 	private fun networked(type: String): Boolean =

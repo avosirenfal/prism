@@ -6,12 +6,10 @@ import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -23,6 +21,9 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import prime.concurrent.Guarded
 import prime.concurrent.Published
+import prime.coroutines.Pool
+import prime.coroutines.attempted
+import prime.coroutines.or
 
 /*
  * The thumbnails of one prism: found in the cache, made where they are not, and kept within their budget. Every window
@@ -84,7 +85,7 @@ class ThumbnailService(
 	private val typeOf: (Path) -> String? = { null },
 	/** The ffmpeg there is, found once: awaited by whatever is made first. */
 	val ffmpeg: Deferred<Ffmpeg?> =
-		scope.async(Dispatchers.IO) { Ffmpeg.find(processes = processes) },
+		scope.async(Pool.machine.waiting) { Ffmpeg.find(processes = processes) },
 	/** Where what is known of the thumbnails' use is kept between runs; nowhere, where null. */
 	private val usage: Path? = null,
 	private val watching: Watching = Watching.NONE,
@@ -93,7 +94,7 @@ class ThumbnailService(
 	private val now: () -> Instant = Instant::now,
 	/** How many are made at once. */
 	private val parallel: Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 4),
-	private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+	private val dispatcher: CoroutineDispatcher = Pool.machine.waiting,
 	/** How often what is known of use is written. */
 	private val written: Duration = 5.minutes,
 	/** Where what goes wrong that should not have is said. */
@@ -218,7 +219,7 @@ class ThumbnailService(
 
 	private fun closed(store: Store) {
 		store.watches.guarded {
-			forEach { runCatching { it.close() } }
+			forEach { attempted { it.close() } }
 			clear()
 		}
 	}
@@ -413,7 +414,7 @@ class ThumbnailService(
 
 	private suspend fun make(setup: Setup, subject: Subject, size: ThumbnailSize): Found =
 		permits.withPermit {
-			try {
+			attempted {
 				// Made meanwhile, by another program or the one before this in the queue.
 				kept(setup, subject, ThumbnailSize.entries.filter { it >= size }, showing = false)
 					?: when (val outcome = setup.making.await().make(subject, size.pixels)) {
@@ -429,12 +430,10 @@ class ThumbnailService(
 						}
 						is Outcome.Unmade -> smaller(setup, subject, size, showing = false)
 					}
-			} catch (stopped: CancellationException) {
-				throw stopped
-			} catch (failed: IOException) {
-				Found.None
-			} catch (failed: RuntimeException) {
-				report("making the thumbnail of ${subject.file}", failed)
+			}.or { failed ->
+				// What the disk would not give or take is no mistake of prism's, and is not reported as one.
+				if (failed !is IOException)
+					report("making the thumbnail of ${subject.file}", failed)
 				Found.None
 			}
 		}
@@ -537,15 +536,7 @@ class ThumbnailService(
 	}
 
 	private inline fun carrying(doing: String, work: () -> Unit) {
-		try {
-			work()
-		} catch (stopped: CancellationException) {
-			throw stopped
-		} catch (failed: IOException) {
-			report(doing, failed)
-		} catch (failed: RuntimeException) {
-			report(doing, failed)
-		}
+		attempted(work).or { report(doing, it) }
 	}
 
 	// Begun last, once everything above is there for it: the cache counted and watched, what is near begun again

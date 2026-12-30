@@ -78,7 +78,9 @@ internal class Listening private constructor(
 	}
 
 	/** One asker answered: whatever answering throws is said, and answered as being unable, and nobody else's. */
+	@Suppress("ktlint:house:no-broad-catch")
 	private fun answer(asker: SocketChannel) {
+		// The whole of a thread that answers one asker: what got out of it would be said to nobody.
 		try {
 			asker.use {
 				val input = DataInputStream(BufferedInputStream(Channels.newInputStream(it)))

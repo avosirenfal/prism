@@ -80,7 +80,9 @@ internal object Self {
  * mistake of prism's own: said in full on stderr, as everything that goes wrong is (report.kt), and the process ends
  * with a status of its own, having written what it held.
  */
+@Suppress("ktlint:house:no-broad-catch")
 fun main(args: Array<String>) {
+	// The last place anything thrown is seen: let out, it would end the process unsaid, with what it held unwritten.
 	val out =
 		PrintStream(
 			BufferedOutputStream(FileOutputStream(FileDescriptor.out), 1 shl 16),

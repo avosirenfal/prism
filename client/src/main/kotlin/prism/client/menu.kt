@@ -176,7 +176,11 @@ fun <T> chosenFrom(items: List<T>, lines: Int = 8, shown: (T) -> String): T? {
 	val restore =
 		Thread {
 			stty(terminal, before)
-			runCatching { FileOutputStream(terminal).use { it.write(SHOW_CURSOR.toByteArray()) } }
+			try {
+				FileOutputStream(terminal).use { it.write(SHOW_CURSOR.toByteArray()) }
+			} catch (gone: IOException) {
+				// The terminal went first: there is no cursor left to show.
+			}
 		}
 
 	Runtime.getRuntime().addShutdownHook(restore)
