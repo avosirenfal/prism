@@ -69,3 +69,10 @@ ij_kotlin_blank_lines_around_block_when_branches = 0
 
 ij_kotlin_allow_trailing_comma = true
 ij_kotlin_allow_trailing_comma_on_call_site = true
+
+# Tests hold themselves to less: one fails by timing out and by what it catches, and runs on whatever threads.
+[**/src/{test,testFixtures}/**.kt]
+ktlint_house_no-with-timeout = disabled
+ktlint_house_no-global-dispatchers = disabled
+ktlint_house_no-run-catching = disabled
+ktlint_house_no-broad-catch = disabled

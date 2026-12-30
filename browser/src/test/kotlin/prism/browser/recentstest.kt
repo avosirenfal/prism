@@ -733,7 +733,7 @@ class RecentsTest {
 	private fun Services.page(
 		files: TypeFilter? = TypeFilter.ALL_FILES,
 		asker: AppKey? = null,
-	): RecentPage = (answer(Effect.ReadRecents(asker, files)) as Answer.RecentsRead).page
+	): RecentPage = (answered(Effect.ReadRecents(asker, files)) as Answer.RecentsRead).page
 
 	private fun RecentPage.newFiles(): List<String> =
 		sections

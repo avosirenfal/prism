@@ -178,7 +178,7 @@ class ExploreTest {
 
 		// Nothing opens the other: the application around the explorer is asked to offer a choice.
 		val unopened = step(explorer, BrowserEvent.Activated(explorer.id("data.bin")))
-		val answer = services().answer(unopened.effects.single() as Effect.Asking)
+		val answer = services().answered(unopened.effects.single() as Effect.Asking)
 
 		assertEquals(
 			listOf(

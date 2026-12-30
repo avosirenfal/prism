@@ -517,7 +517,7 @@ class PlacesTest {
 			job.bring,
 		)
 
-		val ran = step(extracting.state, services.answer(Effect.Run(job)))
+		val ran = step(extracting.state, services.answered(Effect.Run(job)))
 
 		assertEquals("int main;", made.resolve("main.c").readText())
 		assertFalse(made.resolve("src").exists())

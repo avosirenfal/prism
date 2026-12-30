@@ -152,7 +152,7 @@ class TrashTest {
 		val scratch = made(memory.resolve("scratch.txt"))
 
 		val result =
-			disk.make(
+			disk.made(
 				Change.Trash(listOf(scratch, notes).toPersistentList()),
 			) as ChangeResult.Trashed
 
@@ -171,7 +171,7 @@ class TrashTest {
 		made(folder.resolve("inner/deep.txt"))
 		folder.resolve("link").createSymbolicLinkPointingTo(kept.parent)
 
-		assertEquals(null, disk.erase(Erasing.Files(listOf(folder).toPersistentList())))
+		assertEquals(null, disk.erasedAll(Erasing.Files(listOf(folder).toPersistentList())))
 		assertFalse(folder.exists())
 		assertEquals("precious", kept.readText())
 	}
@@ -190,10 +190,10 @@ class TrashTest {
 
 		val a = rows.single { it.name == "a.txt" }.item as Item.InTrash
 
-		assertEquals(null, disk.erase(Erasing.FromTrash(listOf(a.trashed).toPersistentList())))
+		assertEquals(null, disk.erasedAll(Erasing.FromTrash(listOf(a.trashed).toPersistentList())))
 		assertEquals(listOf("b.txt"), (disk.trash() as Listing.Shown).entries.map { it.name })
 
-		assertEquals(null, disk.erase(Erasing.Everything))
+		assertEquals(null, disk.erasedAll(Erasing.Everything))
 		assertEquals(emptyList<Row>(), (disk.trash() as Listing.Shown).entries)
 		assertFalse(drive.resolve(".Trash-$uid/files/b.txt").exists())
 	}

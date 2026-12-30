@@ -37,22 +37,6 @@ class StoppingTest {
 	// Told of every entry, and not as often as a person can read: what is stopped at is then one entry and no other.
 	private val disk get() = JvmDisk(trash = FreedesktopTrash(bin), told = 0)
 
-	/** Who watches: what it was told, and [then] done at each thing told, with how to stop it. */
-	private class Watching(
-		private val then: (Progress, stop: () -> Unit) -> Unit = { _, _ -> },
-	) : Watch {
-		val told = CopyOnWriteArrayList<Progress>()
-		private val stopping = AtomicReference<() -> Unit> {}
-
-		override fun started(stop: () -> Unit) {
-			stopping.set(stop)
-		}
-
-		override fun progressed(progress: Progress) {
-			told += progress
-			then(progress, stopping.get())
-		}
-	}
 
 	private fun explorerOf(folder: Path): BrowserState =
 		opened(
@@ -66,54 +50,6 @@ class StoppingTest {
 		(1..count).map { n -> work.resolve("file-$n.txt").also { it.writeText("$n") } }
 
 	@Test
-	fun whatIsStoppedIsInterrupted_AndWhatTidiesUpAfterItIsNot_NorWhatRunsThereNext() {
-		val stoppable = AtomicReference<() -> Unit>()
-		val begun = CountDownLatch(1)
-		val came = AtomicReference<String>()
-
-		val watch =
-			object : Watch {
-				override fun started(stop: () -> Unit) {
-					stoppable.set(stop)
-				}
-			}
-
-		val working =
-			thread {
-				Stoppable(watch).run {
-					try {
-						begun.countDown()
-						// A read that never comes back, as from a server gone quiet.
-						Thread.sleep(60_000)
-						came.set("slept through")
-					} catch (interrupted: InterruptedException) {
-						// Tidying up: stopped again meanwhile, it is not interrupted.
-						whole {
-							stop()
-							came.set(
-								if (Thread.currentThread().isInterrupted)
-									"interrupted tidying"
-								else
-									"stopped",
-							)
-						}
-					}
-					assertTrue(stopped)
-				}
-				// What the thread does next is not interrupted by a stop that comes late.
-				stoppable.get()()
-				if (Thread.currentThread().isInterrupted)
-					came.set("interrupted afterwards")
-			}
-
-		assertTrue(begun.await(10, TimeUnit.SECONDS))
-		stoppable.get()()
-		working.join(10_000)
-		assertFalse(working.isAlive, "a stop ends what is waiting")
-		assertEquals("stopped", came.get())
-	}
-
-	@Test
 	fun filesTrashedAreCounted_AndStoppedThoseThatWentArePutBackByTheUndo() {
 		val files = files(5)
 
@@ -123,7 +59,7 @@ class StoppingTest {
 					stop()
 			}
 
-		val result = disk.make(Change.Trash(files.toPersistentList()), watching)
+		val result = disk.made(Change.Trash(files.toPersistentList()), watching)
 
 		assertInstanceOf(ChangeResult.Partly::class.java, result)
 		result as ChangeResult.Partly
@@ -142,7 +78,7 @@ class StoppingTest {
 
 		assertEquals(
 			ChangeResult.Done(Change.Trash(back.originals.toPersistentList())),
-			disk.make(back, returning),
+			disk.made(back, returning),
 		)
 		assertEquals(files, work.listDirectoryEntries().sorted())
 		assertEquals(Progress.Counted(0, 2, "file-1.txt"), returning.told.first())
@@ -169,7 +105,7 @@ class StoppingTest {
 					stop()
 			}
 
-		assertNull(disk.erase(erasing, watching), "stopped, it did not fail")
+		assertNull(disk.erasedAll(erasing, watching), "stopped, it did not fail")
 		assertEquals(Progress.Measuring, watching.told.first())
 		// Twenty files, their folder, the album, and the file beside it.
 		assertEquals(23, (watching.told.last() as Progress.Counted).of)
@@ -187,7 +123,7 @@ class StoppingTest {
 
 		assertNull(
 			JvmDisk(trash = FreedesktopTrash(bin), told = 0, known = { 3 })
-				.erase(Erasing.Files(persistentListOf(album.resolve("deep"))), indexed),
+				.erasedAll(Erasing.Files(persistentListOf(album.resolve("deep"))), indexed),
 		)
 		assertFalse(Progress.Measuring in indexed.told)
 		assertEquals(
@@ -198,7 +134,7 @@ class StoppingTest {
 		assertFalse(album.resolve("deep").exists())
 
 		// Not stopped, all of it goes.
-		assertNull(disk.erase(erasing, Watching()))
+		assertNull(disk.erasedAll(erasing, Watching()))
 		assertFalse(album.exists())
 		assertFalse(kept.exists())
 	}
@@ -206,7 +142,7 @@ class StoppingTest {
 	@Test
 	fun theTrashEmptiedIsStoppedBetweenItsEntries_AndWhatIsStillThereIsStillInTheTrash() {
 		val files = files(4)
-		val trashed = disk.make(Change.Trash(files.toPersistentList())) as ChangeResult.Trashed
+		val trashed = disk.made(Change.Trash(files.toPersistentList())) as ChangeResult.Trashed
 
 		assertEquals(4, trashed.undo.entries.size)
 
@@ -216,7 +152,7 @@ class StoppingTest {
 					stop()
 			}
 
-		assertNull(disk.erase(Erasing.Everything, watching))
+		assertNull(disk.erasedAll(Erasing.Everything, watching))
 
 		val left = FreedesktopTrash(bin).entries()
 
@@ -225,7 +161,7 @@ class StoppingTest {
 		// Each still there has its record, and is put back.
 		assertInstanceOf(
 			ChangeResult.Done::class.java,
-			disk.make(Change.PutBack(left.map { it.trashed }.toPersistentList())),
+			disk.made(Change.PutBack(left.map { it.trashed }.toPersistentList())),
 		)
 		assertEquals(left.size, work.listDirectoryEntries().size)
 		assertEquals(0, Files.list(bin.resolve("files")).use { it.count() })

@@ -56,7 +56,7 @@ class FittingTest {
 			).toPersistentList()
 
 		val disk = JvmDisk(room = { Room(3000, "ext4") })
-		val refused = disk.make(Change.Copy(sources, into()))
+		val refused = disk.made(Change.Copy(sources, into()))
 
 		assertEquals(
 			ChangeResult.Failed("There is not room in “stick”: 3.4 KB to copy, and 2.9 KB free"),
@@ -73,7 +73,7 @@ class FittingTest {
 			ChangeResult.Done::class.java,
 			JvmDisk(room = {
 				Room(3500, "ext4")
-			}).make(Change.Copy(sources, into())),
+			}).made(Change.Copy(sources, into())),
 		)
 		assertEquals(2, into().listDirectoryEntries().size)
 	}
@@ -87,7 +87,7 @@ class FittingTest {
 
 		val refused =
 			JvmDisk(room = { Room(Long.MAX_VALUE, "vfat") })
-				.make(Change.Copy(persistentListOf(film.parent, file("small.txt", 10)), into()))
+				.made(Change.Copy(persistentListOf(film.parent, file("small.txt", 10)), into()))
 
 		assertEquals(
 			ChangeResult.Failed(
@@ -106,13 +106,13 @@ class FittingTest {
 			ChangeResult.Failed::class.java,
 			JvmDisk(
 				room = { Room(0, "ext4") },
-			).make(Change.Copy(persistentListOf(source), into())),
+			).made(Change.Copy(persistentListOf(source), into())),
 		)
 		assertInstanceOf(
 			ChangeResult.Done::class.java,
 			JvmDisk(
 				room = { Room(0, "btrfs") },
-			).make(Change.Copy(persistentListOf(source), into())),
+			).made(Change.Copy(persistentListOf(source), into())),
 		)
 	}
 
@@ -123,7 +123,7 @@ class FittingTest {
 		val moved =
 			JvmDisk(room = {
 				Room(0, "ext4")
-			}).make(Change.Move(persistentListOf(source), into()))
+			}).made(Change.Move(persistentListOf(source), into()))
 
 		assertInstanceOf(ChangeResult.Done::class.java, moved)
 		assertTrue(into().resolve("one.bin").exists())
@@ -200,7 +200,7 @@ class FittingTest {
 					ChangeResult.Failed("STICK is being safely removed"),
 					Doing.New,
 				),
-				services.answer(Effect.Make(change), Watch.NONE),
+				services.answered(Effect.Make(change), Watch.NONE),
 			)
 
 		assertEquals(emptyList<Path>(), at.listDirectoryEntries())
@@ -211,7 +211,7 @@ class FittingTest {
 		assertInstanceOf(
 			ChangeResult.Done::class.java,
 			(
-				services.answer(
+				services.answered(
 					Effect.Make(Change.MakeFolder(at.resolve("new"))),
 				) as Answer.Changed
 			).result,

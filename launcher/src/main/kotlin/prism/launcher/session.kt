@@ -307,7 +307,7 @@ class LauncherSession(
 	}
 
 	/** [path] moved to the trash, as a browser moves it there: what is said of how that went. */
-	private fun trashed(path: Path): LauncherNotice {
+	private suspend fun trashed(path: Path): LauncherNotice {
 		val name = path.fileName?.toString() ?: path.toString()
 		val disk =
 			services.disk

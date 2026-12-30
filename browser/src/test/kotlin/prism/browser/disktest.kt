@@ -33,7 +33,7 @@ class DiskTest {
 		work.resolve("a.txt").writeText("a")
 		work.resolve("b.txt").writeText("b")
 
-		val renamed = disk.make(Change.Rename(work.resolve("a.txt"), work.resolve("c.txt")))
+		val renamed = disk.made(Change.Rename(work.resolve("a.txt"), work.resolve("c.txt")))
 
 		assertEquals(
 			ChangeResult.Done(Change.Rename(work.resolve("c.txt"), work.resolve("a.txt"))),
@@ -42,7 +42,7 @@ class DiskTest {
 		assertEquals("a", work.resolve("c.txt").readText())
 		assertEquals(
 			ChangeResult.Failed("“b.txt” already exists here."),
-			disk.make(Change.Rename(work.resolve("c.txt"), work.resolve("b.txt"))),
+			disk.made(Change.Rename(work.resolve("c.txt"), work.resolve("b.txt"))),
 		)
 		assertEquals("b", work.resolve("b.txt").readText())
 	}
@@ -53,26 +53,26 @@ class DiskTest {
 
 		assertEquals(
 			ChangeResult.Done(Change.RemoveFolder(folder)),
-			disk.make(Change.MakeFolder(folder)),
+			disk.made(Change.MakeFolder(folder)),
 		)
 		assertTrue(Files.isDirectory(folder))
 		assertEquals(
 			ChangeResult.Failed("“New folder” already exists here."),
-			disk.make(Change.MakeFolder(folder)),
+			disk.made(Change.MakeFolder(folder)),
 		)
 
 		// Undone while something is in it, it is kept: an undo loses nothing.
 		folder.resolve("kept.txt").writeText("kept")
 		assertEquals(
 			ChangeResult.Failed("“New folder” is not empty."),
-			disk.make(Change.RemoveFolder(folder)),
+			disk.made(Change.RemoveFolder(folder)),
 		)
 		assertEquals("kept", folder.resolve("kept.txt").readText())
 
 		Files.delete(folder.resolve("kept.txt"))
 		assertEquals(
 			ChangeResult.Done(Change.MakeFolder(folder)),
-			disk.make(Change.RemoveFolder(folder)),
+			disk.made(Change.RemoveFolder(folder)),
 		)
 		assertFalse(folder.exists())
 	}
@@ -86,7 +86,7 @@ class DiskTest {
 				Change.PutBack(listOf(Trashed(notes, "notes.md", bin)).toPersistentList()),
 				persistentListOf(),
 			),
-			disk.make(Change.Trash(listOf(notes).toPersistentList())),
+			disk.made(Change.Trash(listOf(notes).toPersistentList())),
 		)
 		assertFalse(notes.exists())
 		assertEquals("first", bin.resolve("files/notes.md").readText())
@@ -107,7 +107,7 @@ class DiskTest {
 				Change.PutBack(listOf(Trashed(notes, "notes.md.2", bin)).toPersistentList()),
 				persistentListOf(),
 			),
-			disk.make(Change.Trash(listOf(work.resolve("notes.md")).toPersistentList())),
+			disk.made(Change.Trash(listOf(work.resolve("notes.md")).toPersistentList())),
 		)
 		assertEquals("second", bin.resolve("files/notes.md.2").readText())
 		assertTrue(bin.resolve("info/notes.md.2.trashinfo").exists())
@@ -119,7 +119,7 @@ class DiskTest {
 
 		val back =
 			(
-				disk.make(
+				disk.made(
 					Change.Trash(listOf(notes).toPersistentList()),
 				) as ChangeResult.Trashed
 			).undo
@@ -128,14 +128,14 @@ class DiskTest {
 		notes.writeText("newer")
 		assertEquals(
 			ChangeResult.Partly(null, "“notes.md” already exists here."),
-			disk.make(back),
+			disk.made(back),
 		)
 		assertEquals("newer", notes.readText())
 
 		Files.delete(notes)
 		assertEquals(
 			ChangeResult.Done(Change.Trash(listOf(notes).toPersistentList())),
-			disk.make(back),
+			disk.made(back),
 		)
 		assertEquals("mine", notes.readText())
 		assertFalse(bin.resolve("files/notes.md").exists())
@@ -143,7 +143,7 @@ class DiskTest {
 		// Gone from the trash meanwhile: said so.
 		assertEquals(
 			ChangeResult.Partly(null, "“notes.md” is no longer in the trash."),
-			disk.make(back),
+			disk.made(back),
 		)
 	}
 
@@ -162,7 +162,7 @@ class DiskTest {
 				Change.PutBack(listOf(Trashed(notes, "notes.md.2", bin)).toPersistentList()),
 				persistentListOf(),
 			),
-			disk.make(Change.Trash(listOf(notes).toPersistentList())),
+			disk.made(Change.Trash(listOf(notes).toPersistentList())),
 		)
 		assertEquals("left behind", bin.resolve("files/notes.md").readText())
 	}
@@ -186,7 +186,7 @@ class DiskTest {
 	fun somethingGoneIsSaidToBeGone() {
 		assertEquals(
 			ChangeResult.Failed("“gone.txt” no longer exists."),
-			disk.make(Change.Rename(work.resolve("gone.txt"), work.resolve("x.txt"))),
+			disk.made(Change.Rename(work.resolve("gone.txt"), work.resolve("x.txt"))),
 		)
 	}
 }

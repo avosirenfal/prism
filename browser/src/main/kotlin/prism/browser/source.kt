@@ -1,5 +1,13 @@
 package prism.browser
 
+import prime.coroutines.whole
+import prime.coroutines.interruptibly
+import prime.coroutines.endedBy
+import prime.coroutines.Stop
+import prime.coroutines.Pool
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -50,6 +58,7 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
@@ -117,15 +126,19 @@ interface Disk {
 	/** What is at each of [paths]. */
 	fun look(paths: List<Path>): Map<Path, Found>
 
-	/** [change] made, and what came of it. A paste ([Change.Pasted]) is not the disk's alone: it is [write]'s. */
-	fun make(change: Change): ChangeResult
-
 	/**
-	 * As [make], watched: a disk that carries files a piece at a time tells [watch] how to stop it and how far it has
-	 * come. Stopped, it leaves each entry where it was or where it was going, and answers with what it did
-	 * ([ChangeResult.Partly]). A disk that makes a change all at once has nothing to tell.
+	 * [change] made, and what came of it. A paste ([Change.Pasted]) is not the disk's alone: it is [write]'s.
+	 *
+	 * A change that may take long (files moved or copied to another volume, trashed, put back) tells [watch] how far
+	 * it has come, and is stopped by [stop]: it leaves each entry where it was or where it was going, and answers
+	 * with what it did ([ChangeResult.Partly]). Cancelled, it leaves them so too, and answers nobody. A disk that
+	 * makes a change all at once has nothing to tell.
 	 */
-	fun make(change: Change, watch: Watch): ChangeResult = make(change)
+	suspend fun make(
+		change: Change,
+		stop: Stop = Stop(),
+		watch: Watch = Watch.NONE,
+	): ChangeResult
 
 	/**
 	 * A new file made at [path], holding [bytes]: never over what is there, and there whole or not at all, so that
@@ -133,14 +146,16 @@ interface Disk {
 	 */
 	fun write(path: Path, bytes: ByteArray): ChangeResult
 
-	/** [erasing] deleted for good: null where all of it was, or why what came after what was could not be. */
-	fun erase(erasing: Erasing): String?
-
 	/**
-	 * As [erase], watched as [make] is: [watch] is told how many entries are gone, and can stop it between one and the
-	 * next. Stopped, what was deleted is gone and the rest is as it was, and nothing is said to have failed.
+	 * [erasing] deleted for good: null where all of it was, or why what came after what was could not be. [watch] is
+	 * told how many entries are gone, and [stop] stops it between one and the next: stopped, what was deleted is
+	 * gone and the rest is as it was, and nothing is said to have failed.
 	 */
-	fun erase(erasing: Erasing, watch: Watch): String? = erase(erasing)
+	suspend fun erase(
+		erasing: Erasing,
+		stop: Stop = Stop(),
+		watch: Watch = Watch.NONE,
+	): String?
 
 	/** Every trash's entries, as rows, in no particular order. */
 	fun trash(): Listing.Read
@@ -428,17 +443,24 @@ class Unfinished {
 	val none: Flow<Boolean> = count.map { it == 0 }
 
 	/** [work] done on [dispatcher], to its end: what waits for it may stop waiting, and it is done all the same. */
-	fun <T> finished(dispatcher: CoroutineDispatcher, work: () -> T): Deferred<T> {
+	fun <T> finished(
+		dispatcher: CoroutineDispatcher,
+		over: () -> Unit = {},
+		work: suspend () -> T,
+	): Deferred<T> {
 		count.update { it + 1 }
 
-		return scope.async(dispatcher) {
-			try {
-				work()
-			} finally {
+		// Counted until it is over, however it comes to be: a coroutine cancelled before it began runs no finally.
+		return scope.async(dispatcher) { work() }.also {
+			it.invokeOnCompletion {
+				over()
 				count.update { it - 1 }
 			}
 		}
 	}
+
+	/** Everything still being done cancelled: what prism does as it ends, having waited as long as it will. */
+	fun abandon() = scope.coroutineContext.cancelChildren()
 
 	companion object {
 		/** This process's, every window's. */
@@ -460,7 +482,11 @@ private fun findingIn(tree: PlaceTree, search: Effect.Search): Finding =
  * The answer to [asking], from these. What is a task ([Task.of]: a command waited for, files carried or deleted) is
  * watched by [watch], which is told how to stop it, how far it has come, and what it writes.
  */
-fun Services.answer(asking: Effect.Asking, watch: Watch = Watch.NONE): Answer =
+suspend fun Services.answer(
+	asking: Effect.Asking,
+	stop: Stop = Stop(),
+	watch: Watch = Watch.NONE,
+): Answer =
 	when (asking) {
 		is Effect.Read -> Answer.Arrived(asking.folder, disk.read(asking.folder))
 		is Effect.Look ->
@@ -485,8 +511,7 @@ fun Services.answer(asking: Effect.Asking, watch: Watch = Watch.NONE): Answer =
 					when (val change = asking.change) {
 						is Change.Pasted -> pasted(change)
 						else ->
-							Task.carrying(change)?.let { disk.make(change, watch) }
-								?: disk.make(change)
+							disk.make(change, stop, watch)
 					}
 				},
 				asking.doing,
@@ -496,7 +521,7 @@ fun Services.answer(asking: Effect.Asking, watch: Watch = Watch.NONE): Answer =
 				asking.erasing,
 				Task.Deleting(asking.erasing).let { task ->
 					held(asking.erasing.touched, task.label, { it }) {
-						disk.erase(asking.erasing, watch)
+						disk.erase(asking.erasing, stop, watch)
 					}
 				},
 			)
@@ -574,7 +599,7 @@ fun Services.answer(asking: Effect.Asking, watch: Watch = Watch.NONE): Answer =
 		is Effect.ListPlace ->
 			Answer.Listed(
 				asking.placed,
-				listingOf(asking.placed, commands, home, watch),
+				killed(stop, watch) { listingOf(asking.placed, commands, home, it) },
 			)
 		// Each command waited for in turn; the first that fails ends them, and is why.
 		// The folder made for them to work in goes when they end, however they do.
@@ -583,8 +608,7 @@ fun Services.answer(asking: Effect.Asking, watch: Watch = Watch.NONE): Answer =
 				Answer.Ran(
 					asking.job,
 					asking.job.invocations.firstNotNullOfOrNull { invocation ->
-						commands
-							.run(invocation, watch)
+						killed(stop, watch) { commands.run(invocation, it) }
 							.takeUnless { it.worked }
 							?.why
 					}
@@ -633,7 +657,7 @@ private fun Services.launched(job: Job, terminal: Boolean): Launched {
 
 /** The answer to [asking], from this disk, and from [finder] for a search. */
 fun Disk.answer(asking: Effect.Asking, finder: Finder? = null): Answer =
-	Services(this, finder).answer(asking)
+	runBlocking { Services(this@answer, finder).answer(asking) }
 
 /** What [search] finds through this finder; refused where there is none. */
 fun Finder?.findingOf(search: Effect.Search): Finding =
@@ -648,7 +672,30 @@ fun Finder?.findingOf(search: Effect.Search): Finding =
  * cannot leave): nothing is taken away from under it. Not begun at all, and [refused] with why, where one of them is
  * being taken away or formatted this moment.
  */
-private fun <T> Services.held(
+/**
+ * [work], which waits on a command, done where a stop ([asked]) or a cancellation kills the command: it is given
+ * who watches it, which the command tells how to end it. Stopped, it answers as the command ended; cancelled,
+ * nobody is answered.
+ */
+private suspend fun <T> killed(asked: Stop, watch: Watch, work: (Watch) -> T): T =
+	endedBy(Pool.machine.waiting) { ends ->
+		val calling = AtomicReference<AutoCloseable?>(null)
+
+		try {
+			work(
+				object : Watch by watch {
+					override fun started(stop: () -> Unit) {
+						ends(stop)
+						calling.getAndSet(asked.whenAsked(stop))?.close()
+					}
+				},
+			)
+		} finally {
+			calling.get()?.close()
+		}
+	}
+
+private inline fun <T> Services.held(
 	paths: List<Path>,
 	doing: String,
 	refused: (String) -> T,
@@ -699,12 +746,14 @@ class JvmDisk(
 	/** What the volume a folder is on has room for: the system's word, unless a test has no small volume to fill. */
 	private val room: (Path) -> Room? = ::roomAt,
 	/** How often, in nanoseconds, whoever watches work is told how far it has come: a test is told of every step. */
-	private val told: Long = Stoppable.TOLD_EVERY,
+	private val told: Long = Going.TOLD_EVERY,
 	/**
 	 * How many entries are at a path and under it, where something knows without reading the disk (an index kept as
 	 * the disk changes): what says how much there is to delete at once. Only ever shown; null where nothing knows.
 	 */
 	private val known: (Path) -> Int? = { null },
+	/** The threads its work waits on the system on. */
+	private val on: CoroutineDispatcher = Pool.machine.waiting,
 	/**
 	 * How an entry is renamed from one path to another, which the system refuses between volumes
 	 * ([AtomicMoveNotSupportedException]): the system's own, unless a test has no second volume to move to.
@@ -720,17 +769,18 @@ class JvmDisk(
 
 	override fun look(paths: List<Path>): Map<Path, Found> = paths.associateWith(::foundAt)
 
-	override fun make(change: Change): ChangeResult = make(change, Watch.NONE)
-
 	/**
 	 * [change] made, answered with what undoes it. An entry trashed is put back from where the trash keeps it; trashing
 	 * several stops at the first that fails, and what was trashed before it is still put back by the undo. Entries
 	 * moved or copied go one after another ([Hauling]), until one fails or [watch] stops them.
 	 */
-	override fun make(change: Change, watch: Watch): ChangeResult =
-		Stoppable(watch, told).run { made(change, this) }
+	override suspend fun make(
+		change: Change,
+		stop: Stop,
+		watch: Watch,
+	): ChangeResult = withContext(on) { made(change, Going(stop, watch, told)) }
 
-	private fun made(change: Change, stop: Stoppable): ChangeResult =
+	private suspend fun made(change: Change, stop: Going): ChangeResult =
 		when (change) {
 			is Change.Trash -> trashed(change.paths, stop)
 			// Each put back in turn; what trashes again those that were is what undoes it, stopped part of the way too.
@@ -741,7 +791,7 @@ class JvmDisk(
 					if (stop.stopped)
 						null
 					else
-						stop.whole { trash.putBack(entry) }
+						whole { trash.putBack(entry) }
 				}
 			// What undoes copies is trashing them, which can be undone in turn.
 			is Change.Copy ->
@@ -818,7 +868,7 @@ class JvmDisk(
 	 * trash left as they are, and said so, for the user to say whether to delete them for good. What was moved before
 	 * a failure, or before it was stopped, is still put back by the undo; stopped, nothing more is asked.
 	 */
-	private fun trashed(paths: List<Path>, stop: Stoppable): ChangeResult {
+	private suspend fun trashed(paths: List<Path>, stop: Going): ChangeResult {
 		val wheres = paths.map { it to trash.whereFor(it) }
 		val going = wheres.filter { it.second is TrashFor.In<*> }.map { it.first }
 
@@ -834,20 +884,20 @@ class JvmDisk(
 				if (stop.stopped)
 					null
 				else
-					stop.whole { trash.put(path) }
+					whole { trash.put(path) }
 			}
 
 		val undo = Change.PutBack(gone.went)
 
 		return when (val ended = gone.ended) {
-			Stoppable.Ended.Stopped ->
+			Going.Ended.Stopped ->
 				ChangeResult.Partly(
 					undo.takeIf {
 						gone.went.isNotEmpty()
 					},
 					null,
 				)
-			null, is Stoppable.Ended.Failed ->
+			null, is Going.Ended.Failed ->
 				ChangeResult.Trashed(
 					undo,
 					wheres
@@ -882,14 +932,18 @@ class JvmDisk(
 			Change.Trash(persistentListOf(path))
 		}
 
-	override fun erase(erasing: Erasing): String? = erase(erasing, Watch.NONE)
-
 	/**
-	 * What [erasing] names deleted, one after another, each with all it holds: counted first, so that how many are
-	 * gone is a share of all of them, and [watch] asked before each entry whether to go on.
+	 * What [erasing] names deleted, one after another, each with all it holds: how much there is said first, so that
+	 * how many are gone is a share of all of them, and asked before each entry whether to go on.
 	 */
-	override fun erase(erasing: Erasing, watch: Watch): String? =
-		Stoppable(watch, told).run {
+	override suspend fun erase(
+		erasing: Erasing,
+		stop: Stop,
+		watch: Watch,
+	): String? =
+		withContext(on) {
+			val going = Going(stop, watch, told)
+
 			val doomed =
 				when (erasing) {
 					is Erasing.Files -> erasing.paths.map(::Doomed)
@@ -898,39 +952,42 @@ class JvmDisk(
 				}
 
 			// How much there is: as the index has it, at once, where it has all of it; else counted from the disk.
+			// Stopped while it is counted, nothing is deleted and nothing failed.
 			val all =
-				doomed.map { known(it.kept) }.takeIf { each -> each.none { it == null } }?.sumOf {
-					it
-						?: 0
-				}
-					?: run {
-						tell(now = true) { Progress.Measuring }
-						doomed.sumOf { counted(it.kept) }
+				doomed.map { known(it.kept) }.takeIf { each -> each.none { it == null } }?.sumOf { it ?: 0 }
+					?: stop.unlessStopped {
+						going.tell(now = true) { Progress.Measuring }
+						interruptibly { doomed.sumOf { counted(it.kept) } }
 					}
+					?: return@withContext null
 
 			val done = AtomicInteger(0)
 
 			val gone =
-				through(doomed) { one ->
-					one
-						.erase { entry ->
-							tell {
-								// Never more done than there is: where what was counted is behind the disk, it grows.
-								Progress.Counted(
-									done.get(),
-									maxOf(all, done.get() + 1),
-									entry.fileName?.toString() ?: "$entry",
-								)
+				going.through(doomed) { one ->
+					stop
+						.unlessStopped {
+							interruptibly {
+								one.erase { entry ->
+									going.tell {
+										// Never more done than there is: where what was counted is behind the disk, it grows.
+										Progress.Counted(
+											done.get(),
+											maxOf(all, done.get() + 1),
+											entry.fileName?.toString() ?: "$entry",
+										)
+									}
+									// Asked once it is told of: what is said to be gone is gone, and no more.
+									!going.stopped.also { halted ->
+										if (!halted)
+											done.incrementAndGet()
+									}
+								}
 							}
-							// Asked once it is told of: what is said to be gone is gone, and no more.
-							!stopped.also { halted ->
-								if (!halted)
-									done.incrementAndGet()
-							}
-						}.takeIf { it }
+						}?.takeIf { it }
 				}
 
-			(gone.ended as? Stoppable.Ended.Failed)?.why
+			(gone.ended as? Going.Ended.Failed)?.why
 		}
 
 	/** [entry] of the trash, as something to delete for good. */
@@ -1028,81 +1085,23 @@ fun freeLinkName(folder: Path, name: String): String =
 	).first { !Files.exists(folder.resolve(it), LinkOption.NOFOLLOW_LINKS) }
 
 /**
- * Work on the disk that whoever watches it can stop and is told the progress of: files carried, trashed, put back or
- * deleted, one after another. One of these is made for each piece of work, and [run] runs it.
- *
- * Stopping it is two things, done together ([stop]): it is marked [stopped], which the work looks at between one
- * entry and the next and between one piece of a file and the next; and the thread it is on is interrupted, which
- * ends a read or a write that is waiting on a slow drive or a server that has gone quiet, so that a stop does not
- * wait for what may never come. What must not be left half done ([whole]) is not interrupted.
+ * Work on the disk that is told the progress of and stopped: files carried, trashed, put back or deleted, one after
+ * another. What stops it is a [Stop] (its button) or a cancellation (its window closed); this is what the work
+ * itself sees of either, and how it goes through what it has to do.
  */
-internal class Stoppable(
+internal class Going(
+	val stop: Stop,
 	private val watch: Watch,
 	/** How often, in nanoseconds, whoever watches is told how far it has come: a twentieth of a second. */
 	private val every: Long = TOLD_EVERY,
 ) {
-	private val lock = Any()
-
-	// The thread the work is on, for as long as it may be interrupted; changed and read under the lock, so that no
-	// interrupt reaches a thread the work has left.
-	private var worker: Thread? = null
-
-	@Volatile
-	private var asked = false
-
 	private val told = AtomicLong(System.nanoTime() - every)
 
-	/** Whether it has been asked to stop. */
-	val stopped: Boolean get() = asked
-
-	/** Asked to stop, by anyone, at any time; more than once is once. */
-	fun stop() {
-		synchronized(lock) {
-			asked = true
-			worker?.interrupt()
-		}
-	}
-
-	/** [work] done on this thread, which [watch] is told how to stop; what it answers, stopped or not. */
-	fun <T> run(work: Stoppable.() -> T): T {
-		synchronized(lock) { worker = Thread.currentThread() }
-		watch.started(::stop)
-
-		return try {
-			work()
-		} finally {
-			settle()
-		}
-	}
-
 	/**
-	 * [work] done whole: nothing interrupts this thread while it is, and a stop meanwhile only marks it stopped, to
-	 * be seen once it is done. What must not be left half done is done so: a file's place in the trash and its
-	 * record of it, and what is tidied up after a stop.
+	 * Whether to go no further, as work sees it between one entry and the next, and between one piece of a file and
+	 * the next: asked to stop, or cancelled (which interrupts the thread of work that waits in the system).
 	 */
-	fun <T> whole(work: () -> T): T {
-		val was =
-			synchronized(lock) {
-				worker.also {
-					worker = null
-					Thread.interrupted()
-				}
-			}
-
-		return try {
-			work()
-		} finally {
-			synchronized(lock) { worker = was }
-		}
-	}
-
-	private fun settle() {
-		synchronized(lock) {
-			worker = null
-			// An interrupt that came and was not met by a read or a write is not left for whatever runs here next.
-			Thread.interrupted()
-		}
-	}
+	val stopped: Boolean get() = stop.asked || Thread.currentThread().isInterrupted
 
 	/** Whoever watches told how far it has come: no more often than [every], unless [now]. */
 	fun tell(now: Boolean = false, progress: () -> Progress) {
@@ -1114,7 +1113,7 @@ internal class Stoppable(
 	}
 
 	/** How it stands: what [went] so far, and why it [ended], where it has. */
-	data class Going<T>(
+	data class Went<T>(
 		val went: PersistentList<T> = persistentListOf(),
 		val ended: Ended? = null,
 	)
@@ -1132,33 +1131,27 @@ internal class Stoppable(
 	 * stopped; until one fails, or it is stopped. What fails once a stop was asked for failed for being stopped (the
 	 * read it was waiting on was ended), and is that.
 	 */
-	fun <S, T : Any> through(items: List<S>, one: (S) -> T?): Going<T> =
-		items.fold(Going()) { going, item ->
+	suspend fun <S, T : Any> through(items: List<S>, one: suspend (S) -> T?): Went<T> =
+		items.fold(Went()) { went, item ->
 			when {
-				going.ended != null -> going
-				stopped -> going.copy(ended = Ended.Stopped)
+				went.ended != null -> went
+				stop.asked -> went.copy(ended = Ended.Stopped)
 				else ->
 					when (val made = tried { one(item) }) {
 						is Tried.Failed ->
-							going.copy(
-								ended =
-									if (stopped)
-										Ended.Stopped
-									else
-										Ended.Failed(made.why),
-							)
+							went.copy(ended = if (stop.asked) Ended.Stopped else Ended.Failed(made.why))
 						is Tried.Did ->
-							made.value?.let { going.copy(went = (going.went + it).toPersistentList()) }
-								?: going.copy(ended = Ended.Stopped)
+							made.value?.let { went.copy(went = went.went.adding(it)) }
+								?: went.copy(ended = Ended.Stopped)
 					}
 			}
 		}
 
 	/** As [through], answered as a change: done, with what takes it back ([undo]); or part of it, and why. */
-	fun <S, T : Any> each(
+	suspend fun <S, T : Any> each(
 		items: List<S>,
 		undo: (PersistentList<T>) -> Change,
-		one: (S) -> T?,
+		one: suspend (S) -> T?,
 	): ChangeResult {
 		val gone = through(items, one)
 
@@ -1204,7 +1197,7 @@ private fun counted(path: Path): Int =
  */
 private class Hauling(
 	private val sources: List<Path>,
-	private val stop: Stoppable,
+	private val stop: Going,
 	private val rename: (Path, Path) -> Path,
 	private val flushed: (Path) -> Boolean = { false },
 	private val room: (Path) -> Room? = ::roomAt,
@@ -1227,9 +1220,9 @@ private class Hauling(
 	 * Each source given to [one] in turn, which answers with what it made of it, or with nothing where it was stopped;
 	 * until one fails, or it is stopped. What takes back those that went is [undo]'s.
 	 */
-	fun <T : Any> each(
+	suspend fun <T : Any> each(
 		undo: (PersistentList<T>) -> Change,
-		one: Hauling.(Path) -> T?,
+		one: suspend Hauling.(Path) -> T?,
 	): ChangeResult = stop.each(sources, undo) { one(it) }
 
 	/**
@@ -1243,9 +1236,9 @@ private class Hauling(
 	 * takes room too, so a copy that fits by a hair can still be refused by the system as it runs: that is said then,
 	 * and what was copied of that entry is removed.
 	 */
-	fun fitting(
+	suspend fun fitting(
 		copying: Map<Path, List<Path>>,
-		carry: Hauling.() -> ChangeResult,
+		carry: suspend Hauling.() -> ChangeResult,
 	): ChangeResult =
 		copying
 			.firstNotNullOfOrNull { (into, these) ->
@@ -1283,7 +1276,7 @@ private class Hauling(
 	 * [source] moved to [target], never over something there: renamed, or, where they are on different volumes,
 	 * copied and then removed. Where it went, or nothing where it was stopped, and is where it was.
 	 */
-	fun moved(source: Path, target: Path): Hauled? {
+	suspend fun moved(source: Path, target: Path): Hauled? {
 		// A rename goes over a file that is there without a word.
 		if (Files.exists(target, LinkOption.NOFOLLOW_LINKS))
 			throw FileAlreadyExistsException(target.toString())
@@ -1292,7 +1285,8 @@ private class Hauling(
 			Hauled(Moved(rename(source, target), source), carried = 0)
 		} catch (apart: AtomicMoveNotSupportedException) {
 			if (copied(source, target)) {
-				erased(source)
+				// Copied whole, what it was copied from goes whole: stopped here, there would be two of part of it.
+				whole { erased(source) }
 				Hauled(Moved(target, source), sizes.getValue(source))
 			} else {
 				null
@@ -1304,7 +1298,7 @@ private class Hauling(
 	 * [source] copied to [target], with all it holds, a link as the link it is: whether it was, to its end. Stopped, or
 	 * failed, what was copied of it is removed again.
 	 */
-	fun copied(source: Path, target: Path): Boolean {
+	suspend fun copied(source: Path, target: Path): Boolean {
 		val start = before.getValue(source)
 		val all = sizes.values.sum()
 		val done = AtomicLong(0)
@@ -1328,72 +1322,100 @@ private class Hauling(
 		// Asked once, of where it is going: whether each piece is made to reach the drive before the next is carried.
 		val flushing = flushed(target.parent ?: target)
 
-		try {
-			Files.walkFileTree(
-				source,
-				object : SimpleFileVisitor<Path>() {
-					override fun preVisitDirectory(
-						dir: Path,
-						read: BasicFileAttributes,
-					): FileVisitResult {
-						if (stop.stopped)
-							return FileVisitResult.TERMINATE
+		// Whether what is at the target is this copy's: only what it made is ever removed.
+		val made = AtomicBoolean(false)
 
-						Files.createDirectory(at(dir))
-						// Each source is told of as it is begun, however lately the last was.
+		suspend fun cleared(because: IOException?) =
+			whole {
+				if (made.get())
+					cleared(target, because)
+			}
+
+		val poured =
+			try {
+				stop.stop.unlessStopped {
+					interruptibly {
+					Files.walkFileTree(
+						source,
+						object : SimpleFileVisitor<Path>() {
+							override fun preVisitDirectory(
+								dir: Path,
+								read: BasicFileAttributes,
+							): FileVisitResult {
+								if (stop.stopped)
+									return FileVisitResult.TERMINATE
+
+								Files.createDirectory(at(dir))
 						if (dir == source)
-							tell(dir, 0, now = true)
+							made.set(true)
+								// Each source is told of as it is begun, however lately the last was.
+								if (dir == source)
+									tell(dir, 0, now = true)
 
-						return FileVisitResult.CONTINUE
+								return FileVisitResult.CONTINUE
+							}
+
+							override fun visitFile(file: Path, read: BasicFileAttributes): FileVisitResult {
+								if (stop.stopped)
+									return FileVisitResult.TERMINATE
+
+								tell(file, 0, now = file == source)
+								if (read.isRegularFile)
+									poured(file, at(file), flushing, { made.set(made.get() || file == source) }) {
+										tell(file, it)
+									}
+								else
+									Files
+										.copy(
+											file,
+											at(file),
+											StandardCopyOption.COPY_ATTRIBUTES,
+											LinkOption.NOFOLLOW_LINKS,
+										).also { made.set(made.get() || file == source) }
+
+								return going()
+							}
+
+							// A folder is given what its source had once it is full: before, it could not be written into
+							// where its source cannot, and each entry made in it would change its date.
+							override fun postVisitDirectory(dir: Path, failed: IOException?): FileVisitResult {
+								if (failed != null)
+									throw failed
+								attributed(dir, at(dir))
+
+								return going()
+							}
+						},
+					)
+
+						!stop.stopped
 					}
+				}
+			} catch (failed: IOException) {
+				cleared(failed)
+				throw failed
+			} catch (cancelled: CancellationException) {
+				cleared(null)
+				throw cancelled
+			}
 
-					override fun visitFile(file: Path, read: BasicFileAttributes): FileVisitResult {
-						if (stop.stopped)
-							return FileVisitResult.TERMINATE
+		if (poured != true)
+			cleared(null)
 
-						tell(file, 0, now = file == source)
-						if (read.isRegularFile)
-							poured(file, at(file), flushing) { tell(file, it) }
-						else
-							Files.copy(
-								file,
-								at(file),
-								StandardCopyOption.COPY_ATTRIBUTES,
-								LinkOption.NOFOLLOW_LINKS,
-							)
-
-						return going()
-					}
-
-					// A folder is given what its source had once it is full: before, it could not be written into
-					// where its source cannot, and each entry made in it would change its date.
-					override fun postVisitDirectory(dir: Path, failed: IOException?): FileVisitResult {
-						if (failed != null)
-							throw failed
-						attributed(dir, at(dir))
-
-						return going()
-					}
-				},
-			)
-		} catch (failed: IOException) {
-			// But where it failed for something being at the target already, which is not this copy's to remove.
-			if ((failed as? FileAlreadyExistsException)?.file != target.toString())
-				cleared(target, failed)
-			throw failed
-		}
-
-		if (stop.stopped)
-			cleared(target, null)
-
-		return !stop.stopped
+		return poured == true
 	}
 
 	/**
 	 * [file]'s bytes written to a new file at [to], a piece at a time, [carried] told of each, until it is all there or
 	 * the work is stopped; then given what [file] had. Nobody else reads it while it is being written.
 	 */
-	private fun poured(file: Path, to: Path, flushing: Boolean, carried: (Long) -> Unit) {
+	private fun poured(
+		file: Path,
+		to: Path,
+		flushing: Boolean,
+		opened: () -> Unit,
+		carried: (Long) -> Unit,
+	) {
 		FileChannel.open(file, StandardOpenOption.READ).use { from ->
 			FileChannel
 				.open(
@@ -1401,6 +1423,8 @@ private class Hauling(
 					setOf(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
 					*OWNERS_ALONE,
 				).use { into ->
+					opened()
+
 					val size = from.size()
 
 					tailrec fun pour(at: Long) {
@@ -1432,15 +1456,12 @@ private class Hauling(
 
 	/** What was copied to [target] removed again, the copy having ended early; [because] is why, where it failed. */
 	private fun cleared(target: Path, because: IOException?) {
-		// To its end, whoever asks it to stop meanwhile: what is half there is not left half removed.
-		stop.whole {
-			try {
-				if (Files.exists(target, LinkOption.NOFOLLOW_LINKS))
-					erased(target)
-			} catch (left: IOException) {
-				// What ended the copy is what is said; that part of it is left behind is said with it.
-				because?.addSuppressed(left) ?: throw left
-			}
+		try {
+			if (Files.exists(target, LinkOption.NOFOLLOW_LINKS))
+				erased(target)
+		} catch (left: IOException) {
+			// What ended the copy is what is said; that part of it is left behind is said with it.
+			because?.addSuppressed(left) ?: throw left
 		}
 	}
 
@@ -1628,7 +1649,7 @@ private sealed interface Tried<out T> {
 }
 
 /** [work] done, or why it was not. */
-private fun <T> tried(work: () -> T): Tried<T> =
+private inline fun <T> tried(work: () -> T): Tried<T> =
 	try {
 		Tried.Did(work())
 	} catch (taken: FileAlreadyExistsException) {
@@ -1646,7 +1667,7 @@ private fun <T> tried(work: () -> T): Tried<T> =
 	}
 
 /** [work] done, answered with what undoes it, or why it was not done. */
-private fun attempted(work: () -> Change): ChangeResult =
+private inline fun attempted(work: () -> Change): ChangeResult =
 	when (val result = tried(work)) {
 		is Tried.Did -> ChangeResult.Done(result.value)
 		is Tried.Failed -> ChangeResult.Failed(result.why)
@@ -1740,7 +1761,7 @@ tailrec fun Step.settled(services: Services): BrowserState {
 
 	val asking = effects.filterIsInstance<Effect.Asking>()
 	val first = asking.firstOrNull() ?: return state
-	val next = step(state, services.answer(first))
+	val next = step(state, runBlocking { services.answer(first) })
 
 	return Step(
 		next.state,

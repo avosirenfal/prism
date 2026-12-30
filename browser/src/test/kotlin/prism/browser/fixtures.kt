@@ -1,5 +1,7 @@
 package prism.browser
 
+import kotlinx.coroutines.runBlocking
+import prime.coroutines.Stop
 import java.nio.file.Path
 import java.time.Instant
 import kotlin.io.path.Path
@@ -175,7 +177,11 @@ object Fixtures {
 		 * what would undo it, the trash keeping each entry under its own name.
 		 */
 
-		override fun make(change: Change): ChangeResult =
+		override suspend fun make(
+			change: Change,
+			stop: Stop,
+			watch: Watch,
+		): ChangeResult =
 			if (change is Change.Trash)
 				ChangeResult.Trashed(
 					Change.PutBack(
@@ -233,7 +239,11 @@ object Fixtures {
 				)
 
 		/** Everything deleted, as far as a disk held in code can say. */
-		override fun erase(erasing: Erasing): String? = null
+		override suspend fun erase(
+			erasing: Erasing,
+			stop: Stop,
+			watch: Watch,
+		): String? = null
 
 		/** A trash holding [trashRows]. */
 		override fun trash(): Listing.Read = Listing.Shown(trashRows)
@@ -337,3 +347,31 @@ internal fun sectionsOf(shown: RecentPage.Shown): List<Pair<String, List<String>
 
 /** The Recents page shown in groups, each section under its heading: what the tests of its headings look at. */
 internal val GROUPED = prism.preferences.RecentsView(tabbed = false)
+
+/**
+ * Who watches work in a test: what it was told, and [then] done at each thing told, with how to stop the work, which
+ * is its own [stop].
+ */
+class Watching(
+	private val then: (Progress, stop: () -> Unit) -> Unit = { _, _ -> },
+) : Watch {
+	val stop = Stop()
+	val told = java.util.concurrent.CopyOnWriteArrayList<Progress>()
+
+	override fun progressed(progress: Progress) {
+		told += progress
+		then(progress, stop::stop)
+	}
+}
+
+/** [change] made and waited for: stopped by [watch]'s stop, where it is a [Watching]. */
+fun Disk.made(change: Change, watch: Watch = Watch.NONE): ChangeResult =
+	runBlocking { make(change, (watch as? Watching)?.stop ?: Stop(), watch) }
+
+/** [erasing] deleted and waited for, as [made]. */
+fun Disk.erasedAll(erasing: Erasing, watch: Watch = Watch.NONE): String? =
+	runBlocking { erase(erasing, (watch as? Watching)?.stop ?: Stop(), watch) }
+
+/** What [asking] is answered, waited for, as [made]. */
+fun Services.answered(asking: Effect.Asking, watch: Watch = Watch.NONE): Answer =
+	runBlocking { answer(asking, (watch as? Watching)?.stop ?: Stop(), watch) }

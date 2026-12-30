@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.coroutines.Stop
 import prism.desktop.erased
 import prism.desktop.freedesktop.FreedesktopTrash
 import prism.desktop.freedesktop.XdgPlaces
@@ -88,22 +89,6 @@ class HaulingTest {
 			throw AtomicMoveNotSupportedException(from.toString(), to.toString(), "Not one volume")
 		}
 
-	/** Who watches a change: what it was told, and [then] done at each thing told, with how to stop it. */
-	private class Watching(
-		private val then: (Progress, stop: () -> Unit) -> Unit = { _, _ -> },
-	) : Watch {
-		val told = CopyOnWriteArrayList<Progress>()
-		private var stop: () -> Unit = {}
-
-		override fun started(stop: () -> Unit) {
-			this.stop = stop
-		}
-
-		override fun progressed(progress: Progress) {
-			told += progress
-			then(progress, stop)
-		}
-	}
 
 	private fun album(): Path {
 		val album = work.resolve("Album").createDirectories()
@@ -133,7 +118,7 @@ class HaulingTest {
 		val (far, disk) = far()
 		val album = album()
 		val watching = Watching()
-		val moved = disk.make(Change.Move(listOf(album).toPersistentList(), far), watching)
+		val moved = disk.made(Change.Move(listOf(album).toPersistentList(), far), watching)
 		val there = far.resolve("Album")
 
 		// What takes it back says how much it would copy to do so.
@@ -171,7 +156,7 @@ class HaulingTest {
 		// The undo is a move to another volume as well.
 		assertEquals(
 			ChangeResult.Done(Change.Relocate(listOf(Moved(album, there)).toPersistentList(), 6)),
-			disk.make((moved as ChangeResult.Done).undo),
+			disk.made((moved as ChangeResult.Done).undo),
 		)
 		assertEquals("two", album.resolve("deep/er/two.txt").readText())
 		assertFalse(there.exists())
@@ -184,7 +169,7 @@ class HaulingTest {
 
 		assertEquals(
 			ChangeResult.Done(Change.Relocate(listOf(Moved(there, album)).toPersistentList(), 6)),
-			apart().make(Change.Move(listOf(album).toPersistentList(), beside)),
+			apart().made(Change.Move(listOf(album).toPersistentList(), beside)),
 		)
 		assertFalse(album.exists())
 		assertEquals("two", there.resolve("deep/er/two.txt").readText())
@@ -208,7 +193,7 @@ class HaulingTest {
 					listOf(Moved(into.resolve("Album (copy)"), album)).toPersistentList(),
 				),
 			),
-			disk.make(Change.Move(listOf(album).toPersistentList(), into), watching),
+			disk.made(Change.Move(listOf(album).toPersistentList(), into), watching),
 		)
 		assertEquals(emptyList<Progress>(), watching.told)
 		assertEquals("taken", into.resolve("Album").readText())
@@ -217,7 +202,7 @@ class HaulingTest {
 		album.writeText("in the way")
 		assertEquals(
 			ChangeResult.Partly(null, "“Album” already exists here."),
-			disk.make(
+			disk.made(
 				Change.Relocate(
 					listOf(Moved(into.resolve("Album (copy)"), album)).toPersistentList(),
 				),
@@ -252,7 +237,7 @@ class HaulingTest {
 				),
 				null,
 			),
-			disk.make(Change.Move(listOf(first, second).toPersistentList(), far), watching),
+			disk.made(Change.Move(listOf(first, second).toPersistentList(), far), watching),
 		)
 		assertFalse(first.exists())
 		assertEquals(1000, Files.size(far.resolve("first/a.bin")))
@@ -270,7 +255,7 @@ class HaulingTest {
 
 		assertEquals(
 			ChangeResult.Done(Change.Trash(listOf(into.resolve("Album")).toPersistentList())),
-			disk.make(Change.Copy(listOf(album).toPersistentList(), into), watching),
+			disk.made(Change.Copy(listOf(album).toPersistentList(), into), watching),
 		)
 		assertEquals("two", into.resolve("Album/deep/er/two.txt").readText())
 		assertEquals("one", album.resolve("one.txt").readText())
@@ -284,7 +269,7 @@ class HaulingTest {
 
 		assertEquals(
 			ChangeResult.Partly(null, null),
-			disk.make(Change.Copy(listOf(album).toPersistentList(), into), stopped),
+			disk.made(Change.Copy(listOf(album).toPersistentList(), into), stopped),
 		)
 		assertFalse(into.resolve("Album (copy)").exists())
 
@@ -294,7 +279,7 @@ class HaulingTest {
 				Change.Trash(listOf(into.resolve("one.txt")).toPersistentList()),
 				"“Into” can't be placed inside itself.",
 			),
-			disk.make(
+			disk.made(
 				Change.Copy(listOf(album.resolve("one.txt"), into).toPersistentList(), into),
 			),
 		)
@@ -468,20 +453,24 @@ class HaulingTest {
 			// A disk whose move is still under way until it is let go, or stopped.
 			val slow =
 				object : Disk by real {
-					override fun make(change: Change, watch: Watch): ChangeResult {
-						watch.started {
+					override suspend fun make(
+						change: Change,
+						stop: Stop,
+						watch: Watch,
+					): ChangeResult =
+						stop.whenAsked {
 							stopped.set(true)
 							released.countDown()
-						}
-						watch.progressed(Progress.Measuring)
-						begun.countDown()
-						released.await()
+						}.use {
+							watch.progressed(Progress.Measuring)
+							begun.countDown()
+							released.await()
 
-						return if (stopped.get())
-							ChangeResult.Partly(null, null)
-						else
-							real.make(change, watch)
-					}
+							if (stopped.get())
+								ChangeResult.Partly(null, null)
+							else
+								real.make(change, stop, watch)
+						}
 				}
 
 			return Triple(slow, begun, released to stopped)

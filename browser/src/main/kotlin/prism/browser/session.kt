@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
@@ -37,6 +36,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import prime.concurrent.Guarded
 import prime.concurrent.Published
+import prime.coroutines.Attempt
+import prime.coroutines.Runs
+import prime.coroutines.Stop
+import prime.coroutines.attempted
+import prime.coroutines.endedBy
 import prime.keys.Chord
 import prime.values.Handle
 import prime.window.ClipOffer
@@ -82,23 +86,10 @@ class Session(
 	private val inputs = Channel<Input>(Channel.UNLIMITED)
 
 	/**
-	 * What of this browser's work can be stopped, and whether the browser is still open ([Stopping]): one value, changed
-	 * whole by what happens to it, so that no stop comes between a look at it and a change to it and is lost.
+	 * The tasks this browser has under way, each stopped by its button and all of them when the browser is closed:
+	 * one that begins as it closes is stopped as it begins ([Runs]).
 	 */
-	private val stops = AtomicReference<Stopping>(Stopping.Open())
-
-	/** What [turn] makes of [stops] now, and what it says to stop, stopped. */
-	private fun turned(turn: (Stopping) -> Stopping.Turn) {
-		// What a turn makes of one standing is always the same, so what it says to stop is read from the standing
-		// it was made of in the end.
-		turn(stops.getAndUpdate { turn(it).then }).now.forEach { it() }
-	}
-
-	/** How to stop a text search's command ([how], once it has started), and whether it is to be stopped ([wanted]). */
-	private class Halt {
-		var how: (() -> Unit)? = null
-		var wanted = false
-	}
+	private val runs = Runs<Task>()
 
 	// The folders made for this browser, to open a place's entries from: gone when it is.
 	private val temps: MutableSet<java.nio.file.Path> = ConcurrentHashMap.newKeySet()
@@ -339,7 +330,7 @@ class Session(
 			} finally {
 				// Files being moved, copied or deleted too: closing their window is stopping them, and each entry is
 				// left where it was or where it was going. What had not started is stopped as it does.
-				turned { it.closed() }
+				runs.close()
 				temps.forEach(services.temps::remove)
 				// The folders it went to that are not written yet, written.
 				services.recents.flush(clock())
@@ -390,8 +381,6 @@ class Session(
 		kotlinx.coroutines.coroutineScope {
 			delay(TYPING_MILLIS)
 
-			// How to stop the command, once it has started; and whether it was to be stopped before it had.
-			val halt = Guarded(Halt())
 			val waiting = Guarded(ArrayList<FileHit>())
 
 			fun flush() {
@@ -412,46 +401,35 @@ class Session(
 					}
 				}
 
-			val work =
-				launch(io) {
-					val ending =
-						try {
-							found(
-								run,
-								services.commands,
-								object : Watch {
-									override fun started(stop: () -> Unit) {
-										val unwanted =
-											halt.guarded {
-												how = stop
-												wanted
-											}
-
-										if (unwanted)
-											stop()
-									}
-								},
-							) { hit -> waiting.guarded { add(hit) } }
-						} catch (failed: RuntimeException) {
-							services.report("Searching for “${run.query}”", failed)
-							TextEnding.Failed(Fault.of(failed).said)
+			// Its command is ended with this: by another run asked for, or the browser done with.
+			val ending =
+				try {
+					when (
+						val came =
+							attempted {
+								endedBy(io) { ends ->
+									found(
+										run,
+										services.commands,
+										object : Watch {
+											override fun started(stop: () -> Unit) = ends(stop)
+										},
+									) { hit -> waiting.guarded { add(hit) } }
+								}
+							}
+					) {
+						is Attempt.Did -> came.value
+						is Attempt.Failed -> {
+							services.report("Searching for “${run.query}”", came.failure)
+							TextEnding.Failed(Fault.of(came.failure).said)
 						}
-
-					ensureActive()
-					flush()
-					inputs.send(Answer.TextEnded(run, ending))
+					}
+				} finally {
+					sending.cancel()
 				}
 
-			try {
-				work.join()
-			} finally {
-				sending.cancel()
-				halt
-					.guarded {
-						wanted = true
-						how
-					}?.invoke()
-			}
+			flush()
+			inputs.send(Answer.TextEnded(run, ending))
 		}
 
 	/** What the conditions of the user's actions are decided by. */
@@ -493,12 +471,22 @@ class Session(
 			is Effect.Preview -> shows.tryEmit(effect)
 			is Effect.FilterText -> filters.tryEmit(effect)
 			is Effect.FindText -> finds.tryEmit(effect)
+			// What changes the disk is brought to its end whether or not this window is still there to hear of it:
+			// closed, the window stops it, and each entry is left where it was or where it was going.
 			is Effect.Altering -> {
-				val done = services.unfinished.finished(io) { answerOf(effect) }
+				val run = begun(effect)
+				val done = services.unfinished.finished(io, { run?.close() }) { answered(effect, run) }
 
 				scope.launch { inputs.send(done.await()) }
 			}
-			is Effect.Asking -> scope.launch(io) { inputs.send(answerOf(effect)) }
+			// What only asks ends with the window, its command killed.
+			is Effect.Asking -> {
+				val run = begun(effect)
+
+				scope
+					.launch(io) { inputs.send(answered(effect, run)) }
+					.invokeOnCompletion { run?.close() }
+			}
 			is Effect.Copy -> clipboard(effect.text)
 			is Effect.Clip ->
 				scope.launch(io) {
@@ -507,7 +495,7 @@ class Session(
 				}
 			is Effect.Carry -> services.carried.set(effect.carried)
 			// Stopped, where its command has started; asked to be as it does, where it has not.
-			is Effect.Stop -> turned { it.asked(effect.task) }
+			is Effect.Stop -> runs.stop(effect.task)
 			is Effect.Arrange ->
 				scope.launch(io) {
 					services.preferences.update { arranging(effect.quick) }
@@ -556,9 +544,7 @@ class Session(
 			// Begun, it is finished though the window is closed meanwhile: a stick half taken away is no state to leave.
 			is Effect.Drive -> {
 				val done =
-					services.unfinished.finished(io) {
-						kotlinx.coroutines.runBlocking { services.volumes.perform(effect.act) }
-					}
+					services.unfinished.finished(io) { services.volumes.perform(effect.act) }
 
 				scope.launch { inputs.send(Answer.Drove(effect.act, done.await(), effect.open)) }
 			}
@@ -594,17 +580,13 @@ class Session(
 		return Answer.Broke(asking, Fault.of(failed))
 	}
 
-	/**
-	 * Who watches [run]: this session, which keeps how to stop it while it runs (and stops it at once where that was
-	 * already asked, or the browser is closed), and is told what it writes. A listing's output is its entries, which
-	 * are not for reading; what it writes to standard error is.
-	 */
-	private fun watching(run: Stopping.Run): Watch =
+	/** [asking] begun, as a task of this browser's where it is one ([Task.of]): stopped already where that is closed. */
+	private fun begun(asking: Effect.Asking): Runs<Task>.Run? = Task.of(asking)?.let(runs::begin)
+
+	/** Who is told what [task] writes and how far it has come: this session. */
+	private fun watching(task: Task): Watch =
 		object : Watch {
-			val task = run.task
-
-			override fun started(stop: () -> Unit) = turned { it.started(run, stop) }
-
+			// A listing's output is its entries, which are not for reading; what it writes to standard error is.
 			override fun said(line: String, error: Boolean) {
 				if (error || task is Task.Running)
 					inputs.trySend(Answer.Said(task, line))
@@ -615,41 +597,45 @@ class Session(
 			}
 		}
 
+	/** The answer to [asking] where it is no task: what the browser asks for itself. */
+	private suspend fun answerOf(asking: Effect.Asking): Answer = answered(asking, null)
+
 	/**
-	 * The answer to [asking]. What the system refused outright, thrown past whatever answers (an I/O failure), is
-	 * that effect's own failure, in the system's words, where it has one to say it with. Anything else thrown is a
-	 * mistake of prism's: said in full where prism says what goes wrong, and answered as that ([Answer.Broke]), never
-	 * as an answer made up to look like one.
+	 * The answer to [asking], stopped by [run]'s stop where it is a task. What the system refused outright, thrown
+	 * past whatever answers (an I/O failure), is that effect's own failure, in the system's words, where it has one
+	 * to say it with. Anything else thrown is a mistake of prism's: said in full where prism says what goes wrong,
+	 * and answered as that ([Answer.Broke]), never as an answer made up to look like one. Cancelled, it answers
+	 * nobody.
 	 */
-	private fun answerOf(asking: Effect.Asking): Answer {
-		val run = Task.of(asking)?.let(Stopping::Run)
+	private suspend fun answered(asking: Effect.Asking, run: Runs<Task>.Run?): Answer =
+		when (
+			val came =
+				attempted {
+					services.answer(
+						asking,
+						run?.stop ?: Stop(),
+						run?.let { watching(it.key) } ?: Watch.NONE,
+					)
+				}
+		) {
+			is Attempt.Did ->
+				came.value.also {
+					if (it is Answer.TempMade)
+						temps.add(it.folder)
 
-		return answered(asking, run)
-	}
+					// A folder's rows, sorted and narrowed as the window now shows a folder's, here where it was read:
+					// left to the first time they are drawn, a large folder is sorted on the windows' thread, which
+					// draws nothing while it does. The listing keeps them; arranged otherwise by then, it arranges again.
+					val read = (it as? Answer.Arrived)?.read as? Listing.Shown
 
-	private fun answered(asking: Effect.Asking, run: Stopping.Run?): Answer =
-		try {
-			services.answer(asking, run?.let(::watching) ?: Watch.NONE).also {
-				if (it is Answer.TempMade)
-					temps.add(it.folder)
-
-				// A folder's rows, sorted and narrowed as the window now shows a folder's, here where it was read:
-				// left to the first time they are drawn, a large folder is sorted on the windows' thread, which
-				// draws nothing while it does. The listing keeps them; arranged otherwise by then, it arranges again.
-				val read = (it as? Answer.Arrived)?.read as? Listing.Shown
-
-				read?.rows(latest.now.arrangement)?.ready()
-			}
-		} catch (stopped: kotlinx.coroutines.CancellationException) {
-			throw stopped
-		} catch (failed: java.io.IOException) {
-			refusedOf(asking, failed.message ?: failed.toString()) ?: broke(asking, failed)
-		} catch (failed: RuntimeException) {
-			(failed as? java.io.UncheckedIOException)
-				?.let { refusedOf(asking, it.message ?: it.toString()) }
-				?: broke(asking, failed)
-		} finally {
-			run?.let { ended -> stops.updateAndGet { it.ended(ended) } }
+					read?.rows(latest.now.arrangement)?.ready()
+				}
+			is Attempt.Failed ->
+				when (val failed = came.failure) {
+					is java.io.IOException, is java.io.UncheckedIOException ->
+						refusedOf(asking, failed.message ?: failed.toString()) ?: broke(asking, failed)
+					else -> broke(asking, failed)
+				}
 		}
 }
 

@@ -26,6 +26,7 @@ dependencies {
 	// How often and how lately a thing was used (Uses), which is prism's own.
 	api(project(":shared"))
 	api("dev.primelibs:concurrent")
+	api("dev.primelibs:coroutines")
 	api("dev.primelibs:linux")
 	api("dev.primelibs:platform")
 	api("dev.primelibs:stored")
