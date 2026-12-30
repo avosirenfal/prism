@@ -772,13 +772,13 @@ many (deleting counts what the folders hold first) and which is next, and are st
 and the next. Stopped, what went to the trash is put back by an undo; what was deleted is gone, and the rest is as it
 was.
 
-One thing does all of it (`Stoppable`, browser/source.kt): it runs the work, tells whoever watches how far it has
-come, and stops it. A stop marks the work stopped, which it looks at between entries and between pieces of a file,
-and interrupts the thread it is on, which ends a read or a write that is waiting on a slow drive or a server that
-has gone quiet: Cancel does not wait for what may never come. What must not be left half done is not interrupted:
-the half of a file that was copied being removed after a stop, and one entry going to the trash or coming back with
-its record. What the system does in one call that cannot be interrupted (a rename,
-one file's removal) is finished first, which is a moment.
+All of it is stopped in one way, which is not being cancelled (docs/work.md, "Stopped, and cancelled"). A stop is
+looked at between entries and between pieces of a file, and interrupts the thread that is waiting on a read or a
+write, which ends one that is waiting on a slow drive or a server that has gone quiet: Cancel does not wait for what
+may never come. What must not be left half done is not interrupted: the half of a file that was copied being removed
+after a stop, what was copied whole having its source removed, and one entry going to the trash or coming back with
+its record. What the system does in one call that cannot be interrupted (a rename, one file's removal) is finished
+first, which is a moment.
 
 How much there is to delete is had at once where an index is kept as the disk changes (the daemon's, following the
 kernel) and is not being read: it is asked how many entries are under each thing deleted. Otherwise they are counted
@@ -788,15 +788,18 @@ there is. What is copied is measured in bytes from the disk, since whether it fi
 and the index holds no sizes.
 
 The work is its window's. Closing the window is pressing Cancel: every move, copy, trashing and deletion begun from
-it is stopped, each entry left where it was or where it was going. What a window can stop is one value
-(`Stopping`, browser/stopping.kt): open, with how to stop each piece of work that has started; or closed, holding
-nothing. Each thing that happens to it (work starts, ends, is asked to stop, the window closes) makes the next value
-from the last and says what to stop now, so a window that is closed cannot hold work it did not stop, and work that
-starts after it closed is stopped as it starts. A file being written by a paste is still written whole.
+it is stopped, each entry left where it was or where it was going. What a window has under way is one value
+(`Runs`, primelibs' `coroutines`): each piece of work with a stop of its own, by which its button stops it, and all
+of them stopped when the window closes. Work that begins as the window closes is stopped as it begins: there is no
+moment between at which one goes on. A file being written by a paste is still written whole.
 
 prism, its last window closed, waits for that work to end before it ends itself (`Unfinished`), for half a minute at
 most. What is stopped ends in moments, unless the system has it waiting on a drive or a server that does not answer,
-which nothing in a process can call back; then prism says so on standard error and ends, which is what ends it.
+which nothing in a process can call back; then prism says so on standard error, cancels what is left, and ends.
+
+What is put back from the trash is moved by a call that the kernel refuses where something is already there
+(`renameat2` with `RENAME_NOREPLACE`), so a file made at that name between prism's look and its move is never written
+over.
 
 ## Paste as file
 

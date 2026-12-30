@@ -75,6 +75,7 @@ act, connecting, and the stream of servers found on the network.
 - Connecting to a server, discovering servers, and bookmarks: all of the plan above.
 - GVfs shares already mounted by another program are listed and disconnected, but that path has not been run against
   a real GVfs.
-- A share whose server has gone away is still listed (the kernel still has it mounted), with nothing to mark it as
-  unreachable.
+- A share whose server has gone away is still listed in the sidebar (the kernel still has it mounted), with nothing
+  there to mark it. Gone into, it says that it is not answering where its files would be, and is shown when it
+  answers again (docs/work.md, "A share that does not answer").
 - macOS and Windows: nothing beyond what the system's own mounts show under `/Volumes`.
