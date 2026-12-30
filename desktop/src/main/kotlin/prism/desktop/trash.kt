@@ -119,13 +119,32 @@ fun erased(path: Path) {
  * As [erased], asked as it goes: [going] is given each entry before it is deleted, and says whether to go on. Where
  * it says no, that entry and what is left are as they were. Whether all of it is gone.
  */
-fun erased(path: Path, going: (Path) -> Boolean): Boolean {
-	if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
-		return going(path).also {
-			if (it)
-				Files.delete(path)
-		}
+fun erased(path: Path, going: (Path) -> Boolean): Boolean =
+	when {
+		!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) ->
+			going(path).also {
+				if (it)
+					Files.delete(path)
+			}
+		// What it holds first, by the folder itself where the system gives that; then it.
+		LinuxErasing.there ->
+			LinuxErasing.emptied(path, going) &&
+				going(path).also {
+					if (it)
+						Files.delete(path)
+				}
+		else -> erasedByPath(path, going, itself = true)
+	}
 
+/**
+ * As [erased] of a folder, every entry found and removed by its whole path: what every platform can do. Not
+ * [itself], what it holds goes and it stays.
+ */
+internal fun erasedByPath(
+	path: Path,
+	going: (Path) -> Boolean,
+	itself: Boolean,
+): Boolean {
 	val gone =
 		object : SimpleFileVisitor<Path>() {
 			var whole = true
@@ -144,7 +163,10 @@ fun erased(path: Path, going: (Path) -> Boolean): Boolean {
 			override fun postVisitDirectory(folder: Path, failed: IOException?): FileVisitResult {
 				failed?.let { throw it }
 
-				return deleting(folder)
+				return if (folder == path && !itself)
+					FileVisitResult.CONTINUE
+				else
+					deleting(folder)
 			}
 		}
 

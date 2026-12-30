@@ -25,9 +25,7 @@ import prime.linux.AtFlags
 import prime.linux.Errno
 import prime.linux.Fd
 import prime.linux.Mounts
-import prime.linux.RenameFlags
 import prime.linux.Sys
-import prime.linux.rename
 import prime.linux.statx
 import prime.linux.uid
 import prime.platform.Mount
@@ -38,6 +36,7 @@ import prism.desktop.TrashFor
 import prism.desktop.Trashed
 import prism.desktop.erased
 import prism.desktop.map
+import prism.desktop.renamed
 
 /*
  * The user's trashes on Linux, as the freedesktop.org trash specification lays them out, so that what prism trashes is in the
@@ -212,28 +211,7 @@ class FreedesktopTrash(
 
 		// Refused by the kernel as it moves where something is there: nothing made there between a look and the move
 		// is written over.
-		when (
-			val moved =
-				rename(
-					Fd.CWD,
-					kept.toString(),
-					Fd.CWD,
-					entry.original.toString(),
-					RenameFlags.NO_REPLACE,
-				)
-		) {
-			is Sys.Ok -> Unit
-			is Sys.Failed ->
-				if (moved.errno == Errno.EEXIST) {
-					throw FileAlreadyExistsException(entry.original.toString())
-				} else {
-					// A file system that cannot decide it so, or a move the JVM says why of better: what is there
-					// is looked for first, and an atomic move, which on Linux replaces without a word, made.
-					if (Files.exists(entry.original, LinkOption.NOFOLLOW_LINKS))
-						throw FileAlreadyExistsException(entry.original.toString())
-					Files.move(kept, entry.original, StandardCopyOption.ATOMIC_MOVE)
-				}
-		}
+		renamed(kept, entry.original)
 		Files.deleteIfExists(recordOf(entry))
 
 		return entry.original

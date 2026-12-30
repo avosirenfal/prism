@@ -100,6 +100,7 @@ import prism.desktop.Trashed
 import prism.desktop.Volumes
 import prism.desktop.currentDesktop
 import prism.desktop.erased
+import prism.desktop.renamed
 import prism.index.SearchContext
 import prism.index.Searched
 import prism.index.search
@@ -863,9 +864,7 @@ class JvmDisk(
 	 * How an entry is renamed from one path to another, which the system refuses between volumes
 	 * ([AtomicMoveNotSupportedException]): the system's own, unless a test has no second volume to move to.
 	 */
-	private val rename: (Path, Path) -> Path = { from, to ->
-		Files.move(from, to, StandardCopyOption.ATOMIC_MOVE)
-	},
+	private val rename: (Path, Path) -> Path = ::renamed,
 ) : Disk {
 	override fun read(folder: Path, beat: () -> Unit): Listing.Read =
 		listingOf(folder, beat, helped(folder))
@@ -940,7 +939,16 @@ class JvmDisk(
 				attempted {
 					when (change) {
 						// Never over what is there: the JVM refuses to move onto an existing entry without being told to.
-						is Change.Rename -> Change.Rename(Files.move(change.from, change.to), change.from)
+						is Change.Rename ->
+							Change.Rename(
+								try {
+									renamed(change.from, change.to)
+								} catch (apart: AtomicMoveNotSupportedException) {
+									// A name on another volume is a move there, which the JVM makes, never over either.
+									Files.move(change.from, change.to)
+								},
+								change.from,
+							)
 						is Change.MakeFolder -> Change.RemoveFolder(Files.createDirectory(change.path))
 						// Only an empty folder: what is in it would be lost, and an undo should lose nothing.
 						is Change.RemoveFolder -> Change.MakeFolder(change.path.also(Files::delete))

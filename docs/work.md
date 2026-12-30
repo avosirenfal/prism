@@ -181,5 +181,13 @@ for the same folder. The kernel hands every `statx` asked through a ring to a wo
 flight at once that a ring gives are what threads making plain calls give too. There is no ring operation for
 listing a directory at all.
 
-Other calls prism makes itself rather than through the JVM: `renameat2` with `RENAME_NOREPLACE` (above), and
-`unlinkat` relative to an open directory is bound for deleting, though deleting still goes by path.
+Two more calls prism makes itself on Linux, for what the JVM's cannot promise (`desktop/files.kt`):
+
+- **A rename is never over what is there** (`renameat2` with `RENAME_NOREPLACE`): renaming an entry, moving one
+  within a volume, and putting one back from the trash. The kernel refuses as it renames, so a file made at the
+  name between prism's look and its rename is not written over. Where a file system cannot be asked that, and on
+  other systems, the look comes first, which leaves that moment.
+- **A folder is deleted by its descriptor** (`unlinkat`): each entry removed by its name under the folder that is
+  open, and a folder in it opened by its name under that, never through a link. What is removed is what is in the
+  folder that was opened, whatever is done meanwhile to the names that led to it, and a deep tree is not looked up
+  from its root for every entry. Deeper than the process may hold folders open, the rest goes by path.
