@@ -509,6 +509,7 @@ fun FileBrowser(
 				}
 			}
 			state.driving?.let { DriveLayer(it, state.sidebar.volumes, onEvent) }
+			state.leaving?.let { LeaveLayer(it, state.sidebar.volumes, onEvent) }
 			state.notice?.let { NoticeLayer(it, onEvent) }
 			// What is waited on, over everything, where nothing is asking: a notice is answered first.
 			if (state.notice == null)

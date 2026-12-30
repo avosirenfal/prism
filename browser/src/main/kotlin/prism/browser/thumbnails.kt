@@ -35,7 +35,9 @@ import prime.coroutines.attempted
 import prime.coroutines.or
 import prime.platform.OwnFolders
 import prism.desktop.Desktop
+import prism.desktop.Holding
 import prism.desktop.SessionEnvironment
+import prism.desktop.Volumes
 import prism.desktop.systemPictures
 import prism.preferences.PreferenceStore
 import prism.preferences.preferences
@@ -419,6 +421,21 @@ fun thumbnailsFor(
 				},
 			usage = usage,
 			watching = watching,
+			// A thumbnail is made under a hold as everything prism writes is, though one nobody is asked about:
+			// what is being taken away waits for those being made, and no more are begun on it.
+			holding = { paths ->
+				when (
+					val hold =
+						(desktop?.volumes ?: Volumes.NONE).hold(
+							paths,
+							"Making thumbnails",
+							passing = true,
+						)
+				) {
+					is Holding.Held -> hold
+					is Holding.Refused -> null
+				}
+			},
 			report = report,
 		)
 

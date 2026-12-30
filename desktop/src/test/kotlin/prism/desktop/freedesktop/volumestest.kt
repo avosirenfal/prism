@@ -2,6 +2,7 @@ package prism.desktop.freedesktop
 
 import java.nio.file.Path
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -649,15 +650,14 @@ class FakeUDisksTest {
 
 				assertInstanceOf(Holding.Held::class.java, hold)
 				assertEquals(
-					"prism is still at work on STICK: Copying 3 files",
+					listOf("Copying 3 files"),
 					volumes.drives.value
 						.volume(key("sdb1"))!!
-						.blocked,
+						.held,
 				)
+				// Asked to leave, it does not: the answer is what is under way, for whoever asked to wait or not.
 				assertEquals(
-					DriveOutcome.Refused(
-						"STICK cannot be safely removed yet: prism is still copying 3 files there",
-					),
+					DriveOutcome.Busy(persistentListOf("Copying 3 files")),
 					volumes.perform(DriveAct.Remove(key("sdb1"))),
 				)
 				assertEquals(emptyList<String>(), asked, "UDisks2 was never asked")

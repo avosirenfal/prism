@@ -1,6 +1,7 @@
 package prism.browser
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -22,9 +24,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.toPersistentList
+import kotlinx.coroutines.delay
 import prime.ui.Act
 import prime.ui.ButtonRow
 import prime.ui.CheckBox
+import prime.ui.Emphasis
 import prime.ui.Field
 import prime.ui.Glyph
 import prime.ui.GlyphIcon
@@ -34,6 +38,7 @@ import prime.ui.LocalType
 import prime.ui.Modal
 import prime.ui.ModalWidth
 import prime.ui.ProgressBar
+import prime.ui.PushButton
 import prime.ui.Segmented
 import prime.ui.Select
 import prime.ui.Space
@@ -44,6 +49,8 @@ import prism.desktop.FileSystem
 import prism.desktop.FormatChoice
 import prism.desktop.FormatPlan
 import prism.desktop.Offer
+import prism.desktop.Pressing
+import prism.desktop.Removal
 import prism.desktop.Scheme
 import prism.desktop.Volume
 import prism.desktop.renames
@@ -428,5 +435,155 @@ private fun UnlockLayer(
 		}
 		Failure(driving)
 		LaunchedEffect(Unit) { field.requestFocus() }
+	}
+}
+
+/** What leaving from under prism's work is called on the button that asks for it, as [volume] leaves by [offer]. */
+private fun forcing(volume: Volume, offer: Offer): String =
+	when (offer) {
+		Offer.Unmount -> "Force unmount"
+		else ->
+			when (volume.removal) {
+				Removal.PowerOff -> "Force remove"
+				Removal.Eject -> "Force eject"
+				Removal.Disconnect -> "Force disconnect"
+				Removal.Unmount, null -> "Force unmount"
+			}
+	}
+
+/** How long the button that takes a volume from under prism's work cannot be pressed: long enough to read what it does. */
+internal const val FORCE_AFTER_SECONDS = 3
+
+/**
+ * The window that waits for a volume prism is at work on to leave. While it waits it says what the work is, as the
+ * volume service has it now, and offers to leave from under it: in red, and not to be pressed for the first
+ * [FORCE_AFTER_SECONDS] seconds, which the button counts down in the room its words will have. The keyboard is on
+ * Cancel, so that a key pressed in passing leaves the volume where it is. When the work ends the volume leaves by
+ * itself, and the window says that it has.
+ */
+@Composable
+internal fun LeaveLayer(
+	leaving: Leaving,
+	drives: Drives,
+	onEvent: (BrowserEvent) -> Unit,
+) {
+	val palette = LocalPalette.current
+	val type = LocalType.current
+	val volume = drives.volume(leaving.of.key) ?: leaving.of
+	val offer = leaving.act.offer
+	val name = leaving.of.label
+	val cancel = remember { FocusRequester() }
+	var seconds by remember(leaving.act) { mutableStateOf(FORCE_AFTER_SECONDS) }
+	val left = leaving.phase == Leaving.Phase.Left
+	val waiting = leaving.phase == Leaving.Phase.Waiting
+
+	fun close() {
+		if (leaving.phase != Leaving.Phase.Forcing)
+			onEvent(BrowserEvent.Stayed)
+	}
+
+	Modal(
+		if (left)
+			"$name is ${leaving.of.said(offer)}"
+		else
+			"${leaving.of.labelOf(offer)} $name?",
+		onDismiss = ::close,
+		width = ModalWidth.Small,
+		tag = "leaving",
+		focus = cancel,
+		leading = {
+			if (left)
+				GlyphIcon(
+					Glyph.Check,
+					palette.accentText,
+					type.icon,
+					Modifier.testTag("leaving-left"),
+				)
+			else
+				Spinner(palette.accentText, type.icon)
+		},
+		buttons = {
+			Row(
+				Modifier.fillMaxWidth(),
+				verticalAlignment = Alignment.CenterVertically,
+				horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End),
+			) {
+				PushButton(
+					if (left) "OK" else "Cancel",
+					Emphasis.Secondary,
+					enabled = leaving.phase != Leaving.Phase.Forcing,
+					Modifier.testTag("leaving-cancel"),
+					cancel,
+					onClick = ::close,
+				)
+				if (!left)
+					Box(contentAlignment = Alignment.Center) {
+						val words = forcing(leaving.of, offer)
+
+						// Its words, unseen, are the room the count is given: the button is as wide before as after.
+						if (seconds > 0)
+							PushButton(words, Emphasis.Danger, enabled = false, Modifier.alpha(0f)) {}
+						PushButton(
+							if (seconds > 0)
+								"$seconds"
+							else
+								words,
+							Emphasis.Danger,
+							enabled = waiting && seconds == 0,
+							(
+								if (seconds >
+									0
+								)
+									Modifier.matchParentSize()
+								else
+									Modifier
+							).testTag("leaving-force"),
+						) { onEvent(BrowserEvent.Drive(leaving.act, pressing = Pressing.Force)) }
+					}
+			}
+		},
+	) {
+		when (leaving.phase) {
+			Leaving.Phase.Waiting -> {
+				val doing = volume.held
+
+				Text(
+					when {
+						doing.isEmpty() -> "Prism is finishing its work on $name."
+						doing.size == 1 -> "${doing.first()} is still in progress on $name."
+						else ->
+							"${doing.first()} and ${doing.size - 1} more " +
+								"${if (doing.size == 2) "task is" else "tasks are"} still in progress on $name."
+					},
+					style = type.body,
+					modifier = Modifier.testTag("leaving-doing"),
+				)
+				Text(
+					"It will be ${leaving.of.said(
+						offer,
+					)} as soon as that finishes, and nothing new is started " +
+						"on it meanwhile. Interrupting it may leave the drive or its files in an invalid state.",
+					style = type.muted,
+				)
+			}
+			Leaving.Phase.Forcing ->
+				Text("Leaving from under what was in progress…", style = type.body)
+			Leaving.Phase.Left ->
+				Text(
+					"Everything prism was doing on it finished first. " +
+						if (offer == Offer.Unmount)
+							"It is unmounted."
+						else
+							"It can be taken out now.",
+					style = type.body,
+				)
+		}
+		LaunchedEffect(leaving.act) {
+			cancel.requestFocus()
+			while (seconds > 0) {
+				delay(1000)
+				seconds--
+			}
+		}
 	}
 }

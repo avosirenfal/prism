@@ -871,7 +871,8 @@ private fun sidebarSlots(
 /**
  * What can be asked of [volume] as it is: each thing it offers, in the slot of its own, by the name it has for this
  * volume ("Safely remove" of a stick, "Eject" of a disc, "Disconnect" of a share). Greyed while something is being
- * done to it or prism is at work on it: the volume service would refuse it, and says why if asked.
+ * done to it: the volume service would refuse it, and says why if asked. One prism is at work on is asked to leave
+ * all the same, and the window that then opens waits for the work.
  */
 private fun Slots.drive(volume: Volume) {
 	val free = volume.blocked == null

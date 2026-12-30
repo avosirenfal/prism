@@ -41,7 +41,7 @@ that moment rather than what a window last drew:
 
 | What is prevented | How |
 |---|---|
-| Ejecting in the middle of a write | Every change prism makes to the disk (copy, move, delete, rename, new folder) takes a hold on the volumes it touches for as long as it runs. An unmount, removal, lock, rename or format of a held device is refused, saying what prism is still doing there. |
+| Ejecting in the middle of a write | Everything prism writes takes a hold on the volumes it touches for as long as it runs (`Volumes.hold`): a copy, move, delete, rename or new folder; a command run on files (an action, an archive unpacked), for the folders it runs in and the places it is given; and a thumbnail being made, for the file it is made from and the folder it is kept in. A hold is the one way work is attributed to a volume, whichever window or none began it, and the one gate every act on a volume passes decides against the holds there are at that moment (`Gate`). A volume asked to unmount or leave while it is held does not: the answer is what is under way (`DriveOutcome.Busy`), and a window opens that waits (below). A lock, rename or format of a held device is refused, saying what prism is still doing there. |
 | Starting a write on a stick that is leaving | A hold is refused on a device that is being unmounted, removed or formatted, so the copy fails at once with the reason and writes nothing. |
 | Two operations on one device | One act at a time for each device (not each volume: a stick's partitions leave together). A second is refused, saying what is already under way. |
 | An act that does not fit the state | What a volume offers is worked out from its state (`Volume.offers`): mounted, not mounted, locked, blank. Mounting what is mounted, or renaming what is locked, is not offered and is refused if asked. |
@@ -107,6 +107,28 @@ A disk's other partitions, not mounted, stay on the System page.
 
 ## Without UDisks2
 
+### A drive prism is at work on
+
+![The window that waits for a copy before a stick is removed](drive-leaving.png)
+
+Asked to unmount or leave while prism is at work on it, a volume waits, and a window says what for ("Copying 3 files is
+still in progress on STICK."), as the volume service has it at that moment (`LeaveLayer`, `browser/drives.kt`). While
+it waits nothing new is begun on the volume: a hold asked for is refused ("STICK is about to be taken away"), so a copy
+to it fails at once and no more thumbnails are made of what is on it. When the last hold ends the volume leaves by
+itself, and the window says that it has, with one button. Cancel, Escape, or closing the window that asked, and the
+volume stays and is worked on again (`Volumes.stay`).
+
+The red button leaves from under the work (`Pressing.Force`): the file system is unmounted though files on it are open
+(UDisks2's `force`, `fusermount -z`, `gio mount -u -f`, `umount -l`), and what was writing fails where it stands. It
+cannot be pressed for its first three seconds, which it counts down in the room its words will have, and the keyboard
+starts on Cancel, so that a key pressed in passing leaves the volume where it is.
+
+A thumbnail being made is too slight to ask about: a volume leaving waits for those being made without a window, and
+no more are begun.
+
+What holds cannot see is what prism did not start: another program with a file open. That is the system's to say, as
+before ("STICK is in use by vlc"), when the unmount itself is refused.
+
 UDisks2 is what mounts, ejects and formats on every Linux desktop; prism asks it over the system bus and needs no
 privilege of its own. Where it is not installed, or there is no system bus, prism still lists what is mounted (read
 from the kernel), offers nothing it cannot do, and says why: the Filesystems heading's tooltip reads "UDisks2 is not
@@ -147,8 +169,8 @@ arranges and hides them like any other ([menus](menus.md)):
 |---|---|---|
 | `builtin.mount` | Mount | A volume not mounted |
 | `builtin.unlock` | Unlock… | An encrypted volume, locked |
-| `builtin.eject` | Safely remove, Eject, Disconnect or Unmount, as the volume leaves | Anything that can be taken away |
 | `builtin.unmount` | Unmount | One volume of a device that stays plugged in |
+| `builtin.eject` | Safely remove, Eject, Disconnect or Unmount, as the volume leaves | Anything that can be taken away |
 | `builtin.lock` | Lock | An unlocked volume, not mounted |
 | `builtin.rename-drive` | Rename… | USB devices only |
 | `builtin.format` | Format… | USB devices only, and not while mounted |

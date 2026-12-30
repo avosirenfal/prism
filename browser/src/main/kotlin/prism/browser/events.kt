@@ -15,10 +15,12 @@ import prism.desktop.DriveAct
 import prism.desktop.DriveOutcome
 import prism.desktop.Launched
 import prism.desktop.Opening
+import prism.desktop.Pressing
 import prism.desktop.Storage
 import prism.desktop.StoreKind
 import prism.desktop.TerminalChoice
 import prism.desktop.Trashed
+import prism.desktop.VolumeKey
 import prism.index.query.Aliases
 import prism.index.query.Query
 import prism.preferences.Align
@@ -612,12 +614,17 @@ sealed interface BrowserEvent : Input {
 
 	/**
 	 * [act] asked of a volume: mounted, taken away, renamed, formatted. With [open], where it ends mounted is gone
-	 * to: a volume opened from the sidebar that was not mounted.
+	 * to: a volume opened from the sidebar that was not mounted. A volume prism is at work on leaves as [pressing]
+	 * says: asked first, which is what a menu asks, or from under the work, which the window that then opens asks.
 	 */
 	data class Drive(
 		val act: DriveAct,
 		val open: Boolean = false,
+		val pressing: Pressing = Pressing.Ask,
 	) : BrowserEvent
+
+	/** The window that waits for a volume to be free to leave closed: it stays, where it has not left already. */
+	data object Stayed : BrowserEvent
 
 	/** The window that formats, renames or unlocks a volume opened ([driving]), or closed, where it is none. */
 	data class AskingDrive(
@@ -1838,6 +1845,12 @@ sealed interface Effect {
 	data class Drive(
 		val act: DriveAct,
 		val open: Boolean,
+		val pressing: Pressing = Pressing.Ask,
+	) : Effect
+
+	/** What waits for [volume] to be free to leave told to wait no longer: it stays. */
+	data class Stay(
+		val volume: VolumeKey,
 	) : Effect
 
 	/** [text] put on the clipboard. */

@@ -154,6 +154,7 @@ class FittingTest {
 					act: DriveAct,
 					volume: Volume,
 					found: Drives,
+					forced: Boolean,
 				): DriveOutcome {
 					leaving.countDown()
 					left.await(10, TimeUnit.SECONDS)
@@ -174,13 +175,12 @@ class FittingTest {
 					},
 			)
 
-		// While it is being written to, it stays: the copy holds it for as long as it runs.
+		// While it is being written to, it stays for the asking, which is answered with what is under way: the copy
+		// holds it for as long as it runs.
 		val writing = volumes.hold(listOf(at.resolve("film.mkv")), "Copying 1 file")
 
 		assertEquals(
-			DriveOutcome.Refused(
-				"STICK cannot be safely removed yet: prism is still copying 1 file there",
-			),
+			DriveOutcome.Busy(persistentListOf("Copying 1 file")),
 			runBlocking { volumes.perform(DriveAct.Remove(stick.key)) },
 		)
 		writing.close()

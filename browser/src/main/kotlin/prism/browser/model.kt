@@ -13,6 +13,7 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import prime.concurrent.Published
+import prism.desktop.DriveAct
 import prism.desktop.Drives
 import prism.desktop.Managing
 import prism.desktop.Offer
@@ -1735,6 +1736,28 @@ data class Driving(
 	val volume: VolumeKey get() = of.key
 }
 
+/**
+ * The window open over the browser while a volume prism is at work on waits to leave ([act], asked of [of], the
+ * volume as it was): it waits for the work, saying what it is, until it is told to leave from under it or to stay.
+ */
+@Immutable
+data class Leaving(
+	val of: Volume,
+	val act: DriveAct,
+	val phase: Phase = Phase.Waiting,
+) {
+	enum class Phase {
+		/** Nothing new is begun on the volume, and it leaves when what is under way ends. */
+		Waiting,
+
+		/** It was told to leave from under the work, and is leaving. */
+		Forcing,
+
+		/** The work ended and it left: said, until the window is closed. */
+		Left,
+	}
+}
+
 /** The group of quick access a pin for this reach is in: an explorer's alone is in every window's, which it shows. */
 internal val Reach.grouped: Reach get() =
 	if (this ==
@@ -2269,6 +2292,8 @@ data class BrowserState(
 	val binding: Bound? = null,
 	/** The window that formats, renames or unlocks a volume, open over the browser: none, where it is not open. */
 	val driving: Driving? = null,
+	/** The window that waits for a volume prism is at work on to leave: none, where none waits. */
+	val leaving: Leaving? = null,
 	/**
 	 * The program the picker is for, where the desktop could tell which: whose recent folders are its own, and whose
 	 * pins its sidebar shows.

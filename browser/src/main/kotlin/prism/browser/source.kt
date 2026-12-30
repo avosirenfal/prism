@@ -665,17 +665,21 @@ suspend fun Services.answer(
 			)
 		// Each command waited for in turn; the first that fails ends them, and is why.
 		// The folder made for them to work in goes when they end, however they do.
+		// Held for as long as they run are the volumes they work in and what they are given: a command writes where
+		// it likes, and those are the places prism knows it was sent to.
 		is Effect.Run ->
 			try {
 				Answer.Ran(
 					asking.job,
-					asking.job.invocations.firstNotNullOfOrNull { invocation ->
-						killed(stop, watch) { commands.run(invocation, it) }
-							.takeUnless { it.worked }
-							?.why
-					}
-						// What they made is brought to where it is wanted, once they have all worked.
-						?: asking.job.bring?.let(::delivered),
+					held(asking.job.touched, asking.job.label, { it }) {
+						asking.job.invocations.firstNotNullOfOrNull { invocation ->
+							killed(stop, watch) { commands.run(invocation, it) }
+								.takeUnless { it.worked }
+								?.why
+						}
+							// What they made is brought to where it is wanted, once they have all worked.
+							?: asking.job.bring?.let(::delivered)
+					},
 				)
 			} finally {
 				asking.job.scratch?.let(temps::remove)
@@ -800,6 +804,17 @@ private inline fun <T> Services.held(
 		is Holding.Refused -> refused(hold.why)
 		is Holding.Held -> hold.use { work() }
 	}
+
+/**
+ * Where [this] job's commands are known to work: the folder each runs in, every word given one that is a place,
+ * and where what they make is brought.
+ */
+private val Job.touched: List<Path>
+	get() =
+		invocations.flatMap { invocation ->
+			listOf(invocation.folder) +
+				invocation.words.filter { it.startsWith("/") }.map(Path::of)
+		} + listOfNotNull(bring?.into)
 
 /** Every path [this] change reads or writes: what the volumes they are on are held for while it is made. */
 private val Change.touched: List<Path>
@@ -1881,7 +1896,10 @@ tailrec fun Step.settled(services: Services): BrowserState {
 	val driving = effects.filterIsInstance<Effect.Drive>().firstOrNull()
 
 	if (driving != null) {
-		val outcome = kotlinx.coroutines.runBlocking { services.volumes.perform(driving.act) }
+		val outcome =
+			kotlinx.coroutines.runBlocking {
+				services.volumes.perform(driving.act, driving.pressing)
+			}
 		val drove = step(state, Answer.Drove(driving.act, outcome, driving.open))
 
 		val placed =

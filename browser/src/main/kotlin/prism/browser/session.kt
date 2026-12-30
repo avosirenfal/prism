@@ -55,6 +55,7 @@ import prime.window.ClipOffer
 import prime.window.SystemClipboard
 import prism.desktop.Launched
 import prism.desktop.Opening
+import prism.desktop.Pressing
 import prism.preferences.preferences
 
 /**
@@ -579,12 +580,24 @@ class Session(
 				}
 			is Effect.Ask -> requests(effect.request)
 			// Begun, it is finished though the window is closed meanwhile: a stick half taken away is no state to leave.
-			is Effect.Drive -> {
-				val done =
-					services.unfinished.finished(io) { services.volumes.perform(effect.act) }
+			// But the wait for prism's own work on it, which ends with the window that waits; the volume service
+			// finishes by itself what it has begun by then.
+			is Effect.Drive ->
+				if (effect.pressing == Pressing.Wait) {
+					scope.launch(io) {
+						val done = services.volumes.perform(effect.act, effect.pressing)
 
-				scope.launch { inputs.send(Answer.Drove(effect.act, done.await(), effect.open)) }
-			}
+						inputs.send(Answer.Drove(effect.act, done, effect.open))
+					}
+				} else {
+					val done =
+						services.unfinished.finished(io) {
+							services.volumes.perform(effect.act, effect.pressing)
+						}
+
+					scope.launch { inputs.send(Answer.Drove(effect.act, done.await(), effect.open)) }
+				}
+			is Effect.Stay -> services.volumes.stay(effect.volume)
 			is Effect.Finish -> {
 				(effect.outcome as? Outcome.Chosen)?.let { chosen ->
 					services.finder?.let { scope.launch(io) { it.picked(chosen.paths, clock()) } }

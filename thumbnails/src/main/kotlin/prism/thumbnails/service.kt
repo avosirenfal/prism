@@ -92,6 +92,11 @@ class ThumbnailService(
 	/** Where thumbnails are kept where the settings name no folder. */
 	private val defaultRoot: () -> Path = { ThumbnailCache.defaultRoot() },
 	private val now: () -> Instant = Instant::now,
+	/**
+	 * What is held while a thumbnail is made, of the places it is made from and kept at, until it is closed; null
+	 * where one may not be made now (what one of them is on is being taken away), and it is not.
+	 */
+	private val holding: (List<Path>) -> AutoCloseable? = { AutoCloseable {} },
 	/** How many are made at once. */
 	private val parallel: Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 4),
 	private val dispatcher: CoroutineDispatcher = Pool.machine.waiting,
@@ -417,25 +422,32 @@ class ThumbnailService(
 			attempted {
 				// Made meanwhile, by another program or the one before this in the queue.
 				kept(setup, subject, ThumbnailSize.entries.filter { it >= size }, showing = false)
-					?: when (val outcome = setup.making.await().make(subject, size.pixels)) {
-						is Outcome.Pictured ->
-							setup.cache
-								.write(subject, size, outcome.picture.png)
-								?.also { noted(setup, it) }
-								?.let(Found::Kept)
-								?: Found.None
-						is Outcome.Failed -> {
-							setup.cache.fail(subject)?.let { noted(setup, it) }
-							smaller(setup, subject, size, showing = false)
-						}
-						is Outcome.Unmade -> smaller(setup, subject, size, showing = false)
-					}
+					?: holding(
+						listOf(subject.file, setup.cache.root),
+					)?.use { made(setup, subject, size) }
+					?: Found.None
 			}.or { failed ->
 				// What the disk would not give or take is no mistake of prism's, and is not reported as one.
 				if (failed !is IOException)
 					report("making the thumbnail of ${subject.file}", failed)
 				Found.None
 			}
+		}
+
+	/** [subject]'s thumbnail made at [size] and kept, or what there is where it cannot be. */
+	private suspend fun made(setup: Setup, subject: Subject, size: ThumbnailSize): Found =
+		when (val outcome = setup.making.await().make(subject, size.pixels)) {
+			is Outcome.Pictured ->
+				setup.cache
+					.write(subject, size, outcome.picture.png)
+					?.also { noted(setup, it) }
+					?.let(Found::Kept)
+					?: Found.None
+			is Outcome.Failed -> {
+				setup.cache.fail(subject)?.let { noted(setup, it) }
+				smaller(setup, subject, size, showing = false)
+			}
+			is Outcome.Unmade -> smaller(setup, subject, size, showing = false)
 		}
 
 	/** The entry just written at [path] known of, and the cache brought within its budget where that put it over. */

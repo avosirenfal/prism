@@ -13,6 +13,7 @@ import prime.ui.ActionMenu
 import prism.desktop.DriveAct
 import prism.desktop.DriveOutcome
 import prism.desktop.Launched
+import prism.desktop.Pressing
 import prism.desktop.Trashed
 import prism.index.query.AliasName
 import prism.index.query.Aliases
@@ -615,8 +616,25 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 							else
 								it
 						},
+					// Told to leave from under the work it waited for: it waits no longer, and leaves.
+					leaving =
+						state.leaving?.let {
+							if (it.act == event.act && event.pressing == Pressing.Force)
+								it.copy(phase = Leaving.Phase.Forcing)
+							else
+								it
+						},
 				),
-				persistentListOf(Effect.Drive(event.act, event.open)),
+				persistentListOf(Effect.Drive(event.act, event.open, event.pressing)),
+			)
+		// Closed while it waits, the volume stays; closed once it has left, there is nothing to take back.
+		BrowserEvent.Stayed ->
+			Step(
+				state.copy(leaving = null),
+				state.leaving
+					?.takeIf { it.phase == Leaving.Phase.Waiting }
+					?.let { persistentListOf<Effect>(Effect.Stay(it.of.key)) }
+					?: persistentListOf(),
 			)
 		// The sidebar shows what the keys of its places are at once, as quick access arranged does.
 		is BrowserEvent.Rebound ->
@@ -3034,10 +3052,58 @@ private fun BrowserState.placed(sidebar: Sidebar): Step {
  * to where that was asked. Refused, the window that asked says why and is answered again; with no such window, why
  * is a notice. A password prompt the user dismissed is nothing to tell them.
  */
-private fun BrowserState.drove(answer: Answer.Drove): Step {
+private fun BrowserState.drove(answer: Answer.Drove): Step =
+	waited(answer).let { (now, effects) ->
+		now.ended(answer).let { it.copy(effects = (effects + it.effects).toPersistentList()) }
+	}
+
+/**
+ * What an act's end is to the window that waits for a volume to leave. A volume prism is at work on does not leave
+ * for the asking ([DriveOutcome.Busy]): the window opens, and the act is asked again, to wait for the work. The
+ * work over, it left, which the window says; told to leave from under it, the window closes once it has; and it
+ * closes where the wait was taken back elsewhere, or the volume would not go.
+ */
+private fun BrowserState.waited(answer: Answer.Drove): Pair<BrowserState, List<Effect>> {
+	val waiting = leaving?.takeIf { it.act == answer.act }
+
+	return when (val outcome = answer.outcome) {
+		is DriveOutcome.Busy ->
+			(sidebar.volumes.volume(answer.act.volume) ?: waiting?.of)?.let {
+				copy(leaving = Leaving(it, answer.act)) to
+					listOf(Effect.Drive(answer.act, answer.open, Pressing.Wait))
+			} ?: (this to emptyList())
+		is DriveOutcome.Done ->
+			when (waiting?.phase) {
+				Leaving.Phase.Waiting -> copy(leaving = waiting.copy(phase = Leaving.Phase.Left))
+				Leaving.Phase.Forcing -> copy(leaving = null)
+				Leaving.Phase.Left, null -> this
+			} to emptyList()
+		DriveOutcome.Dismissed ->
+			(
+				if (waiting?.phase == Leaving.Phase.Waiting)
+					copy(leaving = null)
+				else
+					this
+			) to
+				emptyList()
+		is DriveOutcome.Refused ->
+			(
+				if (waiting != null)
+					copy(leaving = null)
+				else
+					this
+			) to
+				emptyList()
+	}
+}
+
+/** How an act on a volume ended, to everything but the window that waits for one to leave ([waited]). */
+private fun BrowserState.ended(answer: Answer.Drove): Step {
 	val asked = driving?.takeIf { it.volume == answer.act.volume && it.running }
 
 	return when (val outcome = answer.outcome) {
+		// Said by the window that waits, which is all there is to say.
+		is DriveOutcome.Busy -> Step(this)
 		is DriveOutcome.Done -> {
 			val closed = if (asked != null) copy(driving = null) else this
 
