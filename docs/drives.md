@@ -11,7 +11,8 @@ filled in by each system's own service. Shares on other machines are the [networ
 Say a stick called `STICK` is plugged in. Five things then happen, each of which has a way to go wrong that prism
 closes.
 
-1. **It appears in the sidebar**, under Filesystems, without anything being asked: the desktop's volume service tells
+1. **It appears in the sidebar**, under Filesystems, with the icon the System page gives what is plugged in (a drive
+   in the machine has the drive's, a share the network's), without anything being asked: the desktop's volume service tells
    prism a device came, and every window's sidebar is made again from what is there now. Mounted or not, it is
    listed: a stick not mounted is drawn muted, and clicking it mounts it and goes there.
 2. **Files are copied to it.** Before the first byte, prism asks whether they fit: whether the volume has the room,
@@ -19,7 +20,7 @@ closes.
    that cannot end well is refused there, with the numbers, and nothing is written. While it runs, the volume is
    *held*: its row and its menu say so, and it cannot be taken away. What is written to a removable volume is made to
    reach it as it is written, so the progress shown is what is on the stick, not what is waiting in memory.
-3. **It is taken away**, with the button on its row or "Safely remove" in its menu. Everything on the device is
+3. **It is taken away**, with "Safely remove" in its menu. Everything on the device is
    unmounted, which is when the system finishes writing to it, and then its port is powered down. Only then does
    it leave the sidebar. A window that was showing a folder on it goes home.
 4. **Something has a file open on it**, so the system refuses the unmount. prism says so, names the programs it can

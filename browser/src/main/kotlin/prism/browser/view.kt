@@ -1574,28 +1574,10 @@ private fun PlaceRow(
 				modifier = Modifier.testTag("place-keys:${item.label}"),
 			)
 		}
-		// A drive that can be taken away says so on its row, where every file manager has it; and while something is
-		// being done to it, that it is.
-		item.known?.let { volume ->
-			when {
-				volume.doing != null ->
-					Box(Modifier.testTag("drive-busy:${item.label}")) {
-						Spinner(
-							palette.textMuted,
-							type.icon * 0.8f,
-							2.dp,
-						)
-					}
-				Offer.Remove in volume.offers ->
-					ToolButton(
-						Glyph.Eject,
-						volume.blocked ?: volume.labelOf(Offer.Remove),
-						enabled = volume.blocked == null,
-						Modifier.testTag("eject:${item.label}"),
-						size = type.line + Space.xs,
-						icon = type.icon * 0.8f,
-					) { onEvent(BrowserEvent.Drive(DriveAct.Remove(volume.key))) }
-				else -> Unit
+		// While something is being done to a drive its row says so; taking it away is in its menu.
+		item.known?.takeIf { it.doing != null }?.let {
+			Box(Modifier.testTag("drive-busy:${item.label}")) {
+				Spinner(palette.textMuted, type.icon * 0.8f, 2.dp)
 			}
 		}
 	}
@@ -1629,14 +1611,16 @@ internal fun glyphOf(item: SidebarItem): Glyph =
 		SidebarItem.Recents -> Glyph.Recents
 		is SidebarItem.Own -> glyphOf(item.place.kind)
 		is SidebarItem.Pinned -> glyphOf(item.place.kind)
-		is SidebarItem.Drive ->
-			if (item.volume?.kind ==
-				Volume.Kind.Network
-			)
-				Glyph.Network
-			else
-				glyphOf(item.place.kind)
-		is SidebarItem.Unmounted -> Glyph.Drive
+		is SidebarItem.Drive -> item.volume?.kind?.let(::glyphOf) ?: glyphOf(item.place.kind)
+		is SidebarItem.Unmounted -> glyphOf(item.volume.kind)
+	}
+
+/** The icon of a drive the sidebar shows, as the System page draws its kind: what is plugged in, a share, a drive. */
+internal fun glyphOf(kind: Volume.Kind): Glyph =
+	when (kind) {
+		Volume.Kind.Removable -> Glyph.Removable
+		Volume.Kind.Network -> Glyph.Network
+		Volume.Kind.System, Volume.Kind.Internal -> Glyph.Drive
 	}
 
 /** The icon of one of prism's own places. */

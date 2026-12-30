@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import prime.ui.Glyph
 import prime.ui.Menu
 import prime.ui.MenuEntry
 import prime.ui.Palette
@@ -451,7 +453,7 @@ class DriveTest {
 	}
 
 	@Test
-	fun theEjectButtonOnADrivesRowTakesItAway_AndTheFormatWindowStartsOnlyWithALabelItsFileSystemHolds() {
+	fun aDrivesRowHasTheIconOfItsKind_AndTheFormatWindowStartsOnlyWithALabelItsFileSystemHolds() {
 		val (_, volumes) = machine()
 		val services = services(volumes)
 		val explorer = explorer(services)
@@ -469,8 +471,13 @@ class DriveTest {
 				}
 			}
 
-			onNodeWithTag("eject:STICK").performClick()
-			assertEquals(listOf<BrowserEvent>(BrowserEvent.Drive(DriveAct.Remove(stick))), events)
+			// Taking a drive away is in its menu, not on its row; what it is, the row's icon says.
+			assertEquals(0, onAllNodesWithTag("eject:STICK").fetchSemanticsNodes().size)
+			assertEquals(
+				listOf(Glyph.Drive, Glyph.Removable),
+				state.drives().map(::glyphOf).distinct(),
+			)
+			assertEquals(Glyph.Network, glyphOf(Volume.Kind.Network))
 
 			state =
 				step(
