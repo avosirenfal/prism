@@ -14,6 +14,7 @@ import java.util.concurrent.RecursiveTask
 import java.util.concurrent.atomic.LongAdder
 import kotlin.time.Duration
 import kotlin.time.measureTimedValue
+import prime.coroutines.Pool
 import prime.linux.AtFlags
 import prime.linux.DirentBuffer
 import prime.linux.Fd
@@ -689,6 +690,12 @@ class Scanner(
 	val threads: Int = Runtime.getRuntime().availableProcessors(),
 	/** Mount points not to go into: the file systems [rules] leave out, as they are mounted now. */
 	ignoredMounts: Set<Path> = mountsLeftOut(rules),
+	/**
+	 * The pool this process computes on, where it has a thread that draws frames to keep a core for: a scan borrows
+	 * its threads from it, and for as long as it runs that many fewer compute there. Without one (a command that
+	 * only scans), the scan's threads are its own.
+	 */
+	private val budget: Pool? = null,
 ) {
 	private val ignoredMounts: Set<String> = ignoredMounts.map(Where::keyOf).toSet()
 
@@ -712,12 +719,14 @@ class Scanner(
 
 	/** What [gathering] makes of the tree at [root], a directory. */
 	fun <T> gather(root: Where, gathering: Gathering<T>): T {
-		val pool = ForkJoinPool(threads)
+		val lent = budget?.lend(threads)
+		val pool = ForkJoinPool(lent?.threads ?: threads)
 
 		try {
 			return pool.invoke(Read(root, gathering))
 		} finally {
 			pool.shutdown()
+			lent?.close()
 		}
 	}
 

@@ -10,6 +10,11 @@ import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
 import java.time.Instant
 import kotlin.io.path.name
+import prime.platform.Os
+import prime.platform.Stat
+import prime.linux.statxInto
+import prime.linux.statOf
+import prime.linux.Ring
 import prime.linux.AtFlags
 import prime.linux.DirentBuffer
 import prime.linux.Errno
@@ -99,12 +104,34 @@ private fun unreadable(failure: Throwable): String =
 	else
 		failure.message ?: failure.toString()
 
+/**
+ * Whether prism asks the kernel in bulk, through an io_uring: where the kernel gives one that answers (found by
+ * asking, once), unless prism was told not to (`--no-uring`). Without one, each thing is asked by a call of its own,
+ * as ever.
+ *
+ * It is used where asking is slow and so worth doing many at a time: the entries of a folder on another machine,
+ * each of which is a trip there and back. On a disk of this machine whose folder is in memory a call of its own
+ * is the quicker (a ring hands each to a thread of the kernel's; measured, twice as quick), so those are asked as
+ * ever.
+ */
+object Uring {
+	/** The word that says not to, on any command line. */
+	const val REFUSED = "--no-uring"
+
+	/** The property that word sets, before anything asks. */
+	const val PROPERTY = "prism.uring"
+
+	val enabled: Boolean by lazy {
+		Os.current == Os.Linux && System.getProperty(PROPERTY) != "off" && Ring.supported
+	}
+}
+
 /** What [folder] holds, as rows in no particular order, or why it cannot be read. */
-fun listingOf(folder: Path, beat: () -> Unit = {}): Listing.Read =
+fun listingOf(folder: Path, beat: () -> Unit = {}, bulk: Boolean = false): Listing.Read =
 	try {
 		Listing.Shown(
 			if (LinuxEntries.there)
-				LinuxEntries.all(folder, beat)
+				LinuxEntries.all(folder, beat, LinuxEntries.ASKING.takeIf { bulk && Uring.enabled })
 			else
 				JvmEntries.all(folder, beat),
 		)
@@ -181,7 +208,7 @@ private object JvmEntries {
  * buffer that is written over for each. A link is asked about twice, once for itself and once for what it leads to,
  * as a row shows what opening it opens.
  */
-private object LinuxEntries {
+internal object LinuxEntries {
 	/** Whether this is Linux, and its C library has the calls: asked once. */
 	val there: Boolean by lazy {
 		System.getProperty("os.name") == "Linux" &&
@@ -204,7 +231,19 @@ private object LinuxEntries {
 	/** An entry itself, not what it leads to; and no share is mounted for the asking. */
 	private val ITSELF = AtFlags.SYMLINK_NO_FOLLOW or AtFlags.NO_AUTOMOUNT
 
-	fun all(folder: Path, beat: () -> Unit = {}): List<Row> =
+	/** How many entries a bufferful holds before a ring is opened to ask about them: fewer are as soon asked one by one. */
+	private const val WORTH_A_RING = 64
+
+	private const val RING_ENTRIES = 256
+
+	/** A ring to ask through, where the kernel gives one. */
+	val ASKING: () -> Ring? = { (Ring.open(RING_ENTRIES) as? Sys.Ok)?.value }
+
+	fun all(
+		folder: Path,
+		beat: () -> Unit = {},
+		asking: (() -> Ring?)? = null,
+	): List<Row> =
 		Arena.ofConfined().use { arena ->
 			val dir =
 				when (val opened = openat(Fd.CWD, folder.toString(), FOR_READING)) {
@@ -212,10 +251,15 @@ private object LinuxEntries {
 					is Sys.Failed -> throw IOException(saidOf(opened.errno))
 				}
 
+			var ringed: Ring? = null
+
 			try {
 				val buffer = DirentBuffer(arena)
 				val scratch = arena.allocate(STATX_BYTES, 8)
 				val rows = ArrayList<Row>()
+				val stats by lazy { arena.allocate(STATX_BYTES * RING_ENTRIES, 8) }
+
+				fun stats() = stats
 
 				while (true) {
 					val length =
@@ -228,19 +272,100 @@ private object LinuxEntries {
 						break
 					// Each bufferful is a sign of life: a folder of a million entries is long in the reading.
 					beat()
-					buffer.forEach(length) { _, _, name, nameLength ->
-						// One that went between being listed and being asked about is not there.
-						read(dir, buffer.nameSegment(name, nameLength), scratch)?.let {
-							rows += rowOf(folder, buffer.nameString(name), it)
+
+					// Asked about many at a time where the kernel takes them so, once there are enough to be worth it.
+					val ring = ringed ?: asking.takeIf { counted(buffer, length) >= WORTH_A_RING }?.invoke()
+
+					ringed = ring
+					if (ring == null || !asked(ring, dir, buffer, length, stats(), scratch, folder, rows))
+						buffer.forEach(length) { _, _, name, nameLength ->
+							// One that went between being listed and being asked about is not there.
+							read(dir, buffer.nameSegment(name, nameLength), scratch)?.let {
+								rows += rowOf(folder, buffer.nameString(name), it)
+							}
 						}
-					}
 				}
 
 				rows
 			} finally {
+				ringed?.close()
 				close(dir)
 			}
 		}
+
+	private fun counted(buffer: DirentBuffer, length: Int): Int {
+		var count = 0
+
+		buffer.forEach(length) { _, _, _, _ -> count++ }
+
+		return count
+	}
+
+	/**
+	 * The entries of [buffer]'s first [length] bytes asked about through [ring], as many at once as it holds, and
+	 * their rows added to [rows] in the order they were listed; false where the ring would not, having added none.
+	 * The names are asked about where the kernel wrote them, and nothing is copied.
+	 */
+	private fun asked(
+		ring: Ring,
+		dir: Fd,
+		buffer: DirentBuffer,
+		length: Int,
+		stats: MemorySegment,
+		scratch: MemorySegment,
+		folder: Path,
+		rows: MutableList<Row>,
+	): Boolean {
+		val names = LongArray(counted(buffer, length))
+		val lengths = IntArray(names.size)
+		val came = IntArray(ring.entries)
+		val found = ArrayList<Row>(names.size)
+		var at = 0
+
+		buffer.forEach(length) { _, _, name, nameLength ->
+			names[at] = name
+			lengths[at] = nameLength
+			at++
+		}
+
+		for (first in names.indices step ring.entries) {
+			val count = minOf(ring.entries, names.size - first)
+
+			val through =
+				ring.asked(
+					count,
+					{ index, sqe ->
+						statxInto(
+							sqe,
+							dir,
+							buffer.nameSegment(names[first + index], lengths[first + index]),
+							ITSELF,
+							stats.asSlice(index * STATX_BYTES, STATX_BYTES),
+						)
+					},
+				) { index, result -> came[index] = result }
+
+			if (through is Sys.Failed)
+				return false
+
+			repeat(count) { index ->
+				// One that went between being listed and being asked about is not there.
+				if (came[index] >= 0) {
+					val name = buffer.nameSegment(names[first + index], lengths[first + index])
+
+					found +=
+						rowOf(
+							folder,
+							buffer.nameString(names[first + index]),
+							entryOf(statOf(stats.asSlice(index * STATX_BYTES, STATX_BYTES)), dir, name, scratch),
+						)
+				}
+			}
+		}
+		rows += found
+
+		return true
+	}
 
 	fun some(folder: Path, names: Set<String>): Map<String, Row?> =
 		Arena.ofConfined().use { arena ->
@@ -254,8 +379,16 @@ private object LinuxEntries {
 		}
 
 	/** What a row shows of the entry at [path] (a C string) under [dir]; null where it is not there. */
-	private fun read(dir: Fd, path: MemorySegment, scratch: MemorySegment): EntryRead? {
-		val own = (statx(dir, path, ITSELF, scratch) as? Sys.Ok)?.value ?: return null
+	private fun read(dir: Fd, path: MemorySegment, scratch: MemorySegment): EntryRead? =
+		(statx(dir, path, ITSELF, scratch) as? Sys.Ok)?.value?.let { entryOf(it, dir, path, scratch) }
+
+	/** What a row shows of the entry at [path] under [dir], which is itself [own]. */
+	private fun entryOf(
+		own: Stat,
+		dir: Fd,
+		path: MemorySegment,
+		scratch: MemorySegment,
+	): EntryRead {
 		val link = own.kind == FileKind.Symlink
 
 		// A link to a folder is shown as the folder it leads to, since that is what opening it does; one that

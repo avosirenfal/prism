@@ -1,5 +1,6 @@
 package prism.app
 
+import prism.browser.Uring
 import java.io.BufferedOutputStream
 import java.io.FileDescriptor
 import java.io.FileOutputStream
@@ -101,7 +102,11 @@ fun main(args: Array<String>) {
 		try {
 			// A Mac's application opened by its icon sets itself up, the first time, before it does what it was opened for.
 			settleAsApplication()
-			execute(PRISM, args.toList())
+			// Said to any command, and taken out before the command reads its words: asked of the kernel in bulk
+			// (io_uring) is what prism does where it can, unless it is told not to.
+			if (Uring.REFUSED in args)
+				System.setProperty(Uring.PROPERTY, "off")
+			execute(PRISM, args.filterNot { it == Uring.REFUSED })
 		} catch (failed: Throwable) {
 			out.flush()
 			Report.problem("prism ${args.joinToString(" ")} failed", failed)

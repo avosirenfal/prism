@@ -42,6 +42,8 @@ class Indexer(
 	},
 	/** The places asked for outright (an index's roots): read whatever is mounted there, and whatever the rules say. */
 	private val asked: Set<Where> = emptySet(),
+	/** The pool a scan borrows its threads from, in a process that draws windows ([Scanner]). */
+	private val budget: prime.coroutines.Pool? = null,
 ) {
 	/**
 	 * The mount points not gone into from above: of the file systems the rules leave out, and of those that are
@@ -52,11 +54,11 @@ class Indexer(
 			.filterNot { Where.of(it) in asked }
 			.toSet()
 	private val ignoredKeys: Set<String> = ignoredMounts.map(Where::keyOf).toSet()
-	private val scanner = Scanner(backend, rules, threads, ignoredMounts)
+	private val scanner = Scanner(backend, rules, threads, ignoredMounts, budget)
 
 	/** This indexer as it is with [mounts] mounted, and [asked] the places asked for outright. */
 	fun mounted(mounts: List<Mount>, asked: Set<Where> = this.asked): Indexer =
-		Indexer(rules, mounts, backend, threads, clock, portable, asked)
+		Indexer(rules, mounts, backend, threads, clock, portable, asked, budget)
 
 	/** This indexer, with every entry it lists from now on counted in [read] ([Backend.Counted]). */
 	fun counting(read: java.util.concurrent.atomic.LongAdder): Indexer =
@@ -64,7 +66,7 @@ class Indexer(
 
 	/** This indexer with [rules] in place of its own. */
 	fun ruled(rules: IgnoreRules): Indexer =
-		Indexer(rules, mounts, backend, threads, clock, portable, asked)
+		Indexer(rules, mounts, backend, threads, clock, portable, asked, budget)
 
 	/** The mounts, by the bytes of where they are; where two are mounted at one place, the later, which is the one seen. */
 	private val mountsAt: Map<String, Mount> = mounts.associateBy { Where.keyOf(it.at) }

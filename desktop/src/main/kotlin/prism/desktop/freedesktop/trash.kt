@@ -21,6 +21,9 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readLines
+import prime.linux.rename
+import prime.linux.RenameFlags
+import prime.linux.Errno
 import prime.linux.AtFlags
 import prime.linux.Fd
 import prime.linux.Mounts
@@ -207,11 +210,24 @@ class FreedesktopTrash(
 		if (!Files.exists(kept, LinkOption.NOFOLLOW_LINKS))
 			throw IOException("“${entry.original.fileName}” is no longer in the trash.")
 
-		// An atomic move on Linux replaces what is there without a word, so what is there is looked for first.
-		if (Files.exists(entry.original, LinkOption.NOFOLLOW_LINKS))
-			throw FileAlreadyExistsException(entry.original.toString())
-
-		Files.move(kept, entry.original, StandardCopyOption.ATOMIC_MOVE)
+		// Refused by the kernel as it moves where something is there: nothing made there between a look and the move
+		// is written over.
+		when (
+			val moved =
+				rename(Fd.CWD, kept.toString(), Fd.CWD, entry.original.toString(), RenameFlags.NO_REPLACE)
+		) {
+			is Sys.Ok -> Unit
+			is Sys.Failed ->
+				if (moved.errno == Errno.EEXIST) {
+					throw FileAlreadyExistsException(entry.original.toString())
+				} else {
+					// A file system that cannot decide it so, or a move the JVM says why of better: what is there
+					// is looked for first, and an atomic move, which on Linux replaces without a word, made.
+					if (Files.exists(entry.original, LinkOption.NOFOLLOW_LINKS))
+						throw FileAlreadyExistsException(entry.original.toString())
+					Files.move(kept, entry.original, StandardCopyOption.ATOMIC_MOVE)
+				}
+		}
 		Files.deleteIfExists(recordOf(entry))
 
 		return entry.original

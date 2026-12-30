@@ -779,6 +779,8 @@ class JvmDisk(
 	private val known: (Path) -> Int? = { null },
 	/** The threads its work waits on the system on. */
 	private val on: CoroutineDispatcher = Pool.machine.waiting,
+	/** Whether a folder is on another machine, where its entries are worth asking about many at a time ([Uring]). */
+	private val remote: (Path) -> Boolean = { Reach.SHARED.laneOf(it) is Lane.Mount },
 	/**
 	 * How an entry is renamed from one path to another, which the system refuses between volumes
 	 * ([AtomicMoveNotSupportedException]): the system's own, unless a test has no second volume to move to.
@@ -787,7 +789,7 @@ class JvmDisk(
 		Files.move(from, to, StandardCopyOption.ATOMIC_MOVE)
 	},
 ) : Disk {
-	override fun read(folder: Path, beat: () -> Unit): Listing.Read = listingOf(folder, beat)
+	override fun read(folder: Path, beat: () -> Unit): Listing.Read = listingOf(folder, beat, bulk = remote(folder))
 
 	override fun entries(folder: Path, names: Set<String>): Map<String, Row?> =
 		entriesOf(folder, names)

@@ -502,10 +502,11 @@ internal class Windows(
 								// drive or a server that does not answer, which nothing can call back. That is said,
 								// and prism ends, which is what ends it.
 								withTimeoutOrNull(SETTLED_WITHIN) { Unfinished.SHARED.none.first { it } }
-									?: Report.say(
-										"ended with work on the disk still not answered after " +
-											"$SETTLED_WITHIN: a drive or a server is not answering",
-									)
+									?: Report
+										.say(
+											"ended with work on the disk still not answered after " +
+												"$SETTLED_WITHIN: a drive or a server is not answering",
+										).also { Unfinished.SHARED.abandon() }
 								// What this prism copied is pasted from this prism: it stays, with no window,
 								// until the clipboard is another's, or long enough for it to have been pasted.
 								withTimeoutOrNull(CLIPBOARD_KEPT) {

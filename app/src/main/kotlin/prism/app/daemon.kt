@@ -207,7 +207,7 @@ object DaemonCommand : Command(
 					(catalogue?.telling ?: Telling.NOBODY).let {
 						Telling(it.whole, it.heard, listening::heard)
 					},
-				indexer = Indexer(rules = daemonRules()),
+				indexer = Indexer(rules = daemonRules(), budget = prime.coroutines.Pool.machine),
 				upkeep = upkeepOf(indexing),
 				log = log,
 				report = Report::whileDoing,

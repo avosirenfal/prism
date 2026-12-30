@@ -7,6 +7,8 @@ plugins {
 
 dependencies {
 	api("dev.primelibs:concurrent")
+	// The threads a scan in a process that draws windows borrows, so that it and the rest take no more than there are.
+	api("dev.primelibs:coroutines")
 	api("dev.primelibs:platform")
 	api("dev.primelibs:stored")
 	api("dev.primelibs:values")
