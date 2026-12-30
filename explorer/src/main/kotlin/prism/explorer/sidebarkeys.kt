@@ -32,6 +32,10 @@ import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import prime.keys.Chord
+import prime.keys.KeyLayer
+import prime.settings.BindingMark
+import prime.settings.BindingMarks
+import prime.settings.ChordMark
 import prime.ui.Card
 import prime.ui.Chip
 import prime.ui.Divider
@@ -42,9 +46,11 @@ import prime.ui.LocalPalette
 import prime.ui.LocalType
 import prime.ui.Radius
 import prime.ui.Space
+import prime.ui.Tip
 import prism.browser.Bound
 import prism.browser.Clash
 import prism.browser.Keymap
+import prism.browser.PICKER_KEYS
 import prism.browser.Sidebar
 import prism.browser.glyphOf
 import prism.preferences.AppKey
@@ -287,4 +293,65 @@ private fun PlaceRow(
 			Chip("+", Modifier.testTag("place-chord:$label:+")) { onBind(line.bound) }
 		}
 	}
+}
+
+/**
+ * [cap], a key of something, with a mark after it where it is outweighed somewhere ([where]: where, and by what), which
+ * says so when the pointer rests on it.
+ */
+@Composable
+internal fun Outweighed(where: String?, chord: Chord, cap: @Composable () -> Unit) {
+	val palette = LocalPalette.current
+	val type = LocalType.current
+
+	if (where == null)
+		cap()
+	else
+		Tip(where) {
+			Row(
+				verticalAlignment = Alignment.CenterVertically,
+				horizontalArrangement = Arrangement.spacedBy(Space.xxs),
+			) {
+				cap()
+				GlyphIcon(
+					Glyph.Warning,
+					palette.textMuted,
+					type.icon * 0.7f,
+					Modifier.testTag("outweighed:$chord"),
+				)
+			}
+		}
+}
+
+/**
+ * What the page that rebinds [layer]'s keys says of them, which the bindings alone cannot: each key of an action that
+ * something more particular has somewhere it is heard (a place of the sidebar, or an action set for pickers), marked
+ * with where, and by what.
+ */
+internal fun marksOf(
+	keymap: Keymap,
+	layer: KeyLayer,
+	program: (AppKey) -> String,
+): BindingMarks {
+	val pickers = layer == PICKER_KEYS
+
+	return BindingMarks(
+		of =
+			(if (pickers) keymap.pickers else keymap.explorer)
+				.chords
+				.mapNotNull { (action, chords) ->
+					val bound =
+						if (pickers)
+							keymap.inPickers(action)
+						else
+							Bound.Acting(action)
+
+					chords
+						.mapNotNull { chord ->
+							overriddenOf(keymap, bound, chord, program)?.let { chord to ChordMark(it) }
+						}.takeIf { it.isNotEmpty() }
+						?.let { action to BindingMark(it.toMap().toPersistentMap(), grave = false) }
+				}.toMap()
+				.toPersistentMap(),
+	)
 }

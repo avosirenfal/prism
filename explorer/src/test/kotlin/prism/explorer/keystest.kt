@@ -22,6 +22,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
@@ -44,7 +45,10 @@ import prime.ui.renderedPng
 import prism.browser.Action
 import prism.browser.DEFAULT_BINDINGS
 import prism.browser.KeyGroups
+import prism.browser.PICKER_KEYS
 import prism.browser.browserBindings
+import prism.browser.keyed
+import prism.browser.keys
 import prism.browser.renderedPng
 import prism.desktop.Application
 import prism.launcher.LauncherAction
@@ -118,63 +122,93 @@ class KeysTest {
 	}
 
 	@Test
-	fun aPickersKeysAreAnExplorersUntilPickersAreGivenTheirOwn() {
-		val shared =
-			Preferences(
-				bindings =
-					mapOf("Back" to listOf("Ctrl+B"))
-						.mapValues {
-							it.value.toPersistentList()
-						}.toPersistentMap(),
-			)
+	fun aPickersKeysAreAnExplorersButForWhatIsSetForPickers() {
+		fun written(vararg keys: Pair<String, String>) =
+			keys
+				.associate { (action, chord) ->
+					action to persistentListOf(chord)
+				}.toPersistentMap()
 
-		assertEquals(browserBindings(shared), browserBindings(shared, Role.Picker))
+		val shared = Preferences(bindings = written("Back" to "Ctrl+B"))
 
-		val own =
-			shared.copy(
-				pickerBindings = mapOf("Up" to listOf("Ctrl+U")).toPersistentMap(),
-			)
+		// Nothing set for pickers: what a picker does has an explorer's keys, and what it does not do has none.
+		val inherited = browserBindings(shared, PICKER_KEYS)
 
-		val picker = browserBindings(own, Role.Picker)
+		assertEquals(listOf(chord("Ctrl+B")), inherited.of(Action.Back))
+		assertEquals(Action.PICKING, inherited.actions)
+		assertFalse(Action.NewWindow in inherited.actions)
 
-		// Its own: what an explorer's say of Back is nothing to it, and what it does not do, it has no key for.
-		assertEquals(Action.Back.defaults, picker.of(Action.Back))
-		assertEquals(listOf(chord("Ctrl+U")), picker.of(Action.Up))
-		assertEquals(Action.PICKING, picker.actions)
-		assertFalse(Action.NewWindow in picker.actions)
-		assertEquals(listOf(chord("Ctrl+B")), browserBindings(own).of(Action.Back))
+		// Set for pickers, an action has those keys in a picker alone; the rest are still an explorer's.
+		val own = shared.copy(pickerKeys = written("Up" to "Ctrl+U"))
 
-		// In the window: switched on, they start as the explorer's are there; changed, they are written apart.
+		assertEquals(listOf(chord("Ctrl+U")), browserBindings(own, PICKER_KEYS).of(Action.Up))
+		assertEquals(listOf(chord("Ctrl+B")), browserBindings(own, PICKER_KEYS).of(Action.Back))
+		assertEquals(Action.Up.defaults, browserBindings(own).of(Action.Up))
+
+		// As pickers' keys were once written, a whole set apart, where Back was as it came: read as what is set for
+		// pickers, each action that was not as an explorer's; and written so from then on, with nothing bound otherwise.
+		val once = shared.copy(pickerBindings = written("Up" to "Ctrl+U"))
+		val read = browserBindings(once, PICKER_KEYS)
+
+		assertEquals(Action.Back.defaults, read.of(Action.Back))
+		assertEquals(listOf(chord("Ctrl+U")), read.of(Action.Up))
+		assertEquals(setOf("Back", "Up"), once.keys.of(PICKER_KEYS).keys)
+
+		val kept = once.keyed(once.keys)
+
+		assertNull(kept.pickerBindings)
+		assertEquals(once.bindings, kept.bindings)
+		assertEquals(read, browserBindings(kept, PICKER_KEYS))
+		assertEquals(browserBindings(once), browserBindings(kept))
+
+		// In the window: the pickers' tab shows what a picker inherits, and a key given there is set for pickers.
 		val settings = Settings(shared, keys = KeyTab.Picker)
 
-		assertNull(settings.rebound)
+		assertEquals(listOf(chord("Ctrl+B")), settings.rebound!!.bindings.of(Action.Back))
+		assertFalse(settings.rebound!!.changed(Action.Back))
 		assertFalse(settings.changed)
 
-		val given = settings.pickersOwn(true)
-
-		assertEquals(listOf(chord("Ctrl+B")), given.rebound!!.bindings.of(Action.Back))
-		assertTrue(given.changed)
-		assertEquals(mapOf("Back" to listOf("Ctrl+B")), given.written.pickerBindings)
-
 		val rebound =
-			given.rebound(
-				given.rebound!!
+			settings.rebound(
+				settings.rebound!!
 					.awaiting(Slot.Bound(Action.Back, chord("Ctrl+B")))
 					.pressed(chord("Ctrl+J")),
 			)
 
-		assertEquals(mapOf("Back" to listOf("Ctrl+J")), rebound.written.pickerBindings)
-		assertEquals(mapOf("Back" to listOf("Ctrl+B")), rebound.written.bindings)
-		// The explorer's tab rebinds the explorer's, and leaves a picker's own as they are.
-		assertEquals(rebound.rebinding, rebound.copy(keys = KeyTab.Explorer).rebound)
+		assertEquals(written("Back" to "Ctrl+J"), rebound.written.pickerKeys)
+		assertEquals(written("Back" to "Ctrl+B"), rebound.written.bindings)
+		assertTrue(rebound.rebound!!.changed(Action.Back))
 
-		// Applied, they are what the window edits from; switched off again, pickers have an explorer's once more.
+		// The explorer's tab rebinds the explorer's: what is set for pickers stays, and the rest of a picker's follow.
+		val explorer = rebound.showing(KeyTab.Explorer)
+
+		assertEquals(listOf(chord("Ctrl+B")), explorer.rebound!!.bindings.of(Action.Back))
+
+		val followed =
+			explorer.rebound(
+				explorer.rebinding
+					.awaiting(Slot.Bound(Action.Up, Action.Up.defaults.first()))
+					.pressed(chord("Ctrl+K")),
+			)
+
+		assertTrue(chord("Ctrl+K") in followed.reboundIn(PICKER_KEYS).bindings.of(Action.Up))
+		assertEquals(
+			listOf(chord("Ctrl+J")),
+			followed.reboundIn(PICKER_KEYS).bindings.of(Action.Back),
+		)
+		assertEquals(written("Back" to "Ctrl+J"), followed.written.pickerKeys)
+
+		// Applied, they are what the window edits from; put back, the action is an explorer's in a picker once more.
 		val applied = rebound.applied(rebound.written)
 
 		assertFalse(applied.changed)
 		assertEquals(KeyTab.Picker, applied.keys)
-		assertNull(applied.pickersOwn(false).written.pickerBindings)
-		assertTrue(applied.pickersOwn(false).changed)
+
+		val put = applied.rebound(applied.rebound!!.reset(Action.Back))
+
+		assertEquals(listOf(chord("Ctrl+B")), put.rebound!!.bindings.of(Action.Back))
+		assertTrue(put.written.pickerKeys.isEmpty())
+		assertTrue(put.changed)
 	}
 
 	@Test
@@ -354,7 +388,7 @@ class KeysTest {
 		}
 
 	@Test
-	fun pickersAreGivenKeysOfTheirOwnOnTheirTab() =
+	fun aKeyIsSetForPickersOnTheirTab() =
 		runComposeUiTest {
 			var settings by mutableStateOf(Settings(Preferences.DEFAULT, page = Page.Bindings))
 			var applied = Preferences.DEFAULT
@@ -375,12 +409,7 @@ class KeysTest {
 			waitForIdle()
 			onNodeWithText("Pickers").performClick()
 			waitForIdle()
-			// Until they have their own there is nothing to bind, and the page says whose keys a picker has.
-			onNodeWithText("Pickers use the explorer's shortcuts").assertExists()
-			assertEquals(0, onAllNodesWithTag("bindings-filter").fetchSemanticsNodes().size)
-
-			onNodeWithTag("picker-keys-own").performClick()
-			waitForIdle()
+			// What a picker inherits is there to be set for pickers.
 			onNodeWithTag("binding:Back").assertExists()
 			// What a picker does not do is not there to be bound.
 			assertEquals(0, onAllNodesWithTag("binding:NewWindow").fetchSemanticsNodes().size)
@@ -391,11 +420,11 @@ class KeysTest {
 			onNodeWithText("Apply").assertIsEnabled().performClick()
 			waitForIdle()
 
-			assertEquals(mapOf("Back" to listOf("Ctrl+B", "Mouse Back")), applied.pickerBindings)
+			assertEquals(mapOf("Back" to listOf("Ctrl+B", "Mouse Back")), applied.pickerKeys)
 			assertEquals(emptyMap<String, List<String>>(), applied.bindings)
 			onNodeWithText("Apply").assertIsNotEnabled()
 			// The explorer's tab still has the explorer's.
-			onNodeWithText("Explorer").performClick()
+			onNodeWithTag("tab:Explorer").performClick()
 			waitForIdle()
 			onNodeWithTag("chord:Alt+Left").assertExists()
 		}
@@ -500,10 +529,20 @@ class KeysTest {
 			mapOf(
 				"keys-explorer" to { SettingsView(changed, {}, onApply = {}, onClose = {}) },
 				"keys-pickers" to {
-					SettingsView(changed.copy(keys = KeyTab.Picker).pickersOwn(true), {
-					}, onApply = {}, onClose = {})
+					SettingsView(
+						changed.showing(KeyTab.Picker).let {
+							it.rebound(
+								it.rebound!!
+									.awaiting(Slot.Bound(Action.Up, Action.Up.defaults.first()))
+									.pressed(chord("Ctrl+U")),
+							)
+						},
+						{},
+						onApply = {},
+						onClose = {},
+					)
 				},
-				"keys-pickers-shared" to {
+				"keys-pickers-inherited" to {
 					SettingsView(changed.copy(keys = KeyTab.Picker), {}, onApply = {}, onClose = {})
 				},
 				"launcher-settings" to {

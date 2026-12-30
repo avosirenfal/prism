@@ -225,8 +225,8 @@ class SettingsTest {
 				).copy(scales = base.scales.with(WindowKind.Properties, 1.5f))
 
 		val rebound =
-			opened.copy(
-				rebinding = opened.rebinding.awaiting(first(Action.Refresh)).pressed(chord("F7")),
+			opened.rebound(
+				opened.rebinding.awaiting(first(Action.Refresh)).pressed(chord("F7")),
 			)
 
 		assertTrue(rebound.changed)

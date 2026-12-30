@@ -6,8 +6,10 @@ import prime.keys.Bindable
 import prime.keys.Bindings
 import prime.keys.Chord
 import prime.keys.KeyGroup
+import prime.keys.KeyLayer
 import prime.keys.Keyboard
 import prime.keys.KeyboardPlace
+import prime.keys.Layered
 import prime.keys.Scope
 import prime.keys.defaultChords
 import prism.preferences.Preferences
@@ -347,28 +349,56 @@ fun Bindings.opening(item: SidebarItem): Chord? =
 /** The browser's own actions, each with its defaults. */
 val DEFAULT_BINDINGS: Bindings by lazy { Bindings.of(Action.entries) }
 
+/** An explorer's keys: what every window of prism has, where nothing nearer says otherwise. */
+val EXPLORER_KEYS = KeyLayer("explorer", "Explorer")
+
+/** A picker's keys: an explorer's, but for what is set for pickers. */
+val PICKER_KEYS = KeyLayer("pickers", "Pickers", EXPLORER_KEYS)
+
+/** Everything an explorer binds: the browser's own actions, and [actions], the user's. */
+fun explorerActions(actions: Actions): List<Bindable> =
+	Action.entries + actions.actions.map(::Custom) + actions.searches.map(::Searching)
+
+/** What the windows that are [layer]'s bind: everything, in an explorer; in a picker, what a picker does. */
+fun actionsOf(layer: KeyLayer, actions: Actions): List<Bindable> =
+	if (layer == PICKER_KEYS)
+		Action.PICKING
+	else
+		explorerActions(actions)
+
 /**
- * The bindings [preferences] make for a window that is [role]. An explorer's are of the browser's own actions
- * and of [actions], the user's: an action named in the preferences has the chords written there that read as
- * chords. A picker's are those too, until the user gives pickers keys of their own; then they are of what a
- * picker does, each with the chords written for pickers.
+ * The keys [this] keeps, in their layers: an explorer's, and what is set for pickers. Preferences written while
+ * pickers had a whole set of their own or none ([Preferences.pickerBindings]) are read as what that set comes to
+ * here: each of a picker's actions set for pickers where its chords were not an explorer's.
+ */
+val Preferences.keys: Layered
+	get() {
+		val explorer = Layered().with(EXPLORER_KEYS, bindings)
+
+		return pickerBindings
+			?.let { explorer.bound(PICKER_KEYS, Bindings.of(Action.PICKING, it)) }
+			?: explorer.with(PICKER_KEYS, pickerKeys)
+	}
+
+/** These, keeping [keys]: nothing left of how pickers' keys were once written. */
+fun Preferences.keyed(keys: Layered): Preferences =
+	copy(
+		bindings = keys.of(EXPLORER_KEYS),
+		pickerKeys = keys.of(PICKER_KEYS),
+		pickerBindings = null,
+	)
+
+/**
+ * The bindings [preferences] make in [layer]: of the browser's own actions and of [actions], the user's, in an
+ * explorer; in a picker, of what a picker does. An action named in the preferences has the chords written there
+ * that read as chords. What a picker's window hears is not quite these: where an action set for pickers and one a
+ * picker inherits have one key, the one set has it (`Keymap.heardIn`).
  */
 fun browserBindings(
 	preferences: Preferences,
-	role: Role = Role.Explorer,
+	layer: KeyLayer = EXPLORER_KEYS,
 	actions: Actions = Actions.of(preferences),
-): Bindings {
-	val written = preferences.pickerBindings.takeIf { role == Role.Picker }
-
-	return if (written == null)
-		Bindings.of(
-			Action.entries + actions.actions.map(::Custom) +
-				actions.searches.map(::Searching),
-			preferences.bindings,
-		)
-	else
-		Bindings.of(Action.PICKING, written)
-}
+): Bindings = preferences.keys.bindings(actionsOf(layer, actions), layer)
 
 /**
  * The bindings the view looks chords up in: the user's, given by whoever runs the browser. Prism's own, and not the

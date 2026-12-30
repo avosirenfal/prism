@@ -68,13 +68,23 @@ class KeymapTest {
 	fun eachIsHeardWhereItIsShown_AndAsParticularAsItsWindowsAre() {
 		val keymap = keymapOf(quick)
 
-		// An explorer's actions in every window, while pickers have none of their own; then in the explorer alone.
+		// An explorer's action in every window, until it is set for pickers; then in the explorer alone, and the
+		// rest of what a picker does in every window still.
+		val set =
+			keymapOf(
+				quick,
+				Preferences.DEFAULT.copy(
+					pickerKeys = persistentMapOf("Back" to persistentListOf("Ctrl+B")),
+				),
+			)
+
 		assertEquals(Windows.EVERY, keymap.windowsOf(Bound.Acting(Action.Back)))
-		assertEquals(
-			Windows.EXPLORER,
-			keymapOf(quick, Preferences.DEFAULT.copy(pickerBindings = persistentMapOf()))
-				.windowsOf(Bound.Acting(Action.Back)),
-		)
+		assertEquals(Windows.EXPLORER, set.windowsOf(Bound.Acting(Action.Back)))
+		assertEquals(Windows.EVERY, set.windowsOf(Bound.Acting(Action.Up)))
+		assertEquals(Bound.Acting(Action.Back, pickers = true), set.inPickers(Action.Back))
+		assertEquals(Bound.Acting(Action.Up), set.inPickers(Action.Up))
+		// What a picker does not do is an explorer's alone.
+		assertEquals(Windows.EXPLORER, keymap.windowsOf(Bound.Acting(Action.NewWindow)))
 		assertEquals(
 			Windows.PICKERS,
 			keymap.windowsOf(Bound.Acting(Action.Back, pickers = true)),
@@ -164,12 +174,14 @@ class KeymapTest {
 		assertEquals(Bound.Drive(usb.path), heard(Context.Explorer, "Ctrl+U"))
 		assertEquals(Bound.Drive(usb.path), heard(gimpSaves, "Ctrl+U"))
 
-		// With keys of their own, pickers' actions outweigh what is pinned for every window: F5 refreshes a picker,
-		// and opens the home folder in the explorer, where the two are as particular and the pin is bound last.
+		// Set for pickers, an action outweighs what is pinned for every window: F5 refreshes a picker, and opens
+		// the home folder in the explorer, where the two are as particular and the pin is bound last.
 		val own =
 			keymapOf(
 				QuickAccess.DEFAULT.keyed(Spot.Own(Builtin.Home), Reach.Everywhere, "F5"),
-				Preferences.DEFAULT.copy(pickerBindings = persistentMapOf()),
+				Preferences.DEFAULT.copy(
+					pickerKeys = persistentMapOf("Refresh" to persistentListOf("F5")),
+				),
 			)
 
 		assertEquals(
@@ -178,6 +190,38 @@ class KeymapTest {
 				it.opened(chord("F5"))?.bound
 					?: it.action(chord("F5"))
 			},
+		)
+	}
+
+	@Test
+	fun whatIsSetForPickersHasItsKeyThere_OverWhatAPickerInherits() {
+		val back = Action.Back.defaults.first()
+		val gimpSaves = Context.Picker(PickerKind.Save, gimp)
+
+		val keymap =
+			keymapOf(
+				quick,
+				Preferences.DEFAULT.copy(
+					pickerKeys = persistentMapOf("Up" to persistentListOf(back.toString())),
+				),
+			)
+
+		// Back has the key in an explorer, and is a picker's too; in a picker, Up, set there, is what it does.
+		assertEquals(Action.Back, keymap.heardIn(Context.Explorer).action(back))
+		assertEquals(Action.Up, keymap.heardIn(gimpSaves).action(back))
+		assertEquals(listOf(Action.Up), keymap.heardIn(gimpSaves).listings(back))
+		// And binding it says so: Up, more particular, is heard in pickers, and Back everywhere else.
+		assertEquals(
+			listOf(Clash.Overrides(Bound.Acting(Action.Back), back, Windows.PICKERS)),
+			keymap.clashes(Bound.Acting(Action.Up, pickers = true), back),
+		)
+		// Written, the layers are kept as they are: what is set for pickers, apart from an explorer's.
+		assertEquals(
+			persistentMapOf("Up" to persistentListOf(back.toString())),
+			keymap
+				.binding(Bound.Acting(Action.Refresh), chord("F6"))
+				.applied(Preferences.DEFAULT, keymap)
+				.pickerKeys,
 		)
 	}
 

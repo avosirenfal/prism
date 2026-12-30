@@ -14,6 +14,9 @@ import prime.keys.Bindable
 import prime.keys.Bindings
 import prime.keys.Chord
 import prime.keys.Finding
+import prime.keys.Hearing
+import prime.keys.KeyLayer
+import prime.keys.Layered
 import prime.keys.Rebinding
 import prime.keys.Took
 import prime.ui.Edits
@@ -26,9 +29,14 @@ import prism.browser.Action
 import prism.browser.Actions
 import prism.browser.Bound
 import prism.browser.Clash
+import prism.browser.EXPLORER_KEYS
 import prism.browser.Keymap
+import prism.browser.PICKER_KEYS
 import prism.browser.Sidebar
-import prism.browser.browserBindings
+import prism.browser.actionsOf
+import prism.browser.explorerActions
+import prism.browser.keyed
+import prism.browser.keys
 import prism.desktop.TerminalChoice
 import prism.preferences.ClipMarks
 import prism.preferences.DateFormat
@@ -78,10 +86,12 @@ enum class Page(
 /** Whose keys the bindings page shows: an explorer's windows', a picker's, or the sidebar's places'. */
 enum class KeyTab(
 	val label: String,
+	/** The layer whose keys the tab rebinds: none, for the sidebar's places, whose keys are their pins'. */
+	val layer: KeyLayer?,
 ) {
-	Explorer("Explorer"),
-	Picker("Pickers"),
-	Sidebar("Sidebar items"),
+	Explorer(EXPLORER_KEYS.label, EXPLORER_KEYS),
+	Picker(PICKER_KEYS.label, PICKER_KEYS),
+	Sidebar("Sidebar items", null),
 }
 
 /** Which of the Programs page's programs is shown: the terminal, or the editor. */
@@ -107,11 +117,10 @@ data class Settings(
 	val terminal: TerminalForm = TerminalForm.of(base.terminal),
 	/** Which program the Programs page shows. */
 	val programs: ProgramTab = ProgramTab.Terminal,
-	/** An explorer's keys, and a picker's where pickers have none of their own. */
-	val rebinding: Rebinding = Rebinding(browserBindings(base)),
-	/** A picker's own keys; null where an explorer's are a picker's too. */
-	val picking: Rebinding? =
-		base.pickerBindings?.let { Rebinding(browserBindings(base, Role.Picker)) },
+	/** The actions' keys, in their layers: an explorer's, and what is set for pickers. */
+	val layers: Layered = base.keys,
+	/** What the bindings page listens for, and which actions it shows: of whichever layer's keys it shows. */
+	val hearing: Hearing = Hearing.Idle(),
 	/** Whose keys the bindings page shows. */
 	val keys: KeyTab = KeyTab.Explorer,
 	val page: Page = Page.Display,
@@ -186,25 +195,31 @@ data class Settings(
 	/** What each action is written to be offered for, by its id: prism's own, then the preferences'. */
 	val specs: Map<String, WhenSpec> by lazy { specsOf(Actions.SHIPPED, acting.file) }
 
-	/**
-	 * The bindings the page shows and rebinds: an explorer's, or a picker's own; none, where it shows a picker's and
-	 * they are an explorer's.
-	 */
-	val rebound: Rebinding?
-		get() =
-			when (keys) {
-				KeyTab.Explorer -> rebinding
-				KeyTab.Picker -> picking
-				KeyTab.Sidebar -> null
-			}
+	/** What an explorer binds, as the window opened on it: the browser's actions, and the user's. */
+	private val acts: Actions by lazy { Actions.of(base) }
 
-	/** These, with the bindings the page shows as [rebound]. */
-	fun rebound(rebound: Rebinding): Settings =
-		when (keys) {
-			KeyTab.Explorer -> copy(rebinding = rebound)
-			KeyTab.Picker -> copy(picking = rebound)
-			KeyTab.Sidebar -> this
+	/** The keys of [layer] as the page rebinds them: what they come to, and what they inherit. */
+	fun reboundIn(layer: KeyLayer): Rebinding =
+		actionsOf(layer, acts).let {
+			Rebinding(layers.bindings(it, layer), hearing, layers.inherited(it, layer))
 		}
+
+	/** An explorer's keys, as the page rebinds them. */
+	val rebinding: Rebinding get() = reboundIn(EXPLORER_KEYS)
+
+	/** The bindings the page shows and rebinds: a layer's; none, where it shows the sidebar's places' keys. */
+	val rebound: Rebinding? get() = keys.layer?.let(::reboundIn)
+
+	/** These, with the bindings the page shows as [rebound]: what differs in them from what their layer inherits, set in it. */
+	fun rebound(rebound: Rebinding): Settings =
+		keys.layer?.let {
+			copy(layers = layers.bound(it, rebound.bindings), hearing = rebound.hearing)
+		}
+			?: this
+
+	/** These, with the bindings page showing [tab]'s keys: narrowed as it was, and no chord awaited. */
+	fun showing(tab: KeyTab): Settings =
+		copy(keys = tab, hearing = Hearing.Idle(hearing.finding))
 
 	/**
 	 * These, with the bindings the page shows as [rebound]; each key given an action there taken from the places of
@@ -215,7 +230,6 @@ data class Settings(
 		val was = this.rebound?.bindings ?: return rebound(rebound)
 		val moved = rebound(rebound)
 		val keymap = moved.keymap(sidebar)
-		val pickers = keys == KeyTab.Picker
 
 		val replaced =
 			rebound.bindings.chords
@@ -223,7 +237,7 @@ data class Settings(
 					(chords - was.of(action).toSet()).map { action to it }
 				}.flatMap { (action, chord) ->
 					keymap
-						.clashes(Bound.Acting(action, pickers), chord)
+						.clashes(Bound.Acting(action, keys == KeyTab.Picker), chord)
 						.filterIsInstance<Clash.Replaces>()
 						.filter { it.other !is Bound.Acting }
 				}
@@ -247,29 +261,11 @@ data class Settings(
 
 	/** Every key bound here, of [sidebar]'s places too, with quick access as its keys are bound here. */
 	fun keymap(sidebar: Sidebar): Keymap =
-		Keymap(rebinding.bindings, picking?.bindings, sidebar.copy(quick = quick))
+		Keymap(layers, explorerActions(acts), sidebar.copy(quick = quick))
 
-	/** These, with the keys [keymap] binds: an explorer's, the pickers' own, and the places'. */
+	/** These, with the keys [keymap] binds: the actions', and the places'. */
 	fun keyed(keymap: Keymap): Settings =
-		copy(
-			rebinding = rebinding.rebound(keymap.explorer),
-			picking = picking?.let { own -> keymap.pickers?.let(own::rebound) ?: own },
-		).quick(keymap.sidebar.quick)
-
-	/**
-	 * These, with pickers given keys of their [own], which start as an explorer's are here for everything a picker
-	 * does; or, not their own, given an explorer's again.
-	 */
-	fun pickersOwn(own: Boolean): Settings =
-		copy(
-			picking =
-				if (own)
-					picking ?: Rebinding(
-						Bindings(Action.PICKING.associateWith { rebinding.bindings.of(it) }),
-					)
-				else
-					null,
-		)
+		copy(layers = keymap.keys).quick(keymap.sidebar.quick)
 
 	/**
 	 * The preferences as the window has them: what its pages set, with what the rest would write. Keys bound as they
@@ -279,28 +275,26 @@ data class Settings(
 	 */
 	private val drafted: Preferences
 		get() =
-			edited.copy(
-				terminal = terminal.choice(),
-				bindings =
-					if (rebinding.bindings == browserBindings(base))
-						base.bindings
+			edited
+				.copy(
+					terminal = terminal.choice(),
+					aliases = aliasing.written?.toPersistentMap() ?: base.aliases,
+					excluding = excluding.kept,
+					thumbnailing = thumbnailing.kept,
+					actions = acting.actions,
+					textSearches = acting.searches,
+					disabled = acting.disabled,
+					editor = acting.editor.spec(),
+				).let {
+					if (bound(layers) == bound(base.keys))
+						it
 					else
-						rebinding.bindings.differences(),
-				pickerBindings =
-					if (picking?.bindings ==
-						base.pickerBindings?.let { browserBindings(base, Role.Picker) }
-					)
-						base.pickerBindings
-					else
-						picking?.bindings?.differences(),
-				aliases = aliasing.written?.toPersistentMap() ?: base.aliases,
-				excluding = excluding.kept,
-				thumbnailing = thumbnailing.kept,
-				actions = acting.actions,
-				textSearches = acting.searches,
-				disabled = acting.disabled,
-				editor = acting.editor.spec(),
-			)
+						it.keyed(layers)
+				}
+
+	/** What [keys] come to in each layer: what is written of them matters only as this differs. */
+	private fun bound(keys: Layered): List<Bindings> =
+		KeyTab.entries.mapNotNull(KeyTab::layer).map { keys.bindings(actionsOf(it, acts), it) }
 
 	/** What the window would write over its preferences, as these are. */
 	val written: Preferences get() = over(base)
@@ -338,12 +332,7 @@ data class Settings(
 			searchesShown = searchesShown,
 			// The themes were written as the window has them, as the preferences were.
 			theming = Theming(theming.made, shown = theming.shown),
-		).let {
-			it.copy(
-				rebinding = it.rebinding.finding(rebinding.finding),
-				picking = it.picking?.finding(picking?.finding ?: Finding.ALL),
-			)
-		}
+		).copy(hearing = Hearing.Idle(hearing.finding))
 
 	/** [current], with what was changed here, and no more (written.kt). */
 	fun over(current: Preferences): Preferences = drafted.over(base, current)

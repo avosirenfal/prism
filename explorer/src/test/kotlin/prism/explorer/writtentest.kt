@@ -60,6 +60,9 @@ class WrittenTest {
 					bindings = persistentMapOf("Refresh" to persistentListOf("F6")),
 				)
 			},
+			"pickerKeys" to {
+				copy(pickerKeys = persistentMapOf("Up" to persistentListOf("Ctrl+U")))
+			},
 			"pickerBindings" to { copy(pickerBindings = persistentMapOf()) },
 			"terminal" to { copy(terminal = TerminalChoice.Named("kitty")) },
 			"actions" to { copy(actions = persistentListOf(JsonPrimitive("an action"))) },

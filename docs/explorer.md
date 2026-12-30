@@ -264,14 +264,15 @@ of those rows says its key at its end, faint, as a menu says an entry's. They ar
 
 ### Keys, and the windows that hear them
 
-A key is bound to an action of the explorer's, heard in an explorer, and in every picker too where pickers have no keys
-of their own; to an action of the pickers' own, heard in every picker; or to a place of the sidebar, heard wherever the
-place is shown: a pin's keys are kept with the pin (`Pin.keys`), and go with it when it is unpinned, and a drive's are
+A key is bound to an action as an explorer has it, heard in an explorer, and in every picker too until the action is
+set for pickers; to an action as it is set for pickers, heard in every picker; or to a place of the sidebar, heard
+wherever the place is shown: a pin's keys are kept with the pin (`Pin.keys`), and go with it when it is unpinned, and a drive's are
 kept by where it is mounted (`QuickAccess.drives`), heard wherever the file systems are shown (`keymap.kt`). So one key
 can be two things' in two windows, Ctrl+1 one folder in GIMP's pickers and another in Inkscape's, and two things' in
 one: there the more particular is the one heard, as quick access's groups are ordered (`Windows.specificity`): a kind of
-picker's over a program's, a program's over every picker's, every picker's over an explorer's and every window's. What
-a window hears is its role's actions and its sidebar's places laid on one another in that order, each taking its keys
+picker's over a program's, a program's over every picker's, every picker's over an explorer's and every window's. An
+action set for pickers is as particular as every picker's; one a picker inherits, as an explorer's. What a window hears
+is its role's actions and its sidebar's places laid on one another in that order, each taking its keys
 from what is under it (`Keymap.heardIn`), so no window has two things to do for one key. A place's key is heard where
 no field types it (`Scope.Leftover`), as Shift and a digit are.
 
@@ -537,10 +538,21 @@ under its group and leaving out any group with nothing in it; "Find by shortcut"
 and once any key is not as it came, a chip says how many are ("2 changed") and narrows it to those. A row whose keys
 are changed has a dot before its name and a "Reset" at its end.
 
-**A picker's keys.** The page has three tabs, "Explorer", "Pickers" and "Sidebar items". A file picker's keys are the
-explorer's until "Separate shortcuts for pickers" is switched on, on the pickers' tab: then they start as the explorer's are
-there, for everything a picker does (it has no "New window", no "Preferences"), and are bound apart from them from then on,
-written to `pickerBindings` beside `bindings`. Switched off again, pickers have the explorer's once more.
+**A picker's keys.** The page has three tabs, "Explorer", "Pickers" and "Sidebar items". The actions' keys are kept in
+two layers (`KeyLayer`, `Layered`, primelibs' `prime.keys`; `EXPLORER_KEYS` and `PICKER_KEYS`, `browser/bindings.kt`):
+an explorer's, and a picker's, which inherits the explorer's. On the pickers' tab everything a picker does is listed
+(it has no "New window", no "Preferences") with the keys it has there; a row that is the explorer's says "Explorer"
+where an explorer's row would have nothing. A key given on that tab is set for pickers, for that action alone: the row
+is marked, counted ("1 set for Pickers"), and "Inherit" makes it the explorer's again. Everything not set for pickers
+goes on following the explorer's tab. Where an action set for pickers and one a picker inherits have the same key, the
+one set has it in a picker, and the other's key is marked on both tabs, saying so.
+
+![The pickers' keys, one set for pickers](explorer-keys-pickers.png)
+
+The preferences keep each layer as what is set in it: `bindings`, what an explorer's differ in from the defaults, and
+`pickerKeys`, what pickers' differ in from the explorer's. Preferences written before the layers, when pickers had
+either the explorer's keys or a whole set of their own (`pickerBindings`), are read as the layers that come to the same
+keys (`Preferences.keys`), and written as layers the next time the keys change (`Preferences.keyed`).
 
 **The sidebar's places' keys.** The "Sidebar items" tab (`SidebarKeys`, `explorer/sidebarkeys.kt`) lists every pin in the
 group the sidebars show it in (the explorer's quick access, the pickers', each program's, each kind of picker's: every
@@ -548,11 +560,12 @@ one, which no one window's sidebar shows together) and each drive, with the keys
 after them, opens the window that binds a key ("Binding a key", above), and a key's × takes it away. Keys are heard as
 "Keys, and the windows that hear them" says, so the other tabs say so too: a key given an action is taken from the
 places as particular as the action, heard where it is, and the line that says what it was taken from names them; and a
-key a place outweighs somewhere is marked after its cap, the mark saying where, and by what, when the pointer rests on
+key something more particular has somewhere is drawn in red (`marksOf`, `explorer/sidebarkeys.kt`, given to the page
+as its `BindingMarks`), saying where, and by what, when the pointer rests on
 it. What is bound to the places is written on quick access as it is when the window applies, whatever else changed in
 it meanwhile (`QuickAccess.keyedAs`).
 
-**Every window's keys are bound on this page.** It is one composable (`BindingsPage`, `explorer/bindingspage.kt`)
+**Every window's keys are bound on this page.** It is one composable (`BindingsPage`, primelibs' `prime.settings`)
 over one value (`Rebinding`), and what is bound is anything that is a `Bindable`: the browser's actions, the user's,
 and the launcher's, whose window of settings has the same page (docs/launcher.md). A set of bindings says which chords
 it takes: the launcher's take none that types a character, since its keyboard is always in its field, and the page
@@ -561,7 +574,7 @@ says so where one is pressed.
 Each action is a row, with a chip for each of its chords and a "+" for another. Clicking a chip makes it wait ("Press a
 key…"). The next chord pressed is taken: a key with whatever of Ctrl, Alt, Shift and Meta are held, or a mouse button
 (the middle, back or forward; the left and right buttons are what clicking is). Escape stops waiting instead. A chip's
-× removes the chord, and "Reset" puts an action's defaults back.
+× removes the chord, and "Reset" puts an action's defaults back ("Inherit", in a layer that inherits: what it inherits).
 
 A chord does one thing, so a chord given to one action is taken from any other that had it, and the page says so
 ("Mouse Back was removed from “Back”."). For the actions that move the cursor through the list, Shift and Ctrl are part of

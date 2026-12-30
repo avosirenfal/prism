@@ -70,8 +70,13 @@ data class Preferences(
 	 */
 	val bindings: PersistentMap<String, PersistentList<String>> = persistentMapOf(),
 	/**
-	 * The bindings of a picker's window that differ from the defaults, written as [bindings] are; null where pickers
-	 * have no keys of their own, and an explorer's are theirs too.
+	 * What a picker's window binds otherwise than an explorer's: each action whose chords are set for pickers, written
+	 * as [bindings] are. An action not named here has in a picker the chords it has in an explorer.
+	 */
+	val pickerKeys: PersistentMap<String, PersistentList<String>> = persistentMapOf(),
+	/**
+	 * As pickers' keys were once written: a whole set apart from an explorer's, what differed in it from the
+	 * defaults. Only read, and only until the keys are next written, as [pickerKeys] then; null in every file since.
 	 */
 	val pickerBindings: PersistentMap<String, List<String>>? = null,
 	/**

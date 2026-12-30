@@ -32,6 +32,7 @@ fun Preferences.over(base: Preferences, current: Preferences): Preferences {
 		.copy(
 			pinned = kept(Preferences::pinned),
 			bindings = kept(Preferences::bindings),
+			pickerKeys = kept(Preferences::pickerKeys),
 			pickerBindings = kept(Preferences::pickerBindings),
 			terminal = kept(Preferences::terminal),
 			actions = kept(Preferences::actions),

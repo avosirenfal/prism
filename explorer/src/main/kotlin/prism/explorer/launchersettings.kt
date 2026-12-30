@@ -35,6 +35,7 @@ import prime.appearance.Theme
 import prime.keys.Bindings
 import prime.keys.Chord
 import prime.keys.Rebinding
+import prime.settings.BindingsPage
 import prime.settings.SettingsFrame
 import prime.settings.ThemeRow
 import prime.ui.Card

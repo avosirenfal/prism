@@ -10,6 +10,7 @@ import prime.keys.Bindings
 import prime.keys.Chord
 import prime.keys.KeyGroup
 import prime.keys.Keyboard
+import prime.keys.Layered
 import prime.keys.Scope
 import prism.preferences.AppKey
 import prism.preferences.Builtin
@@ -24,8 +25,8 @@ import prism.preferences.Spot
 
 /*
  * Every key a window can hear, and which windows hear it (docs/explorer.md, "Keys, and the windows that hear them").
- * An explorer's actions are heard in an explorer, and in every picker too where pickers have no keys of their own; the
- * pickers' own, in every picker. A place of the sidebar is opened by the keys its pin keeps wherever the pin is shown,
+ * An explorer's actions are heard in an explorer, and each in every picker too until it is set for pickers; what is set
+ * for pickers, in every picker. A place of the sidebar is opened by the keys its pin keeps wherever the pin is shown,
  * and a drive by the keys kept for it wherever the file systems are. So a key can be two things' in two windows (Ctrl+1
  * one folder in GIMP's pickers and another in Inkscape's), and two things' in one: there the more particular is the one
  * heard (a kind of picker's over a program's, a program's over every picker's, every picker's over an explorer's and
@@ -121,10 +122,10 @@ data class Windows(
 	}
 }
 
-/** What a key can be bound to: an action of the explorer's, or of the pickers' own; a place pinned; or a drive. */
+/** What a key can be bound to: an action as an explorer has it, or as it is set for pickers; a place pinned; or a drive. */
 @Immutable
 sealed interface Bound {
-	/** [action], of the pickers' own keys where [pickers], and of an explorer's where not. */
+	/** [action], as it is set for pickers where [pickers], and as an explorer has it where not. */
 	data class Acting(
 		val action: Bindable,
 		val pickers: Boolean = false,
@@ -206,17 +207,29 @@ sealed interface Clash {
 }
 
 /**
- * Every key bound, and which windows hear each: the [explorer]'s actions', the [pickers]' own (none, where an
- * explorer's are theirs too), and those of what the [sidebar] shows, which its pins keep, and quick access for its
- * drives.
+ * Every key bound, and which windows hear each: the actions' ([acts], everything an explorer binds), in the layers
+ * the preferences keep ([keys]: an explorer's, and what is set for pickers), and those of what the [sidebar] shows,
+ * which its pins keep, and quick access for its drives.
  */
 @Immutable
 class Keymap(
-	val explorer: Bindings,
-	val pickers: Bindings?,
+	val keys: Layered,
+	val acts: List<Bindable>,
 	val sidebar: Sidebar,
+	private val keyboard: Keyboard = Keyboard.current,
 ) {
-	private val keyboard: Keyboard get() = explorer.keyboard
+	/** An explorer's keys. */
+	val explorer: Bindings by lazy { keys.bindings(acts, EXPLORER_KEYS, keyboard) }
+
+	/** A picker's keys, as its layer comes to: what is set for pickers, over an explorer's. */
+	val pickers: Bindings by lazy { keys.bindings(Action.PICKING, PICKER_KEYS, keyboard) }
+
+	/** Whether [action] has in a picker the chords set for pickers, and not an explorer's. */
+	fun setForPickers(action: Bindable): Boolean = keys.sets(PICKER_KEYS, action)
+
+	/** [action] as a picker has it: as it is set for pickers, or as an explorer has it, which a picker inherits. */
+	fun inPickers(action: Bindable): Bound.Acting =
+		Bound.Acting(action, setForPickers(action))
 
 	/** The windows [bound] is heard in: none, for a drive the file systems are shown in nowhere, or the trash in a picker alone. */
 	fun windowsOf(bound: Bound): Windows? =
@@ -224,18 +237,14 @@ class Keymap(
 			is Bound.Acting ->
 				when {
 					bound.pickers -> Windows.PICKERS
-					pickers == null -> Windows.EVERY
+					bound.action in Action.PICKING && !setForPickers(bound.action) -> Windows.EVERY
 					else -> Windows.EXPLORER
 				}
 			// A picker shows no trash, whose entries it cannot give.
 			is Bound.Pinned ->
 				Windows.of(bound.reach).let {
-					if (bound.spot ==
-						Spot.Own(Builtin.Trash)
-					)
-						it.copy(pickers = null).takeIf { trash ->
-							trash.explorer
-						}
+					if (bound.spot == Spot.Own(Builtin.Trash))
+						it.copy(pickers = null).takeIf { trash -> trash.explorer }
 					else
 						it
 				}
@@ -258,11 +267,11 @@ class Keymap(
 				}
 		}
 
-	/** Everything a key can be bound to: each set's actions, every pin, and every drive with keys kept for it. */
+	/** Everything a key can be bound to: an explorer's actions, those set for pickers, every pin, and every drive with keys kept for it. */
 	val bounds: List<Bound>
 		get() =
-			explorer.actions.map { Bound.Acting(it) } +
-				pickers?.actions?.map { Bound.Acting(it, pickers = true) }.orEmpty() +
+			acts.map { Bound.Acting(it) } +
+				Action.PICKING.filter(::setForPickers).map { Bound.Acting(it, pickers = true) } +
 				sidebar.quick.pins.map { Bound.Pinned(it.spot, it.reach) } +
 				(sidebar.drives.map { it.path } + sidebar.quick.drives.keys).distinct().map(
 					Bound::Drive,
@@ -270,32 +279,40 @@ class Keymap(
 
 	/**
 	 * What a window for [context] hears: the actions of its role's keys, and the places of its sidebar by theirs; where
-	 * one key is two things', the more particular's, and of two as particular, a place's.
+	 * one key is two things', the more particular's, and of two as particular, a place's. In a picker what is set for
+	 * pickers is more particular than what a picker inherits, and than a place pinned for every window.
 	 */
 	fun heardIn(context: Context): Bindings {
-		val own = context.role == Role.Picker && pickers != null
-		val base = if (own) pickers else explorer
-		val level = windowsOf(Bound.Acting(Action.Back, own))?.specificity ?: 0
-		val places = placesIn(context)
-		val (under, over) = places.partition { (_, _, at) -> at < level }
+		val picker = context.role == Role.Picker
+		val base = if (picker) pickers else explorer
+		val own = base.chords.filterKeys { picker && setForPickers(it) }
 
-		// Those less particular than the actions keep only the keys none of the actions has.
-		val laidUnder = laid(Bindings(emptyMap(), keyboard), under)
+		/** Whether [chord] of [other] is a key of something set for pickers, which keeps it. */
+		fun outweighed(other: Bindable, chord: Chord): Boolean =
+			own.any { (action, its) ->
+				action != other && its.any { base.same(other, chord, action, it) }
+			}
+
+		val (under, over) =
+			placesIn(context).partition { (_, _, at) -> at < Windows.PICKERS.specificity }
 
 		val start =
 			Bindings(
-				base.chords +
-					laidUnder.chords.mapValues { (opening, chords) ->
-						chords.filter { chord ->
-							base.chords.none { (action, its) ->
-								its.any { base.same(opening, chord, action, it) }
-							}
-						}
-					},
+				base.chords.mapValues { (action, its) ->
+					if (action in own)
+						its
+					else
+						its.filterNot { outweighed(action, it) }
+				},
 				keyboard,
 			)
 
-		return laid(start, over)
+		return laid(
+			start,
+			under.map { (opening, chords, at) ->
+				Triple(opening, chords.filterNot { outweighed(opening, it) }, at)
+			} + over,
+		)
 	}
 
 	/** [bindings] with each of [places] laid on in turn, the least particular first: each takes its keys from what is under it. */
@@ -362,9 +379,7 @@ class Keymap(
 				val theirs = windowsOf(other) ?: return@mapNotNull null
 
 				val its =
-					keysOf(
-						other,
-					).firstOrNull { explorer.same(me, chord, placeOf(other), it) }
+					keysOf(other).firstOrNull { explorer.same(me, chord, placeOf(other), it) }
 
 				val where = its?.let { mine and theirs }
 
@@ -405,9 +420,9 @@ class Keymap(
 		return when (bound) {
 			is Bound.Acting ->
 				if (bound.pickers)
-					Keymap(explorer, pickers?.with(bound.action, distinct), sidebar)
+					keyed(this.keys.bound(PICKER_KEYS, pickers.with(bound.action, distinct)))
 				else
-					Keymap(explorer.with(bound.action, distinct), pickers, sidebar)
+					keyed(this.keys.bound(EXPLORER_KEYS, explorer.with(bound.action, distinct)))
 			is Bound.Pinned ->
 				sidebar.quick.pins
 					.indexOfFirst { it.spot == bound.spot && it.reach == bound.reach }
@@ -422,13 +437,15 @@ class Keymap(
 	}
 
 	private fun quicker(quick: QuickAccess): Keymap =
-		Keymap(explorer, pickers, sidebar.copy(quick = quick))
+		Keymap(keys, acts, sidebar.copy(quick = quick), keyboard)
+
+	/** These, with the actions' keys [keys]. */
+	fun keyed(keys: Layered): Keymap = Keymap(keys, acts, sidebar, keyboard)
 
 	/** The set of keys [acting] is of. */
 	private fun setOf(acting: Bound.Acting): Bindings =
 		if (acting.pickers)
 			pickers
-				?: explorer
 		else
 			explorer
 
@@ -453,35 +470,32 @@ class Keymap(
 		}
 
 	/**
-	 * [preferences] with what changed in these since [since]: each set of keys changed, as the preferences keep one
-	 * (what differs from its defaults); and each pin's keys, and each drive's, changed, on quick access as [preferences]
+	 * [preferences] with what changed in these since [since]: the actions' keys, where any changed, as the preferences
+	 * keep them (in each layer, what is set in it); and each pin's keys, and each drive's, changed, on quick access as [preferences]
 	 * have it, whatever else was changed in it meanwhile.
 	 */
 	fun applied(preferences: Preferences, since: Keymap): Preferences {
-		val explorerSet = explorer.takeIf { it != since.explorer }?.differences()
-		val pickerSet = pickers.takeIf { it != since.pickers }?.differences()
 		val quick = preferences.quickAccess ?: quickAccessOf(preferences, sidebar.known)
 
-		return preferences
-			.copy(
-				bindings = explorerSet ?: preferences.bindings,
-				pickerBindings = pickerSet ?: preferences.pickerBindings,
-			).let {
-				if (sidebar.quick != since.sidebar.quick)
-					it.arranging(quick.keyedAs(sidebar.quick, since.sidebar.quick))
-				else
-					it
-			}
+		return (
+			if (keys != since.keys)
+				preferences.keyed(keys)
+			else
+				preferences
+		).let {
+			if (sidebar.quick != since.sidebar.quick)
+				it.arranging(quick.keyedAs(sidebar.quick, since.sidebar.quick))
+			else
+				it
+		}
 	}
 
 	override fun equals(other: Any?): Boolean =
-		other is Keymap && other.explorer == explorer && other.pickers == pickers &&
-			other.sidebar == sidebar
+		other is Keymap && other.keys == keys && other.acts == acts && other.sidebar == sidebar
 
-	override fun hashCode(): Int = listOf(explorer, pickers, sidebar).hashCode()
+	override fun hashCode(): Int = listOf(keys, acts, sidebar).hashCode()
 
-	override fun toString(): String =
-		"Keymap(explorer=$explorer, pickers=$pickers, quick=${sidebar.quick})"
+	override fun toString(): String = "Keymap(keys=$keys, quick=${sidebar.quick})"
 
 	companion object {
 		/** Every key [preferences] bind, of [sidebar]'s places too. */
@@ -489,24 +503,13 @@ class Keymap(
 			preferences: Preferences,
 			sidebar: Sidebar,
 			actions: Actions = Actions.of(preferences),
-		): Keymap =
-			Keymap(
-				browserBindings(preferences, Role.Explorer, actions),
-				preferences.pickerBindings?.let {
-					browserBindings(
-						preferences,
-						Role.Picker,
-						actions,
-					)
-				},
-				sidebar,
-			)
+		): Keymap = Keymap(preferences.keys, explorerActions(actions), sidebar)
 
 		/** Prism's own keys, and a sidebar of nothing but quick access as it comes. */
 		val DEFAULT =
 			Keymap(
-				DEFAULT_BINDINGS,
-				null,
+				Layered(),
+				Action.entries,
 				Sidebar(QuickAccess.DEFAULT, persistentMapOf(), persistentListOf()),
 			)
 	}

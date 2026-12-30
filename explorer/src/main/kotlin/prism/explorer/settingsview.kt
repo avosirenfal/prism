@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -70,6 +71,7 @@ import prime.keys.Keyboard
 import prime.keys.Rebinding
 import prime.keys.Scope
 import prime.keys.mouseChords
+import prime.settings.BindingsPage
 import prime.settings.ScrollingSection
 import prime.settings.SettingsFrame
 import prime.settings.TextSection
@@ -368,73 +370,51 @@ private fun ExplorerBindingsPage(
 	program: (AppKey) -> String,
 ) {
 	val keymap =
-		remember(
-			settings.rebinding.bindings,
-			settings.picking?.bindings,
-			settings.quick,
-			sidebar,
-		) {
-			settings.keymap(sidebar)
-		}
-
-	val pickers = settings.keys == KeyTab.Picker
+		remember(settings.layers, settings.quick, sidebar) { settings.keymap(sidebar) }
 	// What the window that binds a key is open for, over the page.
 	var binding by remember { mutableStateOf<Bound?>(null) }
+	val layer = settings.keys.layer
+	val rebinding = settings.rebound
 
-	BindingsPage(
-		settings.rebound,
-		filter,
-		// Rebound only while this page is open, and only on it: there is something to change whenever it is changed.
-		change =
-			change.rememberPart({
-				it.rebound ?: error("keys are rebound only on their page")
-			}, { now, rebinding -> now.rebound(rebinding, sidebar) }),
-		empty = {
-			if (settings.keys == KeyTab.Sidebar)
-				SidebarKeys(
-					keymap,
-					program,
-					onBind = { binding = it },
-					onRemove = {
-						bound,
-						chord,
-						->
-						change { it.keyed(it.keymap(sidebar).unbinding(bound, chord)) }
-					},
-				)
-			else
-				EmptyState(
-					Glyph.Keyboard,
-					"Pickers use the explorer's shortcuts",
-					"Turn on separate shortcuts to change them.",
-					Modifier.fillMaxSize(),
-				)
-		},
-		overriddenOf = {
-			action,
-			chord,
-			->
-			overriddenOf(keymap, Bound.Acting(action, pickers), chord, program)
-		},
-	) {
+	val tabs: @Composable ColumnScope.() -> Unit = {
 		Tabs(
 			KeyTab.entries.toPersistentList(),
 			settings.keys,
 			KeyTab::label,
 			Modifier.testTag("key-tabs"),
-		) { change { current -> current.copy(keys = it) } }
-		if (settings.keys == KeyTab.Picker)
-			Card {
-				SettingRow(
-					"Separate shortcuts for pickers",
-					description = "When off, file pickers use the explorer's shortcuts.",
-				) {
-					Switch(settings.picking != null, Modifier.testTag("picker-keys-own")) { own ->
-						change { it.pickersOwn(own) }
-					}
-				}
-			}
+		) { change { current -> current.showing(it) } }
 	}
+
+	if (layer == null || rebinding == null)
+		PageLayout(
+			"Key bindings",
+			"Click a shortcut, then press a key or mouse button. Escape cancels.",
+			scrolls = false,
+		) {
+			tabs()
+			SidebarKeys(
+				keymap,
+				program,
+				onBind = { binding = it },
+				onRemove = { bound, chord ->
+					change { it.keyed(it.keymap(sidebar).unbinding(bound, chord)) }
+				},
+			)
+		}
+	else
+		BindingsPage(
+			rebinding,
+			filter,
+			// Rebound only while this page is open, and only on it: there is something to change whenever it is changed.
+			change =
+				change.rememberPart({
+					it.rebound ?: error("keys are rebound only on their page")
+				}, { now, made -> now.rebound(made, sidebar) }),
+			// What a layer that inherits says of its rows: an explorer's are as they came, or changed.
+			layer = layer.takeIf { it.inherited.isNotEmpty() },
+			marks = remember(keymap, layer) { marksOf(keymap, layer, program) },
+			above = tabs,
+		)
 	binding?.let { bound ->
 		BindLayer(bound, keymap, program) { made ->
 			made?.let { change { it.keyed(made) } }
