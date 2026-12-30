@@ -862,6 +862,14 @@ sealed interface Listing {
 	) : Read
 
 	/**
+	 * The folder was not read, for want of an answer from what it is on ([why]). Not a failure of the folder's: it
+	 * is read once that answers, without being asked again.
+	 */
+	data class Unreached(
+		val why: prism.browser.Unreached,
+	) : Read
+
+	/**
 	 * A search's results, shown as a folder holding them all would be: [matches], best first; what has been read of
 	 * each on disk so far ([stats]); and their orders by the columns that have been worked out in the background
 	 * ([orders], for results too many to order at once). What it shows is [rows], worked out again only when what
@@ -2484,7 +2492,7 @@ data class BrowserState(
 		when (val listing = listing) {
 			Listing.Reading -> Wait.Reading
 			is Listing.Found -> listing.awaited(arrangement.order)?.let(Wait::Ordering)
-			is Listing.Shown, is Listing.Recent, is Listing.Unreadable -> null
+			is Listing.Shown, is Listing.Recent, is Listing.Unreadable, is Listing.Unreached -> null
 		}
 
 	/** The path to [folder], as steps from the home folder where it is under it and from the root otherwise. */
@@ -2527,7 +2535,7 @@ data class BrowserState(
 				is Listing.Found -> listing.matches.size
 				// What a section shown as its heading alone holds is not listed, nor what is hidden from the page.
 				is Listing.Recent -> listing.shown(arrangement).listed
-				Listing.Reading, is Listing.Unreadable -> 0
+				Listing.Reading, is Listing.Unreadable, is Listing.Unreached -> 0
 			}
 
 	/**
@@ -2634,7 +2642,7 @@ fun rowsOf(listing: Listing, arrangement: Arrangement): Rows =
 		is Listing.Shown -> listing.rows(arrangement)
 		is Listing.Found -> listing.rows(arrangement)
 		is Listing.Recent -> listing.rows(arrangement)
-		is Listing.Reading, is Listing.Unreadable -> Rows.NONE
+		is Listing.Reading, is Listing.Unreadable, is Listing.Unreached -> Rows.NONE
 	}
 
 private fun List<Row>.namesWritten(): String =

@@ -774,6 +774,15 @@ enum class Carry {
 
 /** What a folder read or a name looked up turned out to be, as whoever carried out an [Effect] reports it. */
 sealed interface Answer : Input {
+	/**
+	 * What a folder was not read for want of ([was]) is now otherwise: as [now] says, or over, where that is
+	 * nothing, and the folder is worth reading again.
+	 */
+	data class Stood(
+		val was: Unreached,
+		val now: Unreached?,
+	) : Answer
+
 	data class Arrived(
 		val folder: Path,
 		val read: Listing.Read,

@@ -457,7 +457,7 @@ class ChangedTest {
 
 			val waiting =
 				object : Disk by real {
-					override fun read(folder: Path): Listing.Read {
+					override fun read(folder: Path, beat: () -> Unit): Listing.Read {
 						read.await()
 
 						return real.read(folder)
@@ -534,7 +534,7 @@ class ChangedTest {
 
 			val counting =
 				object : Disk by real {
-					override fun read(folder: Path): Listing.Read =
+					override fun read(folder: Path, beat: () -> Unit): Listing.Read =
 						real.read(folder).also { folders.incrementAndGet() }
 
 					override fun entries(folder: Path, names: Set<String>): Map<String, Row?> =

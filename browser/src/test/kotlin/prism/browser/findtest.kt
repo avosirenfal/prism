@@ -1359,7 +1359,7 @@ class FindTest {
 			val throwing =
 				object : Disk by real {
 					// The system's refusal, thrown past what reads: the folder's own way of saying it cannot be read.
-					override fun read(folder: Path): Listing.Read =
+					override fun read(folder: Path, beat: () -> Unit): Listing.Read =
 						if (folder.fileName.toString() == "a")
 							throw java.io.UncheckedIOException(java.io.IOException("a: Input/output error"))
 						else

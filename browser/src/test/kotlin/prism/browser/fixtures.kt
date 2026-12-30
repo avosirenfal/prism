@@ -127,7 +127,7 @@ object Fixtures {
 
 	/** A disk of [tree]: folders it holds are folders, rows that are not are files, and the rest is not there. */
 	object Memory : Disk {
-		override fun read(folder: Path): Listing.Read =
+		override fun read(folder: Path, beat: () -> Unit): Listing.Read =
 			tree[folder]?.let { rows ->
 				Listing.Shown(rows.map { it.copy(item = Item.OnDisk(folder.resolve(it.name))) })
 			}

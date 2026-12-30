@@ -32,7 +32,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.runningFold
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 import prime.concurrent.Guarded
 import prime.concurrent.Published
@@ -484,8 +487,12 @@ class Session(
 				val run = begun(effect)
 
 				scope
-					.launch(io) { inputs.send(answered(effect, run)) }
-					.invokeOnCompletion { run?.close() }
+					.launch(io) {
+						val answer = answered(effect, run)
+
+						inputs.send(answer)
+						((answer as? Answer.Arrived)?.read as? Listing.Unreached)?.let { followed(it.why) }
+					}.invokeOnCompletion { run?.close() }
 			}
 			is Effect.Copy -> clipboard(effect.text)
 			is Effect.Clip ->
@@ -596,6 +603,22 @@ class Session(
 				inputs.trySend(Answer.Progressed(task, progress))
 			}
 		}
+
+	/**
+	 * A folder not read for want of an answer ([why]) followed until it is otherwise: the browser told each time
+	 * what is waiting changes, and then that it is over, which reads the folder again. What says so is what is
+	 * silent as it stands, asked afresh; nothing here remembers that anything was.
+	 */
+	private suspend fun followed(why: Unreached) {
+		services.reach
+			.following(why)
+			.transformWhile {
+				emit(it)
+				it != null
+			}.scan(why to (why as Unreached?)) { (_, last), now -> (last ?: why) to now }
+			.drop(1)
+			.collect { (was, now) -> inputs.send(Answer.Stood(was, now)) }
+	}
 
 	/** The answer to [asking] where it is no task: what the browser asks for itself. */
 	private suspend fun answerOf(asking: Effect.Asking): Answer = answered(asking, null)

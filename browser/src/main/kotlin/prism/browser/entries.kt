@@ -100,13 +100,13 @@ private fun unreadable(failure: Throwable): String =
 		failure.message ?: failure.toString()
 
 /** What [folder] holds, as rows in no particular order, or why it cannot be read. */
-fun listingOf(folder: Path): Listing.Read =
+fun listingOf(folder: Path, beat: () -> Unit = {}): Listing.Read =
 	try {
 		Listing.Shown(
 			if (LinuxEntries.there)
-				LinuxEntries.all(folder)
+				LinuxEntries.all(folder, beat)
 			else
-				JvmEntries.all(folder),
+				JvmEntries.all(folder, beat),
 		)
 	} catch (failed: IOException) {
 		Listing.Unreadable(unreadable(failed))
@@ -132,8 +132,8 @@ internal fun rowOf(entry: Path): Row? =
 
 /** Entries read through the JVM: every platform's, and what is used where statx(2) is not there to ask. */
 private object JvmEntries {
-	fun all(folder: Path): List<Row> =
-		Files.newDirectoryStream(folder).use { entries -> entries.mapNotNull(::one) }
+	fun all(folder: Path, beat: () -> Unit = {}): List<Row> =
+		Files.newDirectoryStream(folder).use { entries -> entries.mapNotNull { one(it).also { beat() } } }
 
 	fun one(entry: Path): Row? {
 		val own =
@@ -204,7 +204,7 @@ private object LinuxEntries {
 	/** An entry itself, not what it leads to; and no share is mounted for the asking. */
 	private val ITSELF = AtFlags.SYMLINK_NO_FOLLOW or AtFlags.NO_AUTOMOUNT
 
-	fun all(folder: Path): List<Row> =
+	fun all(folder: Path, beat: () -> Unit = {}): List<Row> =
 		Arena.ofConfined().use { arena ->
 			val dir =
 				when (val opened = openat(Fd.CWD, folder.toString(), FOR_READING)) {
@@ -226,6 +226,8 @@ private object LinuxEntries {
 
 					if (length == 0)
 						break
+					// Each bufferful is a sign of life: a folder of a million entries is long in the reading.
+					beat()
 					buffer.forEach(length) { _, _, name, nameLength ->
 						// One that went between being listed and being asked about is not there.
 						read(dir, buffer.nameSegment(name, nameLength), scratch)?.let {

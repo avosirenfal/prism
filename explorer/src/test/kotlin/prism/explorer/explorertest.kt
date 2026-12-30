@@ -428,7 +428,7 @@ class ExplorerTest {
 		val disk = JvmDisk()
 
 		return object : Disk by disk {
-			override fun read(folder: Path): Listing.Read =
+			override fun read(folder: Path, beat: () -> Unit): Listing.Read =
 				if (folder == broken)
 					throw NotImplementedError("the disk is on fire")
 				else

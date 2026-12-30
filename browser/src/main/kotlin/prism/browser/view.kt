@@ -2368,6 +2368,8 @@ private fun ListingPane(
 								?: "Can't open this folder",
 							listing.why,
 						)
+					is Listing.Unreached ->
+						saidOf(listing.why).let { (title, detail) -> Message(Glyph.Warning, title, detail) }
 					is Listing.Shown, is Listing.Found, is Listing.Recent ->
 						when {
 							// Results waiting to be put in order, with none shown before: nothing yet, as a folder

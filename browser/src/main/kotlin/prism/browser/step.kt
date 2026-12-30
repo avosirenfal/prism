@@ -1649,6 +1649,13 @@ private fun answered(state: BrowserState, answer: Answer): Step =
 				else
 					state,
 			)
+		// Only what is shown for want of that answer is changed by it: anything else has moved on.
+		is Answer.Stood ->
+			when {
+				state.listing != Listing.Unreached(answer.was) -> Step(state)
+				answer.now == null -> state.reread()
+				else -> Step(state.copy(listing = Listing.Unreached(answer.now)))
+			}
 		// A read of a folder no longer shown is too late to matter.
 		is Answer.Arrived ->
 			if (answer.folder == state.folder)

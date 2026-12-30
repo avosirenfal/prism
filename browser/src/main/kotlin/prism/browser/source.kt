@@ -114,8 +114,11 @@ import prism.preferences.preferences
 
 /** What the picker reads its folders and looks up typed paths through. */
 interface Disk {
-	/** [folder]'s entries, every one, hidden ones too; or why it cannot be read. */
-	fun read(folder: Path): Listing.Read
+	/**
+	 * [folder]'s entries, every one, hidden ones too; or why it cannot be read. [beat] is called as it goes, so that
+	 * a folder long in the reading is seen to be getting somewhere, and is not taken for one that will never answer.
+	 */
+	fun read(folder: Path, beat: () -> Unit = {}): Listing.Read
 
 	/**
 	 * The entries [names] of [folder], as each is now: its row, or none for one that is not there. What a folder
@@ -361,6 +364,8 @@ data class Services(
 	val temps: Temps = SHARED_TEMPS,
 	/** What is being done to the disk that outlives the window that asked for it. */
 	val unfinished: Unfinished = Unfinished.SHARED,
+	/** What the disk is asked through, wherever it may never answer. */
+	val reach: Reach = Reach.SHARED,
 	/** What says the folder shown has changed on disk; nothing does, unless whoever runs the browser gives one. */
 	val watcher: FolderWatcher = FolderWatcher.NONE,
 	/**
@@ -488,7 +493,14 @@ suspend fun Services.answer(
 	watch: Watch = Watch.NONE,
 ): Answer =
 	when (asking) {
-		is Effect.Read -> Answer.Arrived(asking.folder, disk.read(asking.folder))
+		is Effect.Read ->
+			Answer.Arrived(
+				asking.folder,
+				when (val read = reach.read(asking.folder) { disk.read(asking.folder, it::beat) }) {
+					is Reach.Asked.Did -> read.value
+					is Reach.Asked.Not -> Listing.Unreached(read.why)
+				},
+			)
 		is Effect.Look ->
 			Answer.Looked(
 				asking.lookup,
@@ -508,10 +520,12 @@ suspend fun Services.answer(
 					Task.carrying(asking.change)?.label ?: "Changing files",
 					ChangeResult::Failed,
 				) {
-					when (val change = asking.change) {
-						is Change.Pasted -> pasted(change)
-						else ->
-							disk.make(change, stop, watch)
+					reached(asking.change.touched, ChangeResult::Failed) {
+						when (val change = asking.change) {
+							is Change.Pasted -> pasted(change)
+							else ->
+								disk.make(change, stop, watch)
+						}
 					}
 				},
 				asking.doing,
@@ -521,7 +535,7 @@ suspend fun Services.answer(
 				asking.erasing,
 				Task.Deleting(asking.erasing).let { task ->
 					held(asking.erasing.touched, task.label, { it }) {
-						disk.erase(asking.erasing, stop, watch)
+						reached(asking.erasing.touched, { it }) { disk.erase(asking.erasing, stop, watch) }
 					}
 				},
 			)
@@ -695,6 +709,17 @@ private suspend fun <T> killed(asked: Stop, watch: Watch, work: (Watch) -> T): T
 		}
 	}
 
+/** [work], which changes what is at [paths], done; or [refused], with why, where what one is on is not answering. */
+private suspend fun <T> Services.reached(
+	paths: List<Path>,
+	refused: (String) -> T,
+	work: suspend () -> T,
+): T =
+	when (val asked = reach.changing(paths, work)) {
+		is Reach.Asked.Did -> asked.value
+		is Reach.Asked.Not -> refused(saidOf(asked.why).first)
+	}
+
 private inline fun <T> Services.held(
 	paths: List<Path>,
 	doing: String,
@@ -762,7 +787,7 @@ class JvmDisk(
 		Files.move(from, to, StandardCopyOption.ATOMIC_MOVE)
 	},
 ) : Disk {
-	override fun read(folder: Path): Listing.Read = listingOf(folder)
+	override fun read(folder: Path, beat: () -> Unit): Listing.Read = listingOf(folder, beat)
 
 	override fun entries(folder: Path, names: Set<String>): Map<String, Row?> =
 		entriesOf(folder, names)
