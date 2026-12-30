@@ -255,7 +255,8 @@ private fun ColumnScope.Bindings(
 						when (finding) {
 							is Finding.Shortcut -> "${finding.chord} isn't assigned to anything."
 							Finding.Changed -> "No shortcuts have been changed."
-							is Finding.Words -> null
+							// Nothing here marks an action, so nothing is ever shown by that.
+							Finding.Marked, is Finding.Words -> null
 						} ?: "No matching actions.",
 						style = type.muted,
 						modifier = Modifier.padding(Space.m),
