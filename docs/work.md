@@ -134,10 +134,18 @@ If every waiting thread is held, and some by shares that do not answer, a read t
 same place: **Everything prism reads with is waiting**, with each share, where it is mounted, and how many requests
 it holds. That is over as soon as a thread is free, whatever is still silent.
 
-Two limits, plainly. A link from a local folder into a dead share is not known to lead there until it is followed,
-so that read is counted against the local folder, which then is the one said not to answer; other local folders are
-unaffected. And only folder reads and changes go through the gate so far: thumbnails, previews and the properties
-window still ask the disk directly.
+Everything that reads the disk for a window goes through that one gate (`Reach.read`, and `Reach.readEach` for many
+paths at once, which asks those on one share together): a folder's entries, the trash, what is at a typed path, the
+sizes and dates of search results, the rows of the Recents page, a preview, the properties window. Each says what
+"not answered" is in its own terms: a folder says so where its entries would be, a search result's size stays asked
+for, a recent file on a dead share is left out. Thumbnails are not made for a share that is silent.
+
+A link from a folder of this machine into a share is followed before anything is asked (`Reach.laneOf`): the link is
+read from this machine, which asks nothing of the share, and what it leads into is known by name. So a folder
+reached through a link is asked through the share it is really on, and it is the share that is said not to answer.
+
+One limit, plainly. A thumbnail being made when a share first goes silent waits on it, as many at once as thumbnails
+are made at once and no more; and the first hang on a share is found by a folder read, not by a thumbnail.
 
 ## io_uring
 
@@ -155,9 +163,23 @@ folders on the machine's own disks. Measured on 100,000 files in one folder on a
 | folder already in memory | 99 ms | 213 ms |
 | folder read from the disk (three runs) | 374, 379, 377 ms | 376, 312, 341 ms |
 
-A ring hands each `statx` to a thread of the kernel's and collects the answer, which costs more than the call itself
-when the answer is already in memory. The measurement is `RingEntriesTest.howLongEachTakes`, run with
-`-Dprism.bench`. The gain over a network has not been measured: there was no share to measure it on.
+Why a ring is slower here, when it is there to save the cost of calls. What it saves is the crossing into the
+kernel and back, and only for operations the kernel can finish on the spot inside the one call that submits them (a
+read from a socket that has data). `statx` is not one of those: the kernel marks every `statx` asked through a ring
+to be done by a worker thread of its own (`REQ_F_FORCE_ASYNC`, io_uring/statx.c), since looking a path up may sleep.
+So each of the 100,000 is queued, a worker is woken, it does the same `statx` a call would have done, and posts the
+answer back. The work is unchanged and a hand-off between threads is added to each. The same measurement shows it:
+
+| 100,000 `statx`, folder in memory | |
+|---|---|
+| plain calls, one thread | 90 ms |
+| plain calls, four threads (as many as cores) | 23 ms |
+| through a ring, which ran four kernel workers | 217 ms for the whole listing, against 111 ms plain |
+
+What a ring does give is many in flight at once without a thread of prism's for each, which is worth having where
+each answer is a wait (a server's) and not where it is a microsecond of work. The measurement is
+`RingEntriesTest.howLongEachTakes`, run with `PRISM_BENCH=1`. The gain over a network has not been measured: there
+was no share to measure it on.
 
 The kernel has no ring operation for listing a directory, so names are still read with `getdents64`. And a ring is no
 way round a dead share: what is asked through it waits in the kernel just as a thread would.

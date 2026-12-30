@@ -48,6 +48,8 @@ import prime.ui.PushButton
 import prime.ui.ScrollArea
 import prime.ui.Space
 import prime.ui.Tabs
+import prism.browser.Reach
+import prism.browser.saidOf
 import prism.browser.sizeOf
 import prism.desktop.Contents
 import prism.desktop.Facts
@@ -275,10 +277,23 @@ fun PropertiesView(paths: PersistentList<Path>, explorer: Explorer, onClose: () 
 	var refused by remember { mutableStateOf<String?>(null) }
 	val defaults by explorer.defaults.collectAsState()
 
-	val facts by produceState<List<Facts>?>(null, paths, readings) {
-		value = withContext(Pool.machine.waiting) { paths.mapNotNull(desktop.facts::of) }
+	// Asked through what the first of them is on, as a folder's entries are: of a share that is not answering,
+	// that is said, and nothing waits on it.
+	val facts by produceState<Reach.Asked<List<Facts>>?>(null, paths, readings) {
+		value =
+			paths.firstOrNull()?.let {
+				Reach.SHARED.read(
+					it,
+				) { paths.mapNotNull(desktop.facts::of) }
+			}
 	}
-	val read = facts ?: return Message("Loading…")
+
+	val read =
+		when (val asked = facts) {
+			null -> return Message("Loading…")
+			is Reach.Asked.Not -> return Message(saidOf(asked.why).first)
+			is Reach.Asked.Did -> asked.value
+		}
 
 	if (read.isEmpty())
 		return Message(

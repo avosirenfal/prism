@@ -16,6 +16,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
+import kotlinx.coroutines.runBlocking
 import prime.concurrent.Guarded
 import prime.stored.Format
 import prime.stored.Stored
@@ -1239,12 +1240,16 @@ internal fun recentRowOf(path: Path): Row? = rowOf(path)?.copy(hidden = false)
  */
 internal fun Services.recentPage(asking: Effect.ReadRecents): RecentPage {
 	val seen = HashMap<Path, Row?>()
+
 	// Each path read once, whether it is there or not, however many times it is asked for.
 	val row = { path: Path ->
 		if (path in seen)
 			seen[path]
 		else
-			recentRowOf(path).also { seen[path] = it }
+			// Asked through what it is on: one on a share that is not answering is not waited for, and is left out.
+			runBlocking {
+				(reach.read(path) { recentRowOf(path) } as? Reach.Asked.Did)?.value
+			}.also { seen[path] = it }
 	}
 
 	tailrec fun newest(count: Int): List<NewFile> {

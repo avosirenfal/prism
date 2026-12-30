@@ -523,13 +523,16 @@ suspend fun Services.answer(
 		is Effect.Look ->
 			Answer.Looked(
 				asking.lookup,
-				disk.look(asking.lookup.paths).toPersistentMap(),
+				asking.lookup.paths
+					.zip(looked(asking.lookup.paths))
+					.toMap()
+					.toPersistentMap(),
 			)
 		is Effect.Locate ->
 			Answer.Located(
 				asking.text,
 				asking.path,
-				disk.look(listOf(asking.path))[asking.path] ?: Found.Nothing(inFolder = false),
+				looked(listOf(asking.path)).single(),
 			)
 		is Effect.Make ->
 			Answer.Changed(
@@ -558,7 +561,13 @@ suspend fun Services.answer(
 					}
 				},
 			)
-		Effect.ReadTrash -> Answer.TrashRead(disk.trash())
+		Effect.ReadTrash ->
+			Answer.TrashRead(
+				when (val read = reach.read(TRASH) { disk.trash() }) {
+					is Reach.Asked.Did -> read.value
+					is Reach.Asked.Not -> Listing.Unreached(read.why)
+				},
+			)
 		is Effect.ReadRecents -> Answer.RecentsRead(recentPage(asking))
 		Effect.ReadStorage ->
 			Answer.StorageRead(desktop?.storage?.read() ?: Storage(persistentListOf()))
@@ -570,7 +579,16 @@ suspend fun Services.answer(
 		is Effect.ReadEntries ->
 			Answer.EntriesRead(
 				asking.folder,
-				disk.entries(asking.folder, asking.names).toPersistentMap(),
+				// Not answered, nothing is said of them: they are as they were shown.
+				when (
+					val read =
+						reach.read(asking.folder) {
+							disk.entries(asking.folder, asking.names)
+						}
+				) {
+					is Reach.Asked.Did -> read.value
+					is Reach.Asked.Not -> emptyMap()
+				}.toPersistentMap(),
 			)
 		is Effect.Stat ->
 			Answer.Stated(
@@ -580,7 +598,12 @@ suspend fun Services.answer(
 					if (asking.matches.tree != null)
 						asking.ranks.map(asking.matches::listedStat)
 					else
-						disk.stat(asking.ranks.map(asking.matches::pathOf))
+						// What is on a share that is not answering stays asked for, which is what it is.
+						reach.readEach(
+							asking.ranks.map(asking.matches::pathOf),
+							{ it },
+							{ _, _ -> Stat.Asked },
+						) { paths, _ -> disk.stat(paths) }
 				).toPersistentList(),
 			)
 		is Effect.Order ->
@@ -654,7 +677,14 @@ suspend fun Services.answer(
 		is Effect.Launch -> Answer.Started(launched(asking.job, asking.terminal))
 		is Effect.Temp -> Answer.TempMade(temps.make(), asking.carried)
 		is Effect.Scratch -> Answer.ScratchMade(temps.make(), asking.pending)
-		is Effect.Preview -> Answer.Previewed(asking.ask, previewOf(asking.ask, commands))
+		is Effect.Preview ->
+			Answer.Previewed(
+				asking.ask,
+				when (val read = reach.read(asking.ask.path) { previewOf(asking.ask, commands) }) {
+					is Reach.Asked.Did -> read.value
+					is Reach.Asked.Not -> Preview.Unshown(saidOf(read.why).first)
+				},
+			)
 		is Effect.FilterText -> Answer.TextFiltered(asking.ask, filtered(asking.ask))
 		is Effect.ListFound ->
 			found(asking.ask).let { (tree, finding) ->
@@ -726,6 +756,20 @@ private suspend fun <T> killed(asked: Stop, watch: Watch, work: (Watch) -> T): T
 			)
 		} finally {
 			calling.get()?.close()
+		}
+	}
+
+/**
+ * What the trash is asked through, there being no one folder it is: read, it asks every volume that has one, and
+ * says so under this name where one of them does not answer.
+ */
+private val TRASH: Path = Path("Trash")
+
+/** What is at each of [paths], asked through what each is on; nothing, as far as is known, where that is silent. */
+private suspend fun Services.looked(paths: List<Path>): List<Found> =
+	reach.readEach(paths, { it }, { _, _ -> Found.Nothing(inFolder = false) }) { these, _ ->
+		disk.look(these).let { found ->
+			these.map { found[it] ?: Found.Nothing(inFolder = false) }
 		}
 	}
 
@@ -1140,6 +1184,20 @@ internal class Going(
 	private val every: Long = TOLD_EVERY,
 ) {
 	private val told = AtomicLong(System.nanoTime() - every)
+	private val left = AtomicReference<PersistentList<String>>(persistentListOf())
+
+	/**
+	 * Part of a copy to [target] is still there, the copy having ended early and what it made not removed
+	 * ([failed] says why): said with however the work ended, since nothing takes it back.
+	 */
+	fun leaving(target: Path, failed: IOException) {
+		left.updateAndGet {
+			it.adding(
+				"Part of “${target.fileName ?: target}” was copied and could not be removed" +
+					" (${failed.message ?: failed}): it is still at $target.",
+			)
+		}
+	}
 
 	/**
 	 * Whether to go no further, as work sees it between one entry and the next, and between one piece of a file and
@@ -1212,7 +1270,10 @@ internal class Going(
 			else ->
 				ChangeResult.Partly(
 					gone.went.takeIf { it.isNotEmpty() }?.let(undo),
-					(ended as? Ended.Failed)?.why,
+					// Stopped, nothing failed, unless something was left that should not have been.
+					(listOfNotNull((ended as? Ended.Failed)?.why) + left.get())
+						.takeIf { it.isNotEmpty() }
+						?.joinToString("\n"),
 				)
 		}
 	}
@@ -1380,10 +1441,10 @@ private class Hauling(
 		// Whether how the copy ended was seen to: come to its end, or cleared for having failed or been cancelled.
 		val dealt = AtomicBoolean(false)
 
-		suspend fun cleared(because: IOException?) =
+		suspend fun cleared() =
 			whole {
 				if (made.get())
-					cleared(target, because)
+					cleared(target)?.let { stop.leaving(target, it) }
 			}
 
 		val poured =
@@ -1452,20 +1513,20 @@ private class Hauling(
 					}.also { dealt.set(true) }
 			} catch (failed: IOException) {
 				dealt.set(true)
-				cleared(failed)
+				cleared()
 				throw failed
 			} catch (cancelled: CancellationException) {
 				dealt.set(true)
-				cleared(null)
+				cleared()
 				throw cancelled
 			} finally {
 				// Whatever else ended it (refused by the system's own guard, a mistake of prism's): no half of it left.
 				if (!dealt.get())
-					cleared(null)
+					cleared()
 			}
 
 		if (poured != true)
-			cleared(null)
+			cleared()
 
 		return poured == true
 	}
@@ -1519,16 +1580,15 @@ private class Hauling(
 			attributed(file, to)
 	}
 
-	/** What was copied to [target] removed again, the copy having ended early; [because] is why, where it failed. */
-	private fun cleared(target: Path, because: IOException?) {
+	/** What was copied to [target] removed again, the copy having ended early; or why it could not be. */
+	private fun cleared(target: Path): IOException? =
 		try {
 			if (Files.exists(target, LinkOption.NOFOLLOW_LINKS))
 				erased(target)
+			null
 		} catch (left: IOException) {
-			// What ended the copy is what is said; that part of it is left behind is said with it.
-			because?.addSuppressed(left) ?: throw left
+			left
 		}
-	}
 
 	private companion object {
 		/** How much of a file is carried at once: what a stop waits for, at most. */

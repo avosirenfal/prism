@@ -298,6 +298,10 @@ class Thumbnails(
 		bytes: Long?,
 		side: Int,
 	): ImageBitmap? {
+		// Nothing is read of a share that is not answering: its pictures are made once it does, when it is read again.
+		if (Reach.SHARED.silent(path) != null)
+			return null
+
 		val from =
 			if (service == null || modified == null)
 				path.takeIf { drawable(it.name) }

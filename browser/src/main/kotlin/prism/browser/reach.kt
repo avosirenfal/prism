@@ -1,5 +1,7 @@
 package prism.browser
 
+import java.io.IOException
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
@@ -95,28 +97,109 @@ class Reach(
 		val read: Long,
 	)
 
-	/** What [path] is asked through: the remote mount it is under, by its name alone, or its own folder. */
-	fun laneOf(path: Path): Lane {
+	/**
+	 * What [path] is asked through: the remote mount it leads into, known by names and by the links of this machine
+	 * alone, or its own folder.
+	 */
+	fun laneOf(path: Path): Lane = Following(table().remote).laneOf(path)
+
+	// Read again a second on at the soonest: what is mounted changes rarely, and is asked on every read. Read by
+	// whoever finds it old, and by nobody else meanwhile.
+	private fun table(): Mounted {
 		val now = System.nanoTime()
 		val last = mounted.get()
 
-		// Read again a second on at the soonest: what is mounted changes rarely, and is asked on every read. Read by
-		// whoever finds it old, and by nobody else meanwhile.
-		val table =
-			if (now - last.read < REREAD_NANOS && last.read != Long.MIN_VALUE)
-				last
-			else
-				Mounted(
-					remote().sortedByDescending { at ->
-						at.nameCount
-					},
-					now,
-				).also { mounted.set(it) }
+		return if (now - last.read < REREAD_NANOS && last.read != Long.MIN_VALUE)
+			last
+		else
+			Mounted(
+				remote().sortedByDescending { at ->
+					at.nameCount
+				},
+				now,
+			).also { mounted.set(it) }
+	}
 
-		val whole = path.toAbsolutePath().normalize()
+	/**
+	 * Where paths lead, their links followed, as far as that asks nothing of another machine: a link in a folder of
+	 * this machine is read from this machine, and what it leads into is known by name. So a folder reached through
+	 * a link into a share is asked through that share, and it is the share that is said not to answer. What was
+	 * found of one path is kept for the next, which most often has the same folder.
+	 */
+	private class Following(
+		private val remote: List<Path>,
+	) {
+		private val known = HashMap<Path, Path>()
 
-		return table.remote.firstOrNull(whole::startsWith)?.let(Lane::Mount)
-			?: Lane.Folder(whole)
+		fun laneOf(path: Path): Lane {
+			val whole = path.toAbsolutePath().normalize()
+			val led =
+				if (remote.isEmpty())
+					whole
+				else
+					of(whole, 0)
+
+			return remote.firstOrNull(led::startsWith)?.let(Lane::Mount) ?: Lane.Folder(led)
+		}
+
+		private fun of(path: Path, depth: Int): Path =
+			known[path] ?: led(path, depth).also { known[path] = it }
+
+		private fun led(path: Path, depth: Int): Path {
+			val at = path.parent?.let { of(it, depth).resolve(path.fileName) } ?: return path
+
+			return when {
+				// On another machine from here on: nothing more is asked.
+				remote.any(at::startsWith) -> at
+				depth >= LINKS_MOST -> at
+				else -> linkedTo(at)?.let { of(at.resolveSibling(it).normalize(), depth + 1) } ?: at
+			}
+		}
+
+		private fun linkedTo(at: Path): Path? =
+			try {
+				at.takeIf(Files::isSymbolicLink)?.let(Files::readSymbolicLink)
+			} catch (unread: IOException) {
+				null
+			}
+	}
+
+	/** Why nothing is asked of what [path] is on: it is on another machine that is not answering now. */
+	fun silent(path: Path): Unreached.Quiet? =
+		(laneOf(path) as? Lane.Mount)?.let { lane ->
+			lanes.silentOn(lane)?.let { Unreached.Quiet(lane, it) }
+		}
+
+	/**
+	 * What [work] reads of each of [items], which is at [at]: those on one share asked together through it, and
+	 * those of this machine together, in the order they came; [unreached] for each whose lot was not waited for.
+	 */
+	suspend fun <P, T> readEach(
+		items: List<P>,
+		at: (P) -> Path,
+		unreached: (P, Unreached) -> T,
+		work: (List<P>, Beat) -> List<T>,
+	): List<T> {
+		val following = Following(table().remote)
+		val lots =
+			items.withIndex().groupBy { (_, item) ->
+				following.laneOf(at(item)) as? Lane.Mount
+			}
+
+		return lots
+			.flatMap { (mount, lot) ->
+				val these = lot.map { it.value }
+				val lane = mount ?: following.laneOf(at(these.first()))
+
+				val read =
+					when (val asked = asked(lanes.ask(lane) { beat -> work(these, beat) })) {
+						is Asked.Did -> asked.value
+						is Asked.Not -> these.map { unreached(it, asked.why) }
+					}
+
+				lot.map { it.index }.zip(read)
+			}.sortedBy { it.first }
+			.map { it.second }
 	}
 
 	/** What [work] reads of [path], or why it was not waited for. */
@@ -130,9 +213,8 @@ class Reach(
 	 * share that has gone. A change that does wait on one that has is found so by the next read there.
 	 */
 	suspend fun <T> changing(paths: List<Path>, work: suspend () -> T): Asked<T> =
-		paths
-			.asSequence()
-			.map(::laneOf)
+		Following(table().remote)
+			.let { following -> paths.asSequence().map(following::laneOf) }
 			.filterIsInstance<Lane.Mount>()
 			.distinct()
 			.firstNotNullOfOrNull { lane ->
@@ -165,6 +247,9 @@ class Reach(
 		val PATIENCE = 5.seconds
 
 		private const val REREAD_NANOS = 1_000_000_000L
+
+		/** How many links one path is followed through, as the system follows no more. */
+		private const val LINKS_MOST = 40
 
 		/** This process's, every window's: what one window found silent, another does not ask. */
 		val SHARED: Reach by lazy { Reach() }

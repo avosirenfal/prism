@@ -234,4 +234,101 @@ class ReachTest {
 				pool.close()
 			}
 		}
+
+	@Test
+	fun aLinkIntoAShareIsAskedThroughTheShare_AndEachOfManyIsAskedThroughWhatItIsOn() =
+		runBlocking<Unit> {
+			val nas = work.resolve("nas").createDirectories()
+			val films = nas.resolve("films").createDirectories()
+			val local = work.resolve("local").createDirectories()
+
+			// One link straight in, and one by way of another, said relative to where it is.
+			java.nio.file.Files
+				.createSymbolicLink(local.resolve("films"), films)
+			java.nio.file.Files.createSymbolicLink(
+				local.resolve("again"),
+				java.nio.file.Path
+					.of("films"),
+			)
+			local.resolve("b.txt").writeText("b")
+
+			val pool = Pool(cores = 4, most = 8)
+			val reach = Reach(pool, patience = 100.milliseconds, remote = { listOf(nas) })
+
+			try {
+				assertEquals(Lane.Mount(nas), reach.laneOf(local.resolve("films")))
+				assertEquals(
+					Lane.Mount(nas),
+					reach.laneOf(local.resolve("again").resolve("deep").resolve("er")),
+				)
+				assertEquals(
+					Lane.Folder(local.resolve("b.txt")),
+					reach.laneOf(local.resolve("b.txt")),
+				)
+				assertEquals(Lane.Folder(local.resolve("gone")), reach.laneOf(local.resolve("gone")))
+
+				val held = java.util.concurrent.CountDownLatch(1)
+
+				fun hung() {
+					while (held.count > 0)
+						try {
+							held.await()
+						} catch (interrupted: InterruptedException) {
+							// A hard mount is not interrupted.
+						}
+				}
+
+				// Gone into by the link, it is the share that is said not to answer.
+				val gone = reach.read(local.resolve("films")) { hung() }
+
+				assertEquals(nas, ((gone as Reach.Asked.Not).why as Unreached.Quiet).lane.at)
+				assertEquals(nas, reach.silent(films)?.lane?.at)
+				assertNull(reach.silent(local))
+
+				// Many asked at once: those of the share not waited for, the rest read, each where it was asked.
+				val asked =
+					java.util.concurrent.atomic
+						.AtomicInteger()
+
+				val paths =
+					listOf(
+						local.resolve("b.txt"),
+						films.resolve("x"),
+						local,
+						local.resolve("again").resolve("y"),
+					)
+
+				val read =
+					reach.readEach(paths, { it }, { _, _ -> "unreached" }) { these, _ ->
+						asked.incrementAndGet()
+						these.map { it.fileName.toString() }
+					}
+
+				assertEquals(listOf("b.txt", "unreached", "local", "unreached"), read)
+				assertEquals(1, asked.get())
+				held.countDown()
+			} finally {
+				reach.close()
+				pool.close()
+			}
+		}
+
+	@Test
+	fun whatACopyLeftBehindIsSaidWithHowItEnded() =
+		runBlocking<Unit> {
+			val going = Going(prime.coroutines.Stop(), Watch.NONE)
+
+			going.leaving(work.resolve("Album"), java.io.IOException("Device or resource busy"))
+
+			val result = going.each(listOf(1), { error("nothing went") }) { null as Int? }
+
+			assertEquals(
+				ChangeResult.Partly(
+					null,
+					"Part of “Album” was copied and could not be removed (Device or resource busy): " +
+						"it is still at ${work.resolve("Album")}.",
+				),
+				result,
+			)
+		}
 }

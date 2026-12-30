@@ -57,8 +57,8 @@ class RingEntriesTest {
 
 	@Test
 	fun howLongEachTakes() {
-		// A measurement, not a check: run when asked for (-Dprism.bench), since it makes a hundred thousand files.
-		assumeTrue(System.getProperty("prism.bench") != null, "not asked for")
+		// A measurement, not a check: run when asked for (PRISM_BENCH=1), since it makes a hundred thousand files.
+		assumeTrue(System.getenv("PRISM_BENCH") != null, "not asked for")
 		assumeTrue(LinuxEntries.there && Ring.supported, "no io_uring here")
 		repeat(100_000) { work.resolve("file-$it").writeText("") }
 
@@ -75,7 +75,69 @@ class RingEntriesTest {
 		timed(::ring)
 
 		val plain = timed(null)
+
+		// The kernel's own threads at work for this process while a ring is asked: the most seen at once.
+		val workers =
+			java.util.concurrent.atomic
+				.AtomicInteger()
+
+		val sampling =
+			java.util.concurrent.atomic
+				.AtomicBoolean(true)
+
+		val sampler =
+			Thread {
+				while (sampling.get()) {
+					val now =
+						Files.list(Path.of("/proc/self/task")).use { tasks ->
+							tasks
+								.filter { task ->
+									try {
+										Files.readString(task.resolve("comm")).startsWith("iou-wrk")
+									} catch (gone: java.io.IOException) {
+										false
+									}
+								}.count()
+								.toInt()
+						}
+
+					workers.accumulateAndGet(now, ::maxOf)
+				}
+			}.apply { start() }
+
 		val bulk = timed(::ring)
+
+		sampling.set(false)
+		sampler.join()
+		println("RING-BENCH kernel workers at once: ${workers.get()}")
+
+		// The same asked by plain calls from as many threads as there are cores: what the workers are compared with.
+		val cores = Runtime.getRuntime().availableProcessors()
+		val names = (0 until 100_000).map { work.resolve("file-$it") }
+
+		fun statted(threads: Int): Long =
+			(0 until 5).minOf {
+				measureNanoTime {
+					names
+						.chunked(names.size / threads + 1)
+						.map { lot ->
+							Thread {
+								lot.forEach {
+									Files.readAttributes(
+										it,
+										java.nio.file.attribute.BasicFileAttributes::class.java,
+										java.nio.file.LinkOption.NOFOLLOW_LINKS,
+									)
+								}
+							}.apply { start() }
+						}.forEach { it.join() }
+				}
+			}
+
+		println(
+			"RING-BENCH stat alone by plain calls: 1 thread ${statted(1) / 1_000_000}ms, " +
+				"$cores threads ${statted(cores) / 1_000_000}ms",
+		)
 
 		// With nothing of it in memory (where this may say so to the kernel): each read once, the disk asked.
 		fun cold(asking: (() -> Ring?)?): Long? {
