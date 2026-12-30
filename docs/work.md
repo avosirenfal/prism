@@ -147,42 +147,39 @@ reached through a link is asked through the share it is really on, and it is the
 One limit, plainly. A thumbnail being made when a share first goes silent waits on it, as many at once as thumbnails
 are made at once and no more; and the first hang on a share is found by a folder read, not by a thumbnail.
 
-## io_uring
+## Asking about a folder's entries
 
-Linux can be asked for many system calls at once through a ring of memory shared with the kernel. prism looks, once,
-whether the kernel gives one that works (`Ring.supported`, primelibs' `linux/ring.kt`): it does not on kernels before
-5.6, where the administrator has switched it off, or in most containers. `--no-uring`, on any command, says not to
-use it. Without it everything is asked by a call of its own, as before.
+A folder is listed with `getdents64`, and each entry then asked about with `statx` for its size and date
+(primelibs' `linux/entries.kt`). Three things make that as quick as it is, and one that was tried does not.
 
-It is used for one thing: asking about the entries of a folder **on another machine**, 256 at a time, where each
-question is a trip to the server and back and they are worth sending together. It is deliberately not used for
-folders on the machine's own disks. Measured on 100,000 files in one folder on an SSD:
+- **Each entry is named by its name alone**, under the folder opened once, so the kernel finds it in one step
+  however deep the folder is. Named by its whole path, every part of the path is looked up again for every entry.
+- **A large folder is asked about by several threads at once.** The thread that reads the folder takes entries 64
+  at a time, and so does whichever other thread comes to help; it waits for none of them to begin, so with the
+  others busy the folder is read as it would be alone. For a disk of this machine the helpers are the threads that
+  compute, so that with the frame's there are still no more than cores; for a share they are threads that wait,
+  eight at once.
+- **Entries are asked about in the order of their inodes**, which on a disk are laid out by number. This is
+  long-standing advice for ext4 on disks that spin, where it saves seeks. It showed nothing on the machine these
+  were measured on (below), costs a sort of each bufferful, and is kept for the disks it is for.
 
-| | one call each | through a ring |
+Measured on 100,000 files in one folder, on an SSD-backed virtual disk with four cores, best of seven warm and the
+range of five with nothing in memory (`EntriesTest.howLongEachWayTakes`, run with `PRISM_BENCH=1`):
+
+| | in memory | from the disk |
 |---|---|---|
-| folder already in memory | 99 ms | 213 ms |
-| folder read from the disk (three runs) | 374, 379, 377 ms | 376, 312, 341 ms |
+| listed order, 1 thread | 91 ms | 329–351 ms |
+| inode order, 1 thread | 95 ms | 339–353 ms |
+| inode order, 2 threads | 65 ms | 259–277 ms |
+| inode order, 4 threads | 47 ms | 194–201 ms |
+| inode order, 8 threads | 50 ms | 190–200 ms |
+| inode order, 16 threads | 49 ms | 191–203 ms |
 
-Why a ring is slower here, when it is there to save the cost of calls. What it saves is the crossing into the
-kernel and back, and only for operations the kernel can finish on the spot inside the one call that submits them (a
-read from a socket that has data). `statx` is not one of those: the kernel marks every `statx` asked through a ring
-to be done by a worker thread of its own (`REQ_F_FORCE_ASYNC`, io_uring/statx.c), since looking a path up may sleep.
-So each of the 100,000 is queued, a worker is woken, it does the same `statx` a call would have done, and posts the
-answer back. The work is unchanged and a hand-off between threads is added to each. The same measurement shows it:
+**io_uring was tried for this and taken out.** It was the slower: 217 ms in memory and 322–376 ms from the disk
+for the same folder. The kernel hands every `statx` asked through a ring to a worker thread of its own
+(`REQ_F_FORCE_ASYNC`, io_uring/statx.c), so the work is the same and a hand-off is added to each; and the many in
+flight at once that a ring gives are what threads making plain calls give too. There is no ring operation for
+listing a directory at all.
 
-| 100,000 `statx`, folder in memory | |
-|---|---|
-| plain calls, one thread | 90 ms |
-| plain calls, four threads (as many as cores) | 23 ms |
-| through a ring, which ran four kernel workers | 217 ms for the whole listing, against 111 ms plain |
-
-What a ring does give is many in flight at once without a thread of prism's for each, which is worth having where
-each answer is a wait (a server's) and not where it is a microsecond of work. The measurement is
-`RingEntriesTest.howLongEachTakes`, run with `PRISM_BENCH=1`. The gain over a network has not been measured: there
-was no share to measure it on.
-
-The kernel has no ring operation for listing a directory, so names are still read with `getdents64`. And a ring is no
-way round a dead share: what is asked through it waits in the kernel just as a thread would.
-
-Other calls prism now makes itself rather than through the JVM: `renameat2` with `RENAME_NOREPLACE` (above), and
+Other calls prism makes itself rather than through the JVM: `renameat2` with `RENAME_NOREPLACE` (above), and
 `unlinkat` relative to an open directory is bound for deleting, though deleting still goes by path.

@@ -11,7 +11,6 @@ import prime.cli.execute
 import prime.concurrent.Published
 import prime.linux.freedMemoryGivenBack
 import prime.platform.Os
-import prism.browser.Uring
 
 /**
  * The command line: every command, in its category, in the order `prism --help` lists them. `prism` with no command
@@ -104,11 +103,7 @@ fun main(args: Array<String>) {
 		try {
 			// A Mac's application opened by its icon sets itself up, the first time, before it does what it was opened for.
 			settleAsApplication()
-			// Said to any command, and taken out before the command reads its words: asked of the kernel in bulk
-			// (io_uring) is what prism does where it can, unless it is told not to.
-			if (Uring.REFUSED in args)
-				System.setProperty(Uring.PROPERTY, "off")
-			execute(PRISM, args.filterNot { it == Uring.REFUSED })
+			execute(PRISM, args.toList())
 		} catch (failed: Throwable) {
 			out.flush()
 			Report.problem("prism ${args.joinToString(" ")} failed", failed)

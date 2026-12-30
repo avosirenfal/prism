@@ -16,14 +16,13 @@ import prime.linux.AtFlags
 import prime.linux.DirentBuffer
 import prime.linux.Errno
 import prime.linux.Fd
+import prime.linux.Helped
 import prime.linux.OpenFlags
-import prime.linux.Ring
 import prime.linux.Sys
 import prime.linux.close
+import prime.linux.entries
 import prime.linux.openat
-import prime.linux.statOf
 import prime.linux.statx
-import prime.linux.statxInto
 import prime.macos.FOLDER_REFUSED
 import prime.macos.keptByMacOS
 import prime.platform.FileKind
@@ -106,34 +105,12 @@ private fun unreadable(failure: Throwable): String =
 	else
 		failure.message ?: failure.toString()
 
-/**
- * Whether prism asks the kernel in bulk, through an io_uring: where the kernel gives one that answers (found by
- * asking, once), unless prism was told not to (`--no-uring`). Without one, each thing is asked by a call of its own,
- * as ever.
- *
- * It is used where asking is slow and so worth doing many at a time: the entries of a folder on another machine,
- * each of which is a trip there and back. On a disk of this machine whose folder is in memory a call of its own
- * is the quicker (a ring hands each to a thread of the kernel's; measured, twice as quick), so those are asked as
- * ever.
- */
-object Uring {
-	/** The word that says not to, on any command line. */
-	const val REFUSED = "--no-uring"
-
-	/** The property that word sets, before anything asks. */
-	const val PROPERTY = "prism.uring"
-
-	val enabled: Boolean by lazy {
-		Os.current == Os.Linux && System.getProperty(PROPERTY) != "off" && Ring.supported
-	}
-}
-
 /** What [folder] holds, as rows in no particular order, or why it cannot be read. */
-fun listingOf(folder: Path, beat: () -> Unit = {}, bulk: Boolean = false): Listing.Read =
+fun listingOf(folder: Path, beat: () -> Unit = {}, helped: Helped? = null): Listing.Read =
 	try {
 		Listing.Shown(
 			if (LinuxEntries.there)
-				LinuxEntries.all(folder, beat, LinuxEntries.ASKING.takeIf { bulk && Uring.enabled })
+				LinuxEntries.all(folder, beat, helped)
 			else
 				JvmEntries.all(folder, beat),
 		)
@@ -233,169 +210,30 @@ internal object LinuxEntries {
 	/** An entry itself, not what it leads to; and no share is mounted for the asking. */
 	private val ITSELF = AtFlags.SYMLINK_NO_FOLLOW or AtFlags.NO_AUTOMOUNT
 
-	/** How many entries a bufferful holds before a ring is opened to ask about them: fewer are as soon asked one by one. */
-	private const val WORTH_A_RING = 64
-
-	private const val RING_ENTRIES = 256
-
-	private const val BEAT_EVERY = 64
-
-	/** What a ring that failed may yet be written into by the kernel: kept, so that it is never freed under it. */
-	private val LEFT = java.util.concurrent.ConcurrentLinkedQueue<MemorySegment>()
-
-	/** A ring to ask through, where the kernel gives one. */
-	val ASKING: () -> Ring? = { (Ring.open(RING_ENTRIES) as? Sys.Ok)?.value }
-
-	fun all(folder: Path, beat: () -> Unit = {}, asking: (() -> Ring?)? = null): List<Row> =
-		Arena.ofConfined().use { arena ->
-			val dir =
-				when (val opened = openat(Fd.CWD, folder.toString(), FOR_READING)) {
-					is Sys.Ok -> opened.value
-					is Sys.Failed -> throw IOException(saidOf(opened.errno))
-				}
-
-			var ringed: Ring? = null
-
-			try {
-				val buffer = DirentBuffer(arena)
-				val scratch = arena.allocate(STATX_BYTES, 8)
-				val rows = ArrayList<Row>()
-				// What a ring's answers are written into is not the arena's, which is freed as this returns: a ring
-				// that failed may have asked what the kernel has yet to answer, and writes it when it does.
-				val stats by lazy { Arena.ofAuto().allocate(STATX_BYTES * RING_ENTRIES, 8) }
-				var asking = asking
-
-				while (true) {
-					val length =
-						when (val filled = buffer.fill(dir)) {
-							is Sys.Ok -> filled.value
-							is Sys.Failed -> throw IOException(saidOf(filled.errno))
-						}
-
-					if (length == 0)
-						break
-					// Each bufferful is a sign of life: a folder of a million entries is long in the reading.
-					beat()
-
-					// Asked about many at a time where the kernel takes them so, once there are enough to be worth it.
-					val ring =
-						ringed ?: asking.takeIf { counted(buffer, length) >= WORTH_A_RING }?.invoke()
-
-					ringed = ring
-
-					val through =
-						ring != null && asked(ring, dir, buffer, length, stats, scratch, folder, rows, beat)
-
-					// A ring that failed is not asked again: what it was asked and has not answered is still in it.
-					if (ring != null && !through) {
-						ring.close()
-						LEFT += stats
-						ringed = null
-						asking = null
-					}
-					if (!through) {
-						var read = 0
-
-						buffer.forEach(length) { _, _, name, nameLength ->
-							// One that went between being listed and being asked about is not there.
-							read(dir, buffer.nameSegment(name, nameLength), scratch)?.let {
-								rows += rowOf(folder, buffer.nameString(name), it)
-							}
-							// On a share each is a trip there and back: a sign of life every so many.
-							if (++read % BEAT_EVERY == 0)
-								beat()
-						}
-					}
-				}
-
-				rows
-			} finally {
-				ringed?.close()
-				close(dir)
-			}
-		}
-
-	private fun counted(buffer: DirentBuffer, length: Int): Int {
-		var count = 0
-
-		buffer.forEach(length) { _, _, _, _ -> count++ }
-
-		return count
-	}
-
 	/**
-	 * The entries of [buffer]'s first [length] bytes asked about through [ring], as many at once as it holds, and
-	 * their rows added to [rows] in the order they were listed; false where the ring would not, having added none.
-	 * The names are asked about where the kernel wrote them, and nothing is copied.
+	 * What [folder] holds, as the kernel is asked quickest (prime.linux's `entries`): each entry by its name under
+	 * the folder opened once, and a large folder by several threads at once where there is [helped].
 	 */
-	private fun asked(
-		ring: Ring,
-		dir: Fd,
-		buffer: DirentBuffer,
-		length: Int,
-		stats: MemorySegment,
-		scratch: MemorySegment,
-		folder: Path,
-		rows: MutableList<Row>,
-		beat: () -> Unit,
-	): Boolean {
-		val names = LongArray(counted(buffer, length))
-		val lengths = IntArray(names.size)
-		// As many at once as the ring takes and there is room for the answers of.
-		val most = minOf(ring.entries, RING_ENTRIES)
-		val came = IntArray(most)
-		val found = ArrayList<Row>(names.size)
-		var at = 0
-
-		buffer.forEach(length) { _, _, name, nameLength ->
-			names[at] = name
-			lengths[at] = nameLength
-			at++
-		}
-
-		for (first in names.indices step most) {
-			val count = minOf(most, names.size - first)
-
-			val through =
-				ring.asked(
-					count,
-					{ index, sqe ->
-						statxInto(
-							sqe,
-							dir,
-							buffer.nameSegment(names[first + index], lengths[first + index]),
-							ITSELF,
-							stats.asSlice(index * STATX_BYTES, STATX_BYTES),
-						)
-					},
-				) { index, result -> came[index] = result }
-
-			if (through is Sys.Failed)
-				return false
-			beat()
-
-			repeat(count) { index ->
-				// One that went between being listed and being asked about is not there.
-				if (came[index] >= 0) {
-					val name = buffer.nameSegment(names[first + index], lengths[first + index])
-
-					found +=
-						rowOf(
-							folder,
-							buffer.nameString(names[first + index]),
-							entryOf(
-								statOf(stats.asSlice(index * STATX_BYTES, STATX_BYTES)),
-								dir,
-								name,
-								scratch,
-							),
-						)
-				}
+	fun all(folder: Path, beat: () -> Unit = {}, helped: Helped? = null): List<Row> {
+		val dir =
+			when (val opened = openat(Fd.CWD, folder.toString(), FOR_READING)) {
+				is Sys.Ok -> opened.value
+				is Sys.Failed -> throw IOException(saidOf(opened.errno))
 			}
-		}
-		rows += found
 
-		return true
+		return try {
+			when (
+				val read =
+					entries(dir, ITSELF, helped, beat) { name, own, scratch ->
+						rowOf(folder, name.getString(0), entryOf(own, dir, name, scratch))
+					}
+			) {
+				is Sys.Ok -> read.value
+				is Sys.Failed -> throw IOException(saidOf(read.errno))
+			}
+		} finally {
+			close(dir)
+		}
 	}
 
 	fun some(folder: Path, names: Set<String>): Map<String, Row?> =

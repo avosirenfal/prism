@@ -55,6 +55,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.currentCoroutineContext
@@ -74,6 +75,7 @@ import prime.coroutines.endedBy
 import prime.coroutines.interruptibly
 import prime.coroutines.or
 import prime.coroutines.whole
+import prime.linux.Helped
 import prime.macos.EventStream
 import prime.macos.FsFlag
 import prime.platform.Os
@@ -492,6 +494,9 @@ class Unfinished {
 	}
 }
 
+/** How many entries of a folder on another machine are asked about at once: what a share that has gone holds, at most. */
+private const val REMOTE_AT_ONCE = 8
+
 /** The temporary folders of this process, made once: every window's, and removed when prism ends. */
 private val SHARED_TEMPS: Temps by lazy { Temps() }
 
@@ -843,8 +848,17 @@ class JvmDisk(
 	private val known: (Path) -> Int? = { null },
 	/** The threads its work waits on the system on. */
 	private val on: CoroutineDispatcher = Pool.machine.waiting,
-	/** Whether a folder is on another machine, where its entries are worth asking about many at a time ([Uring]). */
-	private val remote: (Path) -> Boolean = { Reach.SHARED.laneOf(it) is Lane.Mount },
+	/**
+	 * Who helps ask about a large folder's entries. One of this machine's disks is asked by the threads that compute,
+	 * as many with the one that asked as there are of those, since entries in memory are work and not waiting. One on
+	 * another machine is asked by threads that wait, [REMOTE_AT_ONCE] at once, each entry being a trip there and back.
+	 */
+	private val helped: (Path) -> Helped? = { folder ->
+		if (Reach.SHARED.laneOf(folder) is Lane.Mount)
+			Helped(Pool.machine.waiting.asExecutor(), REMOTE_AT_ONCE)
+		else
+			Helped(Pool.machine.compute.asExecutor(), Pool.machine.threads)
+	},
 	/**
 	 * How an entry is renamed from one path to another, which the system refuses between volumes
 	 * ([AtomicMoveNotSupportedException]): the system's own, unless a test has no second volume to move to.
@@ -854,7 +868,7 @@ class JvmDisk(
 	},
 ) : Disk {
 	override fun read(folder: Path, beat: () -> Unit): Listing.Read =
-		listingOf(folder, beat, bulk = remote(folder))
+		listingOf(folder, beat, helped(folder))
 
 	override fun entries(folder: Path, names: Set<String>): Map<String, Row?> =
 		entriesOf(folder, names)
