@@ -512,8 +512,8 @@ class DriveTest {
 				.volume(stick)!!
 				.held,
 		)
-		assertEquals("Copy is in progress. 2 files remaining.", saidOf(Working("Copy", 2)))
-		assertEquals("Copy is in progress. 1 file remaining.", saidOf(Working("Copy", 1)))
+		assertEquals("Copy is in progress. 2 items remaining.", saidOf(Working("Copy", 2)))
+		assertEquals("Copy is in progress. 1 item remaining.", saidOf(Working("Copy", 1)))
 		assertEquals(
 			"Thumbnail generation is in progress.",
 			saidOf(Working("Thumbnail generation")),
@@ -757,7 +757,7 @@ class DriveTest {
 
 			onNodeWithTag(
 				"leaving-doing",
-			).assertTextEquals("Copy is in progress. 3 files remaining.")
+			).assertTextEquals("Copy is in progress. 3 items remaining.")
 			onNodeWithText("Waiting to safely remove").assertExists()
 			onNodeWithText(
 				"STICK will be safely removed when complete. " +
@@ -793,12 +793,21 @@ class DriveTest {
 				"STICK was unmounted safely.",
 				"Operations cancelled.",
 			),
+			// Told to stop, it says what is stopping, as long as anything is.
+			Triple(
+				Leaving(explorer.drives().last().known!!, remove, Leaving.Phase.Forcing),
+				"Waiting to safely remove",
+				"Stopping copy…",
+			),
 		))
 			runComposeUiTest {
+				mainClock.autoAdvance = false
 				setContent { PrimeTheme { FileBrowser(explorer.copy(leaving = leaving)) {} } }
+				mainClock.advanceTimeBy(500)
 				onNodeWithText(title).assertExists()
 				onNodeWithText(body).assertExists()
-				onNodeWithTag("leaving-force").assertDoesNotExist()
+				if (leaving.phase.gone)
+					onNodeWithTag("leaving-force").assertDoesNotExist()
 			}
 	}
 

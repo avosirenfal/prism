@@ -99,6 +99,7 @@ class WrittenTest {
 			"sidebarShown" to { copy(sidebarShown = sidebarShown.with(Role.Picker, false)) },
 			"sidebarFolded" to
 				{ copy(sidebarFolded = persistentSetOf(Fold.Filesystems(Role.Explorer))) },
+			"drives" to { copy(drives = drives.hiding("uuid:1234", true)) },
 			"excluding" to { copy(excluding = excluding.copy(off = persistentSetOf("caches"))) },
 			"indexing" to { copy(indexing = indexing.copy(watch = false)) },
 			"thumbnailing" to

@@ -194,6 +194,11 @@ val BUILTINS: Map<String, Builtin> =
 			"Drives that can be taken away",
 		),
 		Builtin("builtin.lock", "Lock", "Encrypted drives"),
+		Builtin(
+			"builtin.hide-drive",
+			"Hide filesystem / Unhide filesystem",
+			"Drives in the sidebar",
+		),
 		Builtin("builtin.rename-drive", "Rename…", "USB drives only"),
 		Builtin("builtin.format", "Format…", "USB drives only"),
 		Builtin("builtin.terminal", "Open terminal here", "Explorer only"),
@@ -329,6 +334,7 @@ private val SIDEBAR_HOLDS =
 		"builtin.lock",
 		"builtin.rename-drive",
 		"builtin.format",
+		"builtin.hide-drive",
 		"builtin.empty-trash",
 		"builtin.open-in-new-window",
 		"builtin.properties",
@@ -431,5 +437,6 @@ private val SIDEBAR: List<Placed> =
 		LINE,
 		slot("builtin.bind"),
 		slot("builtin.unpin", SHIFT),
+		slot("builtin.hide-drive", SHIFT),
 		slot("builtin.arrange"),
 	)

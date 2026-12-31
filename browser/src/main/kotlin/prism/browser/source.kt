@@ -1890,6 +1890,9 @@ tailrec fun Step.settled(services: Services): BrowserState {
 	effects.filterIsInstance<Effect.Arrange>().forEach { arrange ->
 		services.preferences.update { arranging(arrange.quick) }
 	}
+	effects.filterIsInstance<Effect.ListDrives>().forEach { list ->
+		services.preferences.update { copy(drives = list.listing) }
+	}
 	effects.filterIsInstance<Effect.Thumbnail>().forEach { thumbnail ->
 		services.preferences.update { copy(thumbnails = thumbnail.shown) }
 	}
@@ -2314,6 +2317,7 @@ fun sidebarOf(
 		preferences.sidebarShown,
 		preferences.sidebarFolded,
 		volumes,
+		preferences.drives,
 	)
 }
 

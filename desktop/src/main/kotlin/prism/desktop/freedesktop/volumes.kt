@@ -374,6 +374,8 @@ fun volumesOf(seen: Seen, viewer: Viewer): Found {
 							viewer,
 						),
 				doing = (progress[blk.path] ?: progress[whole.path])?.let { Doing(Offer.Format, it) },
+				// A file system's own id is the same wherever it is plugged in; what has none is known by its device.
+				id = blk.text("IdUUID").takeIf { it.isNotEmpty() }?.let { "uuid:$it" } ?: key.value,
 			) to Handle.Block(blk.path)
 		}
 
@@ -423,6 +425,12 @@ fun volumesOf(seen: Seen, viewer: Viewer): Found {
 					fileSystem = mount.type,
 					shown = shown,
 					managed = network,
+					// A share is the same share wherever it is mounted; what else is mounted is known by where.
+					id =
+						if (network)
+							"mount:${mount.source}"
+						else
+							"mount:${mount.at}",
 				) to handle
 			}
 
@@ -435,6 +443,7 @@ fun volumesOf(seen: Seen, viewer: Viewer): Found {
 				state = Volume.State.Mounted(at),
 				removal = Removal.Disconnect,
 				fileSystem = "gvfs",
+				id = "share:${at.fileName}",
 			) to Handle.Share(at)
 		}
 

@@ -31,6 +31,8 @@ import prism.preferences.Builtin
 import prism.preferences.ColumnId
 import prism.preferences.Columns
 import prism.preferences.Context
+import prism.preferences.DriveKind
+import prism.preferences.DriveList
 import prism.preferences.Filters
 import prism.preferences.Fold
 import prism.preferences.Kind
@@ -49,6 +51,7 @@ import prism.preferences.RecentsView
 import prism.preferences.Role
 import prism.preferences.ShownIn
 import prism.preferences.Sort
+import prism.preferences.Sorted
 import prism.preferences.Spot
 
 /*
@@ -1710,6 +1713,18 @@ sealed interface SidebarItem {
 		override val path: Path? get() = null
 	}
 
+	/**
+	 * What a file system is ordered and left out by: what its volume is known by whenever it is there, and where it
+	 * is where no volume is known for it; none for what is no file system.
+	 */
+	val sorted: Sorted?
+		get() =
+			when (this) {
+				is Drive -> Sorted(volume?.id ?: "path:${place.path}", kindOf(volume?.kind))
+				is Unmounted -> Sorted(volume.id, kindOf(volume.kind))
+				else -> null
+			}
+
 	/** What the desktop's volume service says of this, where it is one of its volumes. */
 	val known: Volume?
 		get() =
@@ -1719,6 +1734,14 @@ sealed interface SidebarItem {
 				else -> null
 			}
 }
+
+/** The kind a volume of [kind] is listed as: the system's own among the drives that stay, as one not known is. */
+private fun kindOf(kind: Volume.Kind?): DriveKind =
+	when (kind) {
+		Volume.Kind.Removable -> DriveKind.Removable
+		Volume.Kind.Network -> DriveKind.Network
+		Volume.Kind.System, Volume.Kind.Internal, null -> DriveKind.Internal
+	}
 
 /**
  * The window open over the browser that asks how [volume] is to be formatted, what it is to be called, or what
@@ -1801,9 +1824,13 @@ data class Sidebar(
 	 * volumes that are listed though they are mounted nowhere.
 	 */
 	val volumes: Drives = Drives(),
+	/** The order the user gave the file systems, and which they left out, as the preferences say. */
+	val listing: DriveList = DriveList(),
+	/** Whether this window lists the file systems left out too: its own to say, and kept nowhere. */
+	val all: Boolean = false,
 ) {
-	/** The file systems listed: each drive with what is known of it, then the volumes plugged in and not mounted. */
-	val filesystems: List<SidebarItem>
+	/** Every file system there is to list: each drive with what is known of it, then the volumes not mounted. */
+	private val there: List<SidebarItem>
 		get() =
 			drives.map { place ->
 				SidebarItem.Drive(
@@ -1815,6 +1842,22 @@ data class Sidebar(
 				)
 			} +
 				volumes.shown.filter { it.at == null }.map(SidebarItem::Unmounted)
+
+	/** What each file system there is to list is ordered and left out by. */
+	val present: List<Sorted> get() = there.mapNotNull { it.sorted }.distinct()
+
+	/**
+	 * The file systems listed, in the order they are: the user's, where they gave one, and else drives that stay,
+	 * then those pulled out, then the network's; without those the user left out, unless this window shows [all].
+	 */
+	val filesystems: List<SidebarItem>
+		get() =
+			there.groupBy { it.sorted?.id }.let { by ->
+				listing.listed(present, all).flatMap { by[it].orEmpty() }
+			}
+
+	/** Whether [item] is a file system the user left out: listed only where [all] are. */
+	fun hides(item: SidebarItem): Boolean = item.sorted?.id in listing.hidden
 
 	/**
 	 * A group of the sidebar: under [heading] ([tip] says whose it is, where the heading alone does not), its [items];
@@ -1897,7 +1940,8 @@ data class Sidebar(
 						filesystems.toPersistentList(),
 						arranged = false,
 						folded = fold in folded,
-					).takeIf { quick.filesystems[context.role] && filesystems.isNotEmpty() }
+						// Kept though every one of them is left out: its heading is where they are listed again from.
+					).takeIf { quick.filesystems[context.role] && present.isNotEmpty() }
 				},
 			)
 	}

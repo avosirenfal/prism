@@ -178,9 +178,11 @@ import prime.ui.Menu
 import prime.ui.MenuButton
 import prime.ui.Modal
 import prime.ui.ModalWidth
+import prime.ui.Moving
 import prime.ui.OptionGroup
 import prime.ui.ProgressBar
 import prime.ui.Radius
+import prime.ui.ReorderableColumn
 import prime.ui.Run
 import prime.ui.Scaled
 import prime.ui.ScrollArea
@@ -213,6 +215,7 @@ import prism.preferences.ColumnSetting
 import prism.preferences.Columns
 import prism.preferences.DateFormat
 import prism.preferences.DatePart
+import prism.preferences.Fold
 import prism.preferences.JumpPause
 import prism.preferences.Kind
 import prism.preferences.Layout
@@ -1388,12 +1391,24 @@ private fun SidebarPane(
 			padding = PaddingValues(start = Space.s, top = Space.xs, bottom = Space.s),
 		) {
 			for (group in groups) {
-				GroupHeading(group, onEvent)
-				for (item in group.shown) {
+				val drives = group.fold is Fold.Filesystems
+
+				GroupHeading(
+					group,
+					menus,
+					// The file systems' heading has a menu of its own: what is listed, and in what order.
+					({ _: Set<Held> -> drivesMenu(now) }).takeIf { drives },
+					onEvent,
+				)
+
+				@Composable
+				fun Place(item: SidebarItem, modifier: Modifier) {
 					val index = items.indexOf(item)
 
 					PlaceRow(
 						item,
+						modifier,
+						faint = sidebar.hides(item),
 						// The key that opens it, as a menu says its key beside it: its own, where it has one; else, of
 						// the first rows, the one that opens a row where it is.
 						(
@@ -1418,6 +1433,29 @@ private fun SidebarPane(
 						onEvent(openingOf(item))
 					}
 				}
+
+				// The file systems are dragged into the order the user wants them in, among themselves alone.
+				if (drives)
+					ReorderableColumn(
+						group.shown.toPersistentList(),
+						key = { "${it.sorted?.id}@${it.path ?: it.label}" },
+						moving = Moving.One,
+						// A row is clicked to open it: pressed and moved, it is dragged all the same.
+						pressed = true,
+						onMove = { move ->
+							val shown = group.shown
+							val one = shown[move.from.single()]
+
+							one.sorted?.let { sorted ->
+								onEvent(
+									BrowserEvent.DriveMoved(sorted.id, (shown - one).getOrNull(move.to)?.sorted?.id),
+								)
+							}
+						},
+					) { item, grip -> Place(item, grip.entry) }
+				else
+					for (item in group.shown)
+						Place(item, Modifier)
 			}
 			ContextMenuHost(menus, onEvent)
 		}
@@ -1430,7 +1468,12 @@ private fun SidebarPane(
  * window arranging it.
  */
 @Composable
-private fun GroupHeading(group: Sidebar.Group, onEvent: (BrowserEvent) -> Unit) {
+private fun GroupHeading(
+	group: Sidebar.Group,
+	menus: ContextMenus<BrowserEvent>,
+	menuOf: ((Set<Held>) -> Menu<BrowserEvent>?)?,
+	onEvent: (BrowserEvent) -> Unit,
+) {
 	val palette = LocalPalette.current
 	val type = LocalType.current
 	val source = remember { MutableInteractionSource() }
@@ -1445,6 +1488,7 @@ private fun GroupHeading(group: Sidebar.Group, onEvent: (BrowserEvent) -> Unit) 
 			Row(
 				Modifier
 					.clip(RoundedCornerShape(Radius.medium))
+					.then(menuOf?.let { Modifier.contextMenu(menus, menu = it) } ?: Modifier)
 					.focusProperties { canFocus = false }
 					.clickable(source, indication = null) {
 						onEvent(BrowserEvent.Folded(group.fold, !group.folded))
@@ -1498,6 +1542,9 @@ private fun GroupHeading(group: Sidebar.Group, onEvent: (BrowserEvent) -> Unit) 
 @Composable
 private fun PlaceRow(
 	item: SidebarItem,
+	modifier: Modifier,
+	/** Whether it is drawn as what is not usually there: a file system left out, in a window that lists them all. */
+	faint: Boolean,
 	keys: String?,
 	current: Boolean,
 	keyed: Boolean,
@@ -1522,7 +1569,7 @@ private fun PlaceRow(
 	val path = item.path
 
 	Row(
-		Modifier
+		modifier
 			// A place on disk takes what is dropped on it, and opens, held there, where it is not the folder shown.
 			.then(
 				path?.let {
@@ -1561,6 +1608,7 @@ private fun PlaceRow(
 				when {
 					current -> type.strong
 					item is SidebarItem.Unmounted -> type.body.copy(color = palette.textMuted)
+					faint -> type.body.copy(color = palette.textFaint)
 					else -> type.body
 				},
 			maxLines = 1,

@@ -459,7 +459,7 @@ internal const val FORCE_AFTER_SECONDS = 3
 internal fun saidOf(working: Working): String =
 	"${working.what} is in progress." +
 		working.left
-			?.let { " $it ${if (it == 1) "file" else "files"} remaining." }
+			?.let { " $it ${if (it == 1) "item" else "items"} remaining." }
 			.orEmpty()
 
 /** What is said of [volume] once it has left by [offer]: that it may be taken out, or that it is no longer mounted. */
@@ -573,7 +573,13 @@ internal fun LeaveLayer(
 					style = type.muted,
 				)
 			}
-			Leaving.Phase.Forcing -> Text("Cancelling…", style = type.body)
+			// What is still to stop, as the volume service has it now.
+			Leaving.Phase.Forcing ->
+				Text(
+					"Stopping ${volume.held.joinToString { it.within }.ifEmpty { "operations" }}…",
+					style = type.body,
+					modifier = Modifier.testTag("leaving-doing"),
+				)
 			Leaving.Phase.Left -> Text("All operations complete.", style = type.body)
 			Leaving.Phase.Stopped -> Text("Operations cancelled.", style = type.body)
 		}

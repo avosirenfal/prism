@@ -538,6 +538,10 @@ class Session(
 				scope.launch(io) {
 					services.preferences.update { arranging(effect.quick) }
 				}
+			is Effect.ListDrives ->
+				scope.launch(io) {
+					services.preferences.update { copy(drives = effect.listing) }
+				}
 			is Effect.Alias ->
 				scope.launch(io) {
 					// Added to the aliases as they are now, which a settings window may have changed meanwhile:

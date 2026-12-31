@@ -255,6 +255,11 @@ data class Volume(
 	val doing: Doing? = null,
 	/** What prism is doing with it: it is not taken away meanwhile, and asked to leave it waits for these. */
 	val held: PersistentList<Working> = persistentListOf(),
+	/**
+	 * What it is known by whenever it is there, plugged in again or after a restart: its file system's own id where
+	 * it has one, and its [key] where nothing better is known. What is kept of a volume is kept by this.
+	 */
+	val id: String = key.value,
 ) {
 	enum class Kind { System, Internal, Removable, Network }
 

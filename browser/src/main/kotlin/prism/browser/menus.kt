@@ -127,6 +127,21 @@ fun contextMenuOf(
 	).without(state.actions.hidden)
 }
 
+/**
+ * The menu of the heading over the file systems: whether this window lists those left out too, which is how one is
+ * found to be put back; and prism's order again, where the user gave them another.
+ */
+fun drivesMenu(state: BrowserState): Menu<BrowserEvent> =
+	menu {
+		check("Show all", state.sidebar.all, BrowserEvent.DrivesShown(!state.sidebar.all))
+		item(
+			"Reset sort order",
+			BrowserEvent.DrivesReset,
+			enabled =
+				state.sidebar.listing.order != null,
+		)
+	}
+
 /** Which menu the menu of [target] is, as the preferences arrange it: a listing's of a file, a folder, several, or none. */
 fun BrowserState.menuKeyOf(target: Target): MenuKey =
 	when (target) {
@@ -825,6 +840,23 @@ private fun sidebarSlots(
 			slot("builtin.open") { item("Open", openingOf(item), id = "builtin.open") }
 
 		item.known?.let { drive(it) }
+		// A file system is left out of the list from here, and one left out, listed where all are, put back.
+		item.sorted?.let { sorted ->
+			slot("builtin.hide-drive") {
+				if (state.sidebar.hides(item))
+					item(
+						"Unhide filesystem",
+						BrowserEvent.DriveHidden(sorted.id, false),
+						id = "builtin.hide-drive",
+					)
+				else
+					item(
+						"Hide filesystem",
+						BrowserEvent.DriveHidden(sorted.id, true),
+						id = "builtin.hide-drive",
+					)
+			}
+		}
 		when (val path = item.path) {
 			null ->
 				if (exploring && item == SidebarItem.Trash)

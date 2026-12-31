@@ -181,6 +181,8 @@ data class Preferences(
 	val compactActions: Boolean = false,
 	/** The groups of the sidebar folded away, their headings alone shown, in each kind of window. */
 	val sidebarFolded: PersistentSet<Fold> = persistentSetOf(),
+	/** The file systems the sidebar lists, as the user ordered them and left some out (drivelist.kt). */
+	val drives: DriveList = DriveList(),
 	/** What the index leaves out, and what it holds that searches leave out. */
 	val excluding: Excluding = Excluding(),
 	/** What the index does on its own to stay as the disk is, and whether what it hears is kept to be looked at. */

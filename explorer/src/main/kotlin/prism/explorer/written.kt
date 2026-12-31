@@ -69,6 +69,7 @@ fun Preferences.over(base: Preferences, current: Preferences): Preferences {
 			recentsHidden = kept(Preferences::recentsHidden),
 			sidebarShown = kept(Preferences::sidebarShown),
 			sidebarFolded = kept(Preferences::sidebarFolded),
+			drives = kept(Preferences::drives),
 			excluding = kept(Preferences::excluding),
 			indexing = kept(Preferences::indexing),
 			thumbnailing = kept(Preferences::thumbnailing),

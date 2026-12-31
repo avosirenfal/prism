@@ -107,12 +107,38 @@ A disk's other partitions, not mounted, stay on the System page.
 
 ## Without UDisks2
 
+### The order they are listed in, and those left out
+
+The sidebar lists the drives that stay first, then those that are pulled out, then the network's, each kind as the
+system has them. A file system dragged among the others (within its own group; `ReorderableColumn`) is put where it is
+let go, and from then on the place of every one of them is kept in the preferences, those not there at the time
+among them once they have been: where one goes is said only among the others, which come and go.
+
+```json
+"drives": {
+  "order": [ { "id": "uuid:1A2B-3C4D", "kind": "removable" }, { "id": "uuid:6f1e…", "kind": "internal" } ],
+  "hidden": [ "mount:nas:/export/films" ]
+}
+```
+
+A file system is known by what it is whenever it is there (`Volume.id`): its file system's own id where it has one, a
+share by what it is a share of, and what is only mounted by where. One the kept order does not have goes after the
+longest run of its kind in it, the topmost of those as long; with none of its kind, first where it is a drive that
+stays and last otherwise (`DriveList.placed`). It is placed so each time until the order is next kept, by a drag.
+
+"Hide filesystem", in a file system's menu with Shift held (as the menus' preferences have it, like any entry:
+`builtin.hide-drive`), leaves it out of the list of every window. The menu of the heading "Filesystems" has "Show
+all", which lists those left out too, fainter, in that window alone and for as long as it is open, where the same
+entry reads "Unhide filesystem"; and "Reset sort order", which forgets the kept order, so that every file system now
+and to come is listed in prism's again. All of it is a preference (`drivelist.kt`), which every window, a picker's
+among them, is given as it changes.
+
 ### A drive prism is at work on
 
 ![The window that waits for a copy before a stick is removed](drive-leaving.png)
 
 Asked to unmount or leave while prism is at work on it, a volume waits, and a window says what for and how much is
-left of it ("Copy is in progress. 3 files remaining."), as the volume service has it at that moment (`LeaveLayer`,
+left of it ("Copy is in progress. 3 items remaining."), as the volume service has it at that moment (`LeaveLayer`,
 `browser/drives.kt`): work says how far it is through its hold (`Holding.Held.tell`), a copy by the files still to
 arrive and a delete by the entries still there. While the volume waits nothing new is begun on it: a hold asked for
 is refused ("STICK is about to be taken away"), so a copy to it fails at once and no more thumbnails are made of what
@@ -121,8 +147,9 @@ window says that it has ("STICK may be safely removed.", "All operations complet
 Escape, or closing the window that asked, and the volume stays and is worked on again (`Volumes.stay`).
 
 The red button stops the work (`Pressing.Force`): each hold on the volume is given what ends its work early when it
-is taken (a copy's or a command's stop), those are asked, and the volume leaves once they have ended, as it would
-have had they finished. Nothing is unmounted from under work that is still writing; what cannot be stopped (a
+is taken (a copy's or a command's stop), those are asked, the window says what is stopping ("Stopping copy…"),
+and the volume leaves once they have ended, as it would have had they finished. Cancelled meanwhile, the volume
+stays and work begins on it again, thumbnails among it; what was stopped stays stopped. Nothing is unmounted from under work that is still writing; what cannot be stopped (a
 thumbnail's program) is waited for. The button cannot be pressed for its first three seconds, which it counts down in
 the room its words will have, and the keyboard starts on Cancel, so that a key pressed in passing leaves the volume
 where it is.

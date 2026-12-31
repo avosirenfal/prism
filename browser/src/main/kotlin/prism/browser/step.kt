@@ -21,6 +21,7 @@ import prism.index.query.Own
 import prism.index.query.QueryText
 import prism.preferences.Builtin
 import prism.preferences.ColumnId
+import prism.preferences.DriveList
 import prism.preferences.Filters
 import prism.preferences.JumpPause
 import prism.preferences.Kind
@@ -602,6 +603,19 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 					state.copy(narrow = event.narrow, sidebarOpened = false),
 			)
 		is BrowserEvent.Arranged -> state.arranging(event.quick)
+		is BrowserEvent.DriveMoved ->
+			state.listing(
+				state.sidebar.listing.moved(state.sidebar.present, event.id, event.before),
+			)
+		is BrowserEvent.DriveHidden ->
+			state.listing(
+				state.sidebar.listing.hiding(event.id, event.hide),
+			)
+		BrowserEvent.DrivesReset -> state.listing(state.sidebar.listing.reset())
+		is BrowserEvent.DrivesShown ->
+			Step(
+				state.copy(sidebar = state.sidebar.copy(all = event.all)),
+			)
 		is BrowserEvent.ArrangingQuickAccess -> Step(state.copy(arrangingQuick = event.open))
 		is BrowserEvent.Binding -> Step(state.copy(binding = event.bound))
 		is BrowserEvent.AskingDrive -> Step(state.copy(driving = event.driving))
@@ -2986,6 +3000,16 @@ fun pathOf(name: String, folder: Path?, home: Path): Path? =
 
 // ---- when the folder's files were made ----------------------------------------------------------------------------
 
+/** The file systems listed as [listing] says, shown so at once, and kept for every window. */
+private fun BrowserState.listing(listing: DriveList): Step =
+	if (listing == sidebar.listing)
+		Step(this)
+	else
+		Step(
+			copy(sidebar = sidebar.copy(listing = listing)),
+			listOf(Effect.ListDrives(listing)).toPersistentList(),
+		)
+
 /** Quick access arranged as [quick], shown so at once, and kept for every window. */
 private fun BrowserState.arranging(quick: QuickAccess): Step =
 	if (quick == sidebar.quick)
@@ -3038,7 +3062,8 @@ private fun BrowserState.placed(sidebar: Sidebar): Step {
 
 	val next =
 		copy(
-			sidebar = sidebar,
+			// Whether the file systems left out are listed is this window's own, whatever else the sidebar now is.
+			sidebar = sidebar.copy(all = this.sidebar.all),
 			driving = driving?.takeIf { it.running || sidebar.volumes.volume(it.volume) != null },
 		)
 

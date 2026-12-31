@@ -26,6 +26,7 @@ import prism.index.query.Query
 import prism.preferences.Align
 import prism.preferences.AppKey
 import prism.preferences.ColumnId
+import prism.preferences.DriveList
 import prism.preferences.Fold
 import prism.preferences.JumpPause
 import prism.preferences.Kind
@@ -581,6 +582,29 @@ sealed interface BrowserEvent : Input {
 		val fold: Fold,
 		val folded: Boolean,
 	) : BrowserEvent
+
+	/**
+	 * The file system known by [id] dragged, among those the sidebar lists, to before the one known by [before]; to
+	 * the end, where that is null.
+	 */
+	data class DriveMoved(
+		val id: String,
+		val before: String?,
+	) : BrowserEvent
+
+	/** The file system known by [id] left out of the sidebar's list ([hide]), or listed again. */
+	data class DriveHidden(
+		val id: String,
+		val hide: Boolean,
+	) : BrowserEvent
+
+	/** This window lists the file systems left out too ([all]), or no longer does. */
+	data class DrivesShown(
+		val all: Boolean,
+	) : BrowserEvent
+
+	/** The file systems listed in prism's order again: the user's is forgotten. */
+	data object DrivesReset : BrowserEvent
 
 	/** Quick access arranged anew, as its window arranges it. */
 	data class Arranged(
@@ -1816,6 +1840,11 @@ sealed interface Effect {
 	/** [clip] put on the clipboard. */
 	data class Clip(
 		val clip: FileClip,
+	) : Effect
+
+	/** The file systems listed as [listing] says: a preference, so every window is given it. */
+	data class ListDrives(
+		val listing: DriveList,
 	) : Effect
 
 	/** Quick access arranged as [quick]: a preference, so every window is given it. */
