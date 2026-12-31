@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -20,7 +21,11 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.createDirectories
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.name
+import kotlin.io.path.writeBytes
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
@@ -57,6 +62,7 @@ import prism.desktop.Scheme
 import prism.desktop.Volume
 import prism.desktop.VolumeBackend
 import prism.desktop.VolumeKey
+import prism.desktop.Working
 import prism.desktop.freedesktop.Freedesktop
 import prism.preferences.Context
 import prism.preferences.MenuKey
@@ -85,8 +91,6 @@ class DriveTest {
 	/** A machine's volumes, in memory: what each act does to them, and each act asked, in order. */
 	private inner class Sticks(
 		var volumes: List<Volume>,
-		/** Whether each act asked was to be done though the volume is in use, in order. */
-		val forced: MutableList<Boolean> = ArrayList(),
 		var refusing: String? = null,
 		/** Why what is formatted is not mounted afterwards, where it is not: a file system this kernel has not. */
 		var unmountable: String? = null,
@@ -111,14 +115,8 @@ class DriveTest {
 
 		private fun mountedAs(label: String) = root.resolve("media/$label").createDirectories()
 
-		override suspend fun carry(
-			act: DriveAct,
-			volume: Volume,
-			found: Drives,
-			forced: Boolean,
-		): DriveOutcome {
+		override suspend fun carry(act: DriveAct, volume: Volume, found: Drives): DriveOutcome {
 			asked += act
-			this.forced += forced
 			refusing?.let { return DriveOutcome.Refused(it) }
 
 			fun becomes(change: (Volume) -> Volume?) {
@@ -306,14 +304,14 @@ class DriveTest {
 	fun whileprismIsAtWorkOnADrive_ItIsStillAskedToLeave_AndEachEntryIsHiddenByThePreferencesLikeAnyOther() {
 		val (_, volumes) = machine()
 		val services = services(volumes)
-		val hold = volumes.hold(listOf(root.resolve("media/STICK/film.mkv")), "Copying 3 files")
+		val hold = volumes.hold(listOf(root.resolve("media/STICK/film.mkv")), "Copy")
 		val held = after(explorer(services), services, Answer.Placed(sidebar(services)))
 		val offered = contextMenuOf(held, Target.Sidebar(held.drives().last())).items()
 
 		// Nothing is greyed for it: asked to leave, the window that waits for the work opens, and says what it is.
 		assertEquals(emptyList<String>(), offered.filterNot { it.enabled }.map { it.label })
 		assertEquals(
-			listOf("Copying 3 files"),
+			listOf(Working("Copy")),
 			held
 				.drives()
 				.last()
@@ -476,13 +474,10 @@ class DriveTest {
 	private fun asking(volumes: GatedVolumes, act: DriveAct, pressing: Pressing) =
 		CompletableFuture.supplyAsync { runBlocking { volumes.perform(act, pressing) } }
 
-	/**
-	 * Waits until nothing new is begun under [at]: until a volume there is waiting to leave. Asked with holds nobody
-	 * is asked about, so that the asking is itself no work to be asked about.
-	 */
+	/** Waits until nothing new is begun under [at]: until a volume there is waiting to leave. */
 	private fun untilLeaving(volumes: GatedVolumes, at: Path): Holding {
 		repeat(1000) {
-			when (val hold = volumes.hold(listOf(at), "Looking", passing = true)) {
+			when (val hold = volumes.hold(listOf(at), "Looking")) {
 				is Holding.Refused -> return hold
 				is Holding.Held -> hold.close()
 			}
@@ -493,20 +488,36 @@ class DriveTest {
 	}
 
 	@Test
-	fun aStickPrismIsAtWorkOnWaitsToLeave_AndTheWindowSaysSo_UntilItHasLeftOrIsToldToStayOrToGo() {
+	fun aStickPrismIsAtWorkOnWaitsToLeave_AndTheWindowSaysSo_UntilItHasLeftOrIsToldToStayOrToStopTheWork() {
 		val (sticks, volumes) = machine()
 		val at = root.resolve("media/STICK")
-		val copying = volumes.hold(listOf(at.resolve("film.mkv")), "Copying 1 file")
+		val copying = volumes.hold(listOf(at.resolve("film.mkv")), "Copy") as Holding.Held
 		val explorer = explorer(services(volumes))
 		val remove = DriveAct.Remove(stick)
 
-		// Asked for from its menu, it is asked whether it may: it may not, and the answer is what is under way.
+		// Asked for from its menu, it is asked whether it may: it may not, and the answer is what is under way, and
+		// how much is left of it as the work last said.
+		copying.tell(3)
+
 		val asked = step(explorer, BrowserEvent.Drive(remove))
 		val busy = runBlocking { volumes.perform(remove) }
 
 		assertEquals(listOf<Effect>(Effect.Drive(remove, false, Pressing.Ask)), asked.effects)
-		assertEquals(DriveOutcome.Busy(persistentListOf("Copying 1 file")), busy)
+		assertEquals(DriveOutcome.Busy(persistentListOf(Working("Copy", 3))), busy)
 		assertEquals(emptyList<DriveAct>(), sticks.asked)
+		copying.tell(2)
+		assertEquals(
+			listOf(Working("Copy", 2)),
+			volumes.drives.value
+				.volume(stick)!!
+				.held,
+		)
+		assertEquals("Copy is in progress. 2 files remaining.", saidOf(Working("Copy", 2)))
+		assertEquals("Copy is in progress. 1 file remaining.", saidOf(Working("Copy", 1)))
+		assertEquals(
+			"Thumbnail generation is in progress.",
+			saidOf(Working("Thumbnail generation")),
+		)
 
 		// So the window that waits opens, and the stick is asked again, to leave once the work is done.
 		val waiting = step(asked.state, Answer.Drove(remove, busy, false))
@@ -527,15 +538,14 @@ class DriveTest {
 		)
 		assertEquals(
 			Holding.Refused("STICK is about to be taken away"),
-			volumes.hold(listOf(at), "Making thumbnails", passing = true),
+			volumes.hold(listOf(at), "Thumbnail generation"),
 		)
 		assertFalse(waited.isDone)
 
-		// The work over, it leaves by itself, not forced; and the window says that it has, until it is closed.
+		// The work over, it leaves by itself; and the window says that it has, until it is closed.
 		copying.close()
 		assertEquals(DriveOutcome.Done(), waited.get(10, TimeUnit.SECONDS))
 		assertEquals(listOf<DriveAct>(remove), sticks.asked)
-		assertEquals(listOf(false), sticks.forced)
 
 		val left = step(waiting.state, Answer.Drove(remove, DriveOutcome.Done(), false))
 
@@ -551,8 +561,8 @@ class DriveTest {
 		assertNull(stayed.state.leaving)
 		assertEquals(listOf<Effect>(Effect.Stay(stick)), stayed.effects)
 
-		// Told to go from under the work, it is asked so; the window closes when it has gone, and not because what
-		// waited was answered as taken back.
+		// Told to stop the work, it is asked so, and what waited is what answers: the window says the work was
+		// stopped once it has gone, and is not closed by the asking being answered as nothing more to do.
 		val forcing = step(waiting.state, BrowserEvent.Drive(remove, pressing = Pressing.Force))
 
 		assertEquals(Leaving.Phase.Forcing, forcing.state.leaving?.phase)
@@ -567,62 +577,152 @@ class DriveTest {
 				Answer.Drove(remove, DriveOutcome.Dismissed, false),
 			).state.leaving?.phase,
 		)
-		assertNull(
-			step(forcing.state, Answer.Drove(remove, DriveOutcome.Done(), false)).state.leaving,
+		assertEquals(
+			Leaving.Phase.Stopped,
+			step(
+				forcing.state,
+				Answer.Drove(remove, DriveOutcome.Done(), false),
+			).state.leaving?.phase,
+		)
+		// Closed while the work is stopping, the stick stays all the same.
+		assertEquals(
+			listOf<Effect>(Effect.Stay(stick)),
+			step(forcing.state, BrowserEvent.Stayed).effects,
 		)
 	}
 
 	@Test
-	fun aStickToldToStayIsWorkedOnAgain_OneForcedLeavesFromUnderTheWork_AndAThumbnailIsWaitedForUnasked() {
+	fun aStickToldToStayIsWorkedOnAgain_AndOneForcedStopsTheWorkAndLeavesOnlyOnceItHasStopped() {
 		val (sticks, volumes) = machine()
 		val at = root.resolve("media/STICK")
 		val remove = DriveAct.Remove(stick)
 
-		// A thumbnail being made is nothing to ask about: the stick leaves when it is made, and not before.
-		val drawing =
-			volumes.hold(
-				listOf(at.resolve("photo.jpg")),
-				"Making thumbnails",
-				passing = true,
+		// A thumbnail being made is asked about as anything is.
+		volumes.hold(listOf(at.resolve("photo.jpg")), "Thumbnail generation").use {
+			assertEquals(
+				DriveOutcome.Busy(persistentListOf(Working("Thumbnail generation"))),
+				runBlocking { volumes.perform(DriveAct.Unmount(stick)) },
 			)
-
-		val quiet = asking(volumes, DriveAct.Unmount(stick), Pressing.Ask)
-
-		untilLeaving(volumes, at)
-		assertFalse(quiet.isDone)
-		assertEquals(
-			emptyList<String>(),
-			volumes.drives.value
-				.volume(stick)!!
-				.held,
-		)
-		drawing.close()
-		assertEquals(DriveOutcome.Done(), quiet.get(10, TimeUnit.SECONDS))
-		runBlocking { volumes.perform(DriveAct.Mount(stick)) }
+		}
 
 		// Told to stay while it waits for a copy, what waited is answered as taken back, and work begins on it again.
-		val copying = volumes.hold(listOf(at.resolve("film.mkv")), "Copying 1 file")
+		val stops = AtomicInteger(0)
+		val copying =
+			volumes.hold(listOf(at.resolve("film.mkv")), "Copy") {
+				stops.incrementAndGet()
+			}
 		val waited = asking(volumes, remove, Pressing.Wait)
 
 		untilLeaving(volumes, at)
 		volumes.stay(stick)
 		assertEquals(DriveOutcome.Dismissed, waited.get(10, TimeUnit.SECONDS))
-		volumes.hold(listOf(at), "Copying 2 files").let {
+		volumes.hold(listOf(at), "Copy").let {
 			assertTrue(it is Holding.Held)
 			it.close()
 		}
+		assertEquals(emptyList<DriveAct>(), sticks.asked)
+		assertEquals(0, stops.get())
+
+		// Forced, the copy is told to stop, and the stick is not asked to go until it has: nothing leaves from under
+		// work that is still writing.
+		val forced = asking(volumes, remove, Pressing.Force)
+
+		untilLeaving(volumes, at)
+		assertEquals(1, stops.get())
+		assertFalse(forced.isDone)
+		assertEquals(emptyList<DriveAct>(), sticks.asked)
+		copying.close()
+		assertEquals(DriveOutcome.Done(), forced.get(10, TimeUnit.SECONDS))
+		assertEquals(listOf<DriveAct>(remove), sticks.asked)
+
+		// Forced while something already waits for it, the work is told to stop and the one that waited takes it away.
+		val again = machine()
+		val writing =
+			again.second.hold(listOf(at.resolve("film.mkv")), "Copy") {
+				stops.incrementAndGet()
+			}
+		val waits = asking(again.second, remove, Pressing.Wait)
+
+		untilLeaving(again.second, at)
 		assertEquals(
-			listOf<DriveAct>(DriveAct.Unmount(stick), DriveAct.Mount(stick)),
-			sticks.asked,
+			DriveOutcome.Dismissed,
+			runBlocking {
+				again.second.perform(remove, Pressing.Force)
+			},
+		)
+		assertEquals(2, stops.get())
+		assertFalse(waits.isDone)
+		writing.close()
+		assertEquals(DriveOutcome.Done(), waits.get(10, TimeUnit.SECONDS))
+		assertEquals(listOf<DriveAct>(remove), again.first.asked)
+	}
+
+	@Test
+	fun aCopySaysHowManyFilesAreLeftToWhoeverWaitsForTheStick_AndForcedItIsStoppedBeforeTheStickGoes() {
+		val (sticks, volumes) = machine()
+		val services = services(volumes)
+		val at = root.resolve("media/STICK")
+		val sources =
+			(1..3).map {
+				root.resolve("$it.bin").also { file ->
+					file.writeBytes(ByteArray(4000))
+				}
+			}
+		val copy = Change.Copy(sources.toPersistentList(), at)
+
+		fun held() =
+			volumes.drives.value
+				.volume(stick)!!
+				.held
+
+		// As each file is begun, what holds the stick says how many are still to arrive.
+		val seen = ArrayList<List<Working>>()
+		val watching = Watching { _, _ -> seen += held() }
+
+		runBlocking { services.answer(Effect.Make(copy), watching.stop, watching) }
+		assertEquals(
+			listOf(3, 2, 1),
+			seen.flatten().mapNotNull { it.left }.distinct(),
+		)
+		assertEquals(setOf("Copy"), seen.flatten().map { it.what }.toSet())
+		assertEquals(emptyList<Working>(), held())
+		assertEquals(
+			listOf("1.bin", "2.bin", "3.bin"),
+			at
+				.listDirectoryEntries()
+				.map {
+					it.name
+				}.sorted(),
 		)
 
-		// Forced, it leaves from under the copy, and whoever takes it away is told it is to go though it is in use.
-		assertEquals(
-			DriveOutcome.Done(),
-			runBlocking { volumes.perform(remove, Pressing.Force) },
-		)
-		assertEquals(listOf(false, false, true), sticks.forced)
-		copying.close()
+		// Forced as the second file is come to, the copy is stopped where it stands, and only then is the stick
+		// asked to go: what was being copied is not left half there.
+		val into = at.resolve("more").createDirectories()
+		val forced = ArrayList<CompletableFuture<DriveOutcome>>()
+
+		val stopping =
+			Watching { progress, _ ->
+				if ((progress as? Progress.Carried)?.left == 2 && forced.isEmpty()) {
+					forced += asking(volumes, DriveAct.Remove(stick), Pressing.Force)
+					untilLeaving(volumes, at)
+					assertEquals(emptyList<DriveAct>(), sticks.asked)
+				}
+			}
+
+		val made =
+			runBlocking {
+				services.answer(
+					Effect.Make(Change.Copy(sources.toPersistentList(), into)),
+					stopping.stop,
+					stopping,
+				)
+			}
+
+		assertTrue(stopping.stop.asked)
+		assertTrue((made as Answer.Changed).result is ChangeResult.Partly, "${made.result}")
+		assertEquals(DriveOutcome.Done(), forced.single().get(10, TimeUnit.SECONDS))
+		assertEquals(listOf<DriveAct>(DriveAct.Remove(stick)), sticks.asked)
+		assertEquals(listOf("1.bin"), into.listDirectoryEntries().map { it.name })
 	}
 
 	@Test
@@ -633,12 +733,15 @@ class DriveTest {
 		val copying =
 			volumes.hold(
 				listOf(root.resolve("media/STICK/film.mkv")),
-				"Copying 1 file",
-			)
+				"Copy",
+			) as Holding.Held
 
-		val explorer = explorer(services)
 		val remove = DriveAct.Remove(stick)
 		val events = ArrayList<BrowserEvent>()
+
+		copying.tell(3)
+
+		val explorer = after(explorer(services), services, Answer.Placed(sidebar(services)))
 
 		runComposeUiTest {
 			mainClock.autoAdvance = false
@@ -654,7 +757,12 @@ class DriveTest {
 
 			onNodeWithTag(
 				"leaving-doing",
-			).assertTextEquals("Copying 1 file is still in progress on STICK.")
+			).assertTextEquals("Copy is in progress. 3 files remaining.")
+			onNodeWithText("Waiting to safely remove").assertExists()
+			onNodeWithText(
+				"STICK will be safely removed when complete. " +
+					"Interruption may leave the drive or its files in an invalid state.",
+			).assertExists()
 			onNodeWithTag("leaving-cancel").assertIsFocused()
 			onNodeWithTag("leaving-force").assertIsNotEnabled().assertTextEquals("3")
 
@@ -669,6 +777,29 @@ class DriveTest {
 			)
 		}
 		copying.close()
+
+		for ((leaving, title, body) in listOf(
+			Triple(
+				Leaving(explorer.drives().last().known!!, remove, Leaving.Phase.Left),
+				"STICK may be safely removed.",
+				"All operations complete.",
+			),
+			Triple(
+				Leaving(
+					explorer.drives().last().known!!,
+					DriveAct.Unmount(stick),
+					Leaving.Phase.Stopped,
+				),
+				"STICK was unmounted safely.",
+				"Operations cancelled.",
+			),
+		))
+			runComposeUiTest {
+				setContent { PrimeTheme { FileBrowser(explorer.copy(leaving = leaving)) {} } }
+				onNodeWithText(title).assertExists()
+				onNodeWithText(body).assertExists()
+				onNodeWithTag("leaving-force").assertDoesNotExist()
+			}
 	}
 
 	@Test
@@ -724,7 +855,15 @@ class DriveTest {
 		val services = services(volumes)
 		val explorer = explorer(services)
 		val volume = explorer.drives().last().known!!
-		val hold = volumes.hold(listOf(root.resolve("media/STICK/film.mkv")), "Copying 3 files")
+
+		val hold =
+			volumes.hold(
+				listOf(root.resolve("media/STICK/film.mkv")),
+				"Copy",
+			) as Holding.Held
+
+		hold.tell(3)
+
 		val held = after(explorer, services, Answer.Placed(sidebar(services)))
 
 		hold.close()

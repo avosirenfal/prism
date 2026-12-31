@@ -308,44 +308,31 @@ class UDisks(
 			}
 		}.conflate()
 
-	override suspend fun carry(
-		act: DriveAct,
-		volume: Volume,
-		found: Drives,
-		forced: Boolean,
-	): DriveOutcome {
+	override suspend fun carry(act: DriveAct, volume: Volume, found: Drives): DriveOutcome {
 		val (handle, objects) =
 			linked.guarded {
 				this.found?.handles?.get(volume.key) to
 					objects.orEmpty()
 			}
 
-		/** [flag], each tool's own word for "though it is in use", where that was asked for. */
-		fun though(flag: String): List<String> = listOfNotNull(flag.takeIf { forced })
-
 		return when (handle) {
 			null -> DriveOutcome.Refused("${volume.label} is no longer there")
-			is Handle.Block ->
-				withBus {
-					Carrying(it, objects, volume, forced).carry(act, handle.path)
-				}
+			is Handle.Block -> withBus { Carrying(it, objects, volume).carry(act, handle.path) }
 			// FUSE's own tool, by whichever name this system has it: the user's mount is the user's to take away.
 			is Handle.Fuse ->
-				(listOf("-u") + though("-z") + "${handle.at}").let { asked ->
-					val first = unmounted(volume, listOf("fusermount3") + asked)
-
+				unmounted(volume, listOf("fusermount3", "-u", handle.at.toString())).let { first ->
 					if (first is DriveOutcome.Refused && "is not installed" in first.why)
-						unmounted(volume, listOf("fusermount") + asked)
+						unmounted(volume, listOf("fusermount", "-u", handle.at.toString()))
 					else
 						first
 				}
 			is Handle.Share ->
 				unmounted(
 					volume,
-					listOf("gio", "mount", "-u") + though("-f") + "${handle.at}",
+					listOf("gio", "mount", "-u", handle.at.toString()),
 				)
 			is Handle.Kernel ->
-				unmounted(volume, listOf("umount") + though("-l") + "${handle.at}").let {
+				unmounted(volume, listOf("umount", handle.at.toString())).let {
 					if (it is DriveOutcome.Refused)
 						DriveOutcome.Refused(
 							"${volume.label} was mounted by the system, and disconnecting it needs an " +
@@ -378,16 +365,7 @@ class UDisks(
 		private val connection: Connection,
 		private val objects: Map<ObjectPath, Interfaces>,
 		private val volume: Volume,
-		private val forced: Boolean,
 	) {
-		/** How a file system is unmounted: though files on it are open, where that was asked for. */
-		private val unmounting: Options
-			get() =
-				if (forced)
-					Options(mapOf("force" to AnyVariant.of(true)))
-				else
-					Options()
-
 		private suspend fun <A, R> ask(
 			method: Method<A, R>,
 			arguments: A,
@@ -461,7 +439,7 @@ class UDisks(
 		private suspend fun released(path: ObjectPath, doing: String): DriveOutcome? {
 			for (block in family(path)) {
 				for (at in mountPoints(block))
-					(ask(UDisksApi.unmount(block), unmounting, FLUSH) as? Reply.Failed)?.let {
+					(ask(UDisksApi.unmount(block), Options(), FLUSH) as? Reply.Failed)?.let {
 						return refusal(it, doing, at)
 					}
 
@@ -490,7 +468,7 @@ class UDisks(
 			when (act) {
 				is DriveAct.Mount -> mounted(path)
 				is DriveAct.Unmount ->
-					(ask(UDisksApi.unmount(path), unmounting, FLUSH) as? Reply.Failed)
+					(ask(UDisksApi.unmount(path), Options(), FLUSH) as? Reply.Failed)
 						?.let { refusal(it, "unmount", volume.at) }
 						?: DriveOutcome.Done()
 				is DriveAct.Remove -> removed(path)

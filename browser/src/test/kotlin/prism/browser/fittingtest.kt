@@ -28,6 +28,7 @@ import prism.desktop.Removal
 import prism.desktop.Volume
 import prism.desktop.VolumeBackend
 import prism.desktop.VolumeKey
+import prism.desktop.Working
 import prism.desktop.freedesktop.Freedesktop
 
 /**
@@ -154,7 +155,6 @@ class FittingTest {
 					act: DriveAct,
 					volume: Volume,
 					found: Drives,
-					forced: Boolean,
 				): DriveOutcome {
 					leaving.countDown()
 					left.await(10, TimeUnit.SECONDS)
@@ -177,10 +177,10 @@ class FittingTest {
 
 		// While it is being written to, it stays for the asking, which is answered with what is under way: the copy
 		// holds it for as long as it runs.
-		val writing = volumes.hold(listOf(at.resolve("film.mkv")), "Copying 1 file")
+		val writing = volumes.hold(listOf(at.resolve("film.mkv")), "Copy")
 
 		assertEquals(
-			DriveOutcome.Busy(persistentListOf("Copying 1 file")),
+			DriveOutcome.Busy(persistentListOf(Working("Copy"))),
 			runBlocking { volumes.perform(DriveAct.Remove(stick.key)) },
 		)
 		writing.close()

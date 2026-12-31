@@ -40,6 +40,7 @@ import prism.desktop.Removal
 import prism.desktop.Scheme
 import prism.desktop.Volume
 import prism.desktop.VolumeKey
+import prism.desktop.Working
 
 private const val BLOCKS = "/org/freedesktop/UDisks2/block_devices"
 private const val DRIVES = "/org/freedesktop/UDisks2/drives"
@@ -645,19 +646,20 @@ class FakeUDisksTest {
 				val hold =
 					volumes.hold(
 						listOf(Path.of("/run/media/avery/STICK/film.mkv")),
-						"Copying 3 files",
+						"Copy",
 					)
 
 				assertInstanceOf(Holding.Held::class.java, hold)
+				(hold as Holding.Held).tell(3)
 				assertEquals(
-					listOf("Copying 3 files"),
+					listOf(Working("Copy", 3)),
 					volumes.drives.value
 						.volume(key("sdb1"))!!
 						.held,
 				)
 				// Asked to leave, it does not: the answer is what is under way, for whoever asked to wait or not.
 				assertEquals(
-					DriveOutcome.Busy(persistentListOf("Copying 3 files")),
+					DriveOutcome.Busy(persistentListOf(Working("Copy", 3))),
 					volumes.perform(DriveAct.Remove(key("sdb1"))),
 				)
 				assertEquals(emptyList<String>(), asked, "UDisks2 was never asked")

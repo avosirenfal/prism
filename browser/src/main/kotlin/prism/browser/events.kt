@@ -1154,11 +1154,15 @@ sealed interface Start {
 sealed interface Task {
 	val label: String
 
+	/** What kind of work it is, as a name that reads before "is in progress": what a drive waiting for it says. */
+	val what: String
+
 	/** An action's commands. */
 	data class Running(
 		val job: Job,
 	) : Task {
 		override val label: String get() = job.label
+		override val what: String get() = job.label
 	}
 
 	/** A place being listed. */
@@ -1166,6 +1170,7 @@ sealed interface Task {
 		val placed: prism.browser.Placed,
 	) : Task {
 		override val label: String get() = "Loading ${placed.title}"
+		override val what: String get() = "Loading"
 	}
 
 	/**
@@ -1176,7 +1181,9 @@ sealed interface Task {
 	data class Carrying(
 		val change: Change,
 		override val label: String,
-	) : Task
+	) : Task {
+		override val what: String get() = whatOf(change)
+	}
 
 	/** Files being deleted for good: its window's too, and stopped with it; what is gone by then is gone. */
 	data class Deleting(
@@ -1188,9 +1195,30 @@ sealed interface Task {
 					Erasing.Everything -> "Emptying the trash"
 					is Erasing.Files, is Erasing.FromTrash -> "Deleting ${erasedOf(erasing)}"
 				}
+
+		override val what: String
+			get() =
+				when (erasing) {
+					Erasing.Everything -> "Emptying the trash"
+					is Erasing.Files, is Erasing.FromTrash -> "Delete"
+				}
 	}
 
 	companion object {
+		/** What kind of work making [change] is, whether or not it is long enough to be a task. */
+		fun whatOf(change: Change): String =
+			when (change) {
+				is Change.Move, is Change.Relocate -> "Move"
+				is Change.Copy -> "Copy"
+				is Change.Trash -> "Move to the trash"
+				is Change.PutBack -> "Put back"
+				is Change.Rename -> "Rename"
+				is Change.Pasted -> "Paste"
+				is Change.MakeFolder, is Change.RemoveFolder, is Change.MakeFile, is Change.RemoveFile,
+				is Change.Link,
+				-> "File change"
+			}
+
 		/**
 		 * The task answering [asking] is, where it is one: what is shown under way, watched, and stopped. The one
 		 * place that says which effects are.
@@ -1235,6 +1263,9 @@ sealed interface Progress {
 
 		/** The share of it done, from none to all. */
 		val fraction: Float
+
+		/** How many entries are still to be done, the one it is at among them. */
+		val left: Int
 	}
 
 	/** [done] of [of] entries are trashed, put back or deleted, and the one called [name] is next. */
@@ -1243,6 +1274,8 @@ sealed interface Progress {
 		val of: Int,
 		override val name: String,
 	) : Along {
+		override val left: Int get() = (of - done).coerceAtLeast(0)
+
 		override val fraction: Float
 			get() =
 				if (of <= 0)
@@ -1251,11 +1284,15 @@ sealed interface Progress {
 					(done.toFloat() / of).coerceIn(0f, 1f)
 	}
 
-	/** [done] bytes of [of] are where they are going, and the file called [name] is being carried now. */
+	/**
+	 * [done] bytes of [of] are where they are going, the file called [name] is being carried now, and [left] files
+	 * are still to arrive.
+	 */
 	data class Carried(
 		val done: Long,
 		val of: Long,
 		override val name: String,
+		override val left: Int,
 	) : Along {
 		override val fraction: Float
 			get() =

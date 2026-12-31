@@ -30,6 +30,7 @@ import prism.desktop.Managing
 import prism.desktop.Offer
 import prism.desktop.Scheme
 import prism.desktop.Volume
+import prism.desktop.Working
 
 /**
  * prism's volumes against the real UDisks2, on a loop device standing for a stick: formatted, mounted, written to,
@@ -109,10 +110,10 @@ class RealUDisksTest {
 
 			// What prism is at work on is not taken away, and says what the work is.
 			val note = at.resolve("note.txt").also { it.writeText("kept") }
-			val hold = volumes.hold(listOf(note), "Copying 1 file")
+			val hold = volumes.hold(listOf(note), "Copy")
 
 			assertInstanceOf(Holding.Held::class.java, hold)
-			assertEquals(listOf("Copying 1 file"), stick().held)
+			assertEquals(listOf(Working("Copy")), stick().held)
 			assertTrue(
 				(
 					volumes.perform(

@@ -53,6 +53,7 @@ import prism.desktop.Pressing
 import prism.desktop.Removal
 import prism.desktop.Scheme
 import prism.desktop.Volume
+import prism.desktop.Working
 import prism.desktop.renames
 
 /*
@@ -438,7 +439,7 @@ private fun UnlockLayer(
 	}
 }
 
-/** What leaving from under prism's work is called on the button that asks for it, as [volume] leaves by [offer]. */
+/** What stopping prism's work so as to leave is called on the button that asks for it, as [volume] leaves by [offer]. */
 private fun forcing(volume: Volume, offer: Offer): String =
 	when (offer) {
 		Offer.Unmount -> "Force unmount"
@@ -451,15 +452,31 @@ private fun forcing(volume: Volume, offer: Offer): String =
 			}
 	}
 
-/** How long the button that takes a volume from under prism's work cannot be pressed: long enough to read what it does. */
+/** How long the button that stops prism's work on a volume cannot be pressed: long enough to read what it does. */
 internal const val FORCE_AFTER_SECONDS = 3
 
+/** What is said of work a volume waits for: what it is, and how much is left to it where it counts. */
+internal fun saidOf(working: Working): String =
+	"${working.what} is in progress." +
+		working.left
+			?.let { " $it ${if (it == 1) "file" else "files"} remaining." }
+			.orEmpty()
+
+/** What is said of [volume] once it has left by [offer]: that it may be taken out, or that it is no longer mounted. */
+private fun gone(volume: Volume, offer: Offer): String =
+	when {
+		offer == Offer.Unmount || volume.removal == Removal.Unmount || volume.removal == null ->
+			"${volume.label} was unmounted safely."
+		volume.removal == Removal.Disconnect -> "${volume.label} was disconnected safely."
+		else -> "${volume.label} may be safely removed."
+	}
+
 /**
- * The window that waits for a volume prism is at work on to leave. While it waits it says what the work is, as the
- * volume service has it now, and offers to leave from under it: in red, and not to be pressed for the first
- * [FORCE_AFTER_SECONDS] seconds, which the button counts down in the room its words will have. The keyboard is on
- * Cancel, so that a key pressed in passing leaves the volume where it is. When the work ends the volume leaves by
- * itself, and the window says that it has.
+ * The window that waits for a volume prism is at work on to leave. While it waits it says what the work is and how
+ * much is left to it, as the volume service has it now, and offers to stop the work: in red, and not to be pressed
+ * for the first [FORCE_AFTER_SECONDS] seconds, which the button counts down in the room its words will have. The
+ * keyboard is on Cancel, so that a key pressed in passing leaves the volume where it is. When the work ends the
+ * volume leaves by itself, and the window says that it has. The volume is named once in each thing it says.
  */
 @Composable
 internal fun LeaveLayer(
@@ -474,19 +491,16 @@ internal fun LeaveLayer(
 	val name = leaving.of.label
 	val cancel = remember { FocusRequester() }
 	var seconds by remember(leaving.act) { mutableStateOf(FORCE_AFTER_SECONDS) }
-	val left = leaving.phase == Leaving.Phase.Left
+	val left = leaving.phase.gone
 	val waiting = leaving.phase == Leaving.Phase.Waiting
 
-	fun close() {
-		if (leaving.phase != Leaving.Phase.Forcing)
-			onEvent(BrowserEvent.Stayed)
-	}
+	fun close() = onEvent(BrowserEvent.Stayed)
 
 	Modal(
 		if (left)
-			"$name is ${leaving.of.said(offer)}"
+			gone(leaving.of, offer)
 		else
-			"${leaving.of.labelOf(offer)} $name?",
+			"Waiting to ${leaving.of.labelOf(offer).replaceFirstChar(Char::lowercase)}",
 		onDismiss = ::close,
 		width = ModalWidth.Small,
 		tag = "leaving",
@@ -511,7 +525,7 @@ internal fun LeaveLayer(
 				PushButton(
 					if (left) "OK" else "Cancel",
 					Emphasis.Secondary,
-					enabled = leaving.phase != Leaving.Phase.Forcing,
+					enabled = true,
 					Modifier.testTag("leaving-cancel"),
 					cancel,
 					onClick = ::close,
@@ -545,38 +559,23 @@ internal fun LeaveLayer(
 	) {
 		when (leaving.phase) {
 			Leaving.Phase.Waiting -> {
-				val doing = volume.held
-
 				Text(
-					when {
-						doing.isEmpty() -> "Prism is finishing its work on $name."
-						doing.size == 1 -> "${doing.first()} is still in progress on $name."
-						else ->
-							"${doing.first()} and ${doing.size - 1} more " +
-								"${if (doing.size == 2) "task is" else "tasks are"} still in progress on $name."
-					},
+					volume.held
+						.takeIf { it.isNotEmpty() }
+						?.joinToString("\n", transform = ::saidOf)
+						?: "Finishing…",
 					style = type.body,
 					modifier = Modifier.testTag("leaving-doing"),
 				)
 				Text(
-					"It will be ${leaving.of.said(
-						offer,
-					)} as soon as that finishes, and nothing new is started " +
-						"on it meanwhile. Interrupting it may leave the drive or its files in an invalid state.",
+					"$name will be ${leaving.of.said(offer)} when complete. " +
+						"Interruption may leave the drive or its files in an invalid state.",
 					style = type.muted,
 				)
 			}
-			Leaving.Phase.Forcing ->
-				Text("Leaving from under what was in progress…", style = type.body)
-			Leaving.Phase.Left ->
-				Text(
-					"Everything prism was doing on it finished first. " +
-						if (offer == Offer.Unmount)
-							"It is unmounted."
-						else
-							"It can be taken out now.",
-					style = type.body,
-				)
+			Leaving.Phase.Forcing -> Text("Cancelling…", style = type.body)
+			Leaving.Phase.Left -> Text("All operations complete.", style = type.body)
+			Leaving.Phase.Stopped -> Text("Operations cancelled.", style = type.body)
 		}
 		LaunchedEffect(leaving.act) {
 			cancel.requestFocus()

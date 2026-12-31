@@ -41,7 +41,7 @@ that moment rather than what a window last drew:
 
 | What is prevented | How |
 |---|---|
-| Ejecting in the middle of a write | Everything prism writes takes a hold on the volumes it touches for as long as it runs (`Volumes.hold`): a copy, move, delete, rename or new folder; a command run on files (an action, an archive unpacked), for the folders it runs in and the places it is given; and a thumbnail being made, for the file it is made from and the folder it is kept in. A hold is the one way work is attributed to a volume, whichever window or none began it, and the one gate every act on a volume passes decides against the holds there are at that moment (`Gate`). A volume asked to unmount or leave while it is held does not: the answer is what is under way (`DriveOutcome.Busy`), and a window opens that waits (below). A lock, rename or format of a held device is refused, saying what prism is still doing there. |
+| Ejecting in the middle of a write | Everything prism writes takes a hold on the volumes it touches for as long as it runs (`Volumes.hold`): a copy, move, delete, rename or new folder; a command run on files (an action, an archive unpacked), for the folders it runs in and the places it is given; and a thumbnail being made, for the file it is made from and the folder it is kept in. A hold is the one way work is attributed to a volume, whichever window or none began it, and carries what the work is called and what stops it, and the one gate every act on a volume passes decides against the holds there are at that moment (`Gate`). A volume asked to unmount or leave while it is held does not: the answer is what is under way (`DriveOutcome.Busy`), and a window opens that waits (below). A lock, rename or format of a held device is refused, saying what prism is still doing there. |
 | Starting a write on a stick that is leaving | A hold is refused on a device that is being unmounted, removed or formatted, so the copy fails at once with the reason and writes nothing. |
 | Two operations on one device | One act at a time for each device (not each volume: a stick's partitions leave together). A second is refused, saying what is already under way. |
 | An act that does not fit the state | What a volume offers is worked out from its state (`Volume.offers`): mounted, not mounted, locked, blank. Mounting what is mounted, or renaming what is locked, is not offered and is refused if asked. |
@@ -111,23 +111,26 @@ A disk's other partitions, not mounted, stay on the System page.
 
 ![The window that waits for a copy before a stick is removed](drive-leaving.png)
 
-Asked to unmount or leave while prism is at work on it, a volume waits, and a window says what for ("Copying 3 files is
-still in progress on STICK."), as the volume service has it at that moment (`LeaveLayer`, `browser/drives.kt`). While
-it waits nothing new is begun on the volume: a hold asked for is refused ("STICK is about to be taken away"), so a copy
-to it fails at once and no more thumbnails are made of what is on it. When the last hold ends the volume leaves by
-itself, and the window says that it has, with one button. Cancel, Escape, or closing the window that asked, and the
-volume stays and is worked on again (`Volumes.stay`).
+Asked to unmount or leave while prism is at work on it, a volume waits, and a window says what for and how much is
+left of it ("Copy is in progress. 3 files remaining."), as the volume service has it at that moment (`LeaveLayer`,
+`browser/drives.kt`): work says how far it is through its hold (`Holding.Held.tell`), a copy by the files still to
+arrive and a delete by the entries still there. While the volume waits nothing new is begun on it: a hold asked for
+is refused ("STICK is about to be taken away"), so a copy to it fails at once and no more thumbnails are made of what
+is on it, though one being made is made to its end. When the last hold ends the volume leaves by itself, and the
+window says that it has ("STICK may be safely removed.", "All operations complete."), with one button. Cancel,
+Escape, or closing the window that asked, and the volume stays and is worked on again (`Volumes.stay`).
 
-The red button leaves from under the work (`Pressing.Force`): the file system is unmounted though files on it are open
-(UDisks2's `force`, `fusermount -z`, `gio mount -u -f`, `umount -l`), and what was writing fails where it stands. It
-cannot be pressed for its first three seconds, which it counts down in the room its words will have, and the keyboard
-starts on Cancel, so that a key pressed in passing leaves the volume where it is.
+The red button stops the work (`Pressing.Force`): each hold on the volume is given what ends its work early when it
+is taken (a copy's or a command's stop), those are asked, and the volume leaves once they have ended, as it would
+have had they finished. Nothing is unmounted from under work that is still writing; what cannot be stopped (a
+thumbnail's program) is waited for. The button cannot be pressed for its first three seconds, which it counts down in
+the room its words will have, and the keyboard starts on Cancel, so that a key pressed in passing leaves the volume
+where it is.
 
-A thumbnail being made is too slight to ask about: a volume leaving waits for those being made without a window, and
-no more are begun.
-
-What holds cannot see is what prism did not start: another program with a file open. That is the system's to say, as
-before ("STICK is in use by vlc"), when the unmount itself is refused.
+What holds cannot see is what prism did not start: another program with a file open, or what a command prism ran
+does somewhere prism did not send it. That is the system's to say, as before ("STICK is in use by vlc"), when the
+unmount itself is refused. Nothing in an action says where it writes: a command holds the folders it runs in and the
+places it is given, and no more is known of it.
 
 UDisks2 is what mounts, ejects and formats on every Linux desktop; prism asks it over the system bus and needs no
 privilege of its own. Where it is not installed, or there is no system bus, prism still lists what is mounted (read

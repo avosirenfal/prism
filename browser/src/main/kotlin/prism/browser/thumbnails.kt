@@ -421,16 +421,12 @@ fun thumbnailsFor(
 				},
 			usage = usage,
 			watching = watching,
-			// A thumbnail is made under a hold as everything prism writes is, though one nobody is asked about:
-			// what is being taken away waits for those being made, and no more are begun on it.
+			// A thumbnail is made under a hold as everything prism writes is: what is being taken away waits for
+			// those being made, which are made to their end, and no more are begun on it.
 			holding = { paths ->
 				when (
 					val hold =
-						(desktop?.volumes ?: Volumes.NONE).hold(
-							paths,
-							"Making thumbnails",
-							passing = true,
-						)
+						(desktop?.volumes ?: Volumes.NONE).hold(paths, "Thumbnail generation")
 				) {
 					is Holding.Held -> hold
 					is Holding.Refused -> null

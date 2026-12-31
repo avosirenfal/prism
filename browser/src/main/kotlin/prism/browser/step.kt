@@ -616,7 +616,7 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 							else
 								it
 						},
-					// Told to leave from under the work it waited for: it waits no longer, and leaves.
+					// Told to stop the work it waited for: it leaves as soon as that has.
 					leaving =
 						state.leaving?.let {
 							if (it.act == event.act && event.pressing == Pressing.Force)
@@ -627,12 +627,13 @@ private fun did(state: BrowserState, event: BrowserEvent): Step =
 				),
 				persistentListOf(Effect.Drive(event.act, event.open, event.pressing)),
 			)
-		// Closed while it waits, the volume stays; closed once it has left, there is nothing to take back.
+		// Closed while it waits, the volume stays, though what was told to stop has; closed once it has left, there is
+		// nothing to take back.
 		BrowserEvent.Stayed ->
 			Step(
 				state.copy(leaving = null),
 				state.leaving
-					?.takeIf { it.phase == Leaving.Phase.Waiting }
+					?.takeIf { !it.phase.gone }
 					?.let { persistentListOf<Effect>(Effect.Stay(it.of.key)) }
 					?: persistentListOf(),
 			)
@@ -3060,8 +3061,8 @@ private fun BrowserState.drove(answer: Answer.Drove): Step =
 /**
  * What an act's end is to the window that waits for a volume to leave. A volume prism is at work on does not leave
  * for the asking ([DriveOutcome.Busy]): the window opens, and the act is asked again, to wait for the work. The
- * work over, it left, which the window says; told to leave from under it, the window closes once it has; and it
- * closes where the wait was taken back elsewhere, or the volume would not go.
+ * work over or stopped, it left, which the window says; and the window closes where the wait was taken back
+ * elsewhere, or the volume would not go.
  */
 private fun BrowserState.waited(answer: Answer.Drove): Pair<BrowserState, List<Effect>> {
 	val waiting = leaving?.takeIf { it.act == answer.act }
@@ -3075,8 +3076,8 @@ private fun BrowserState.waited(answer: Answer.Drove): Pair<BrowserState, List<E
 		is DriveOutcome.Done ->
 			when (waiting?.phase) {
 				Leaving.Phase.Waiting -> copy(leaving = waiting.copy(phase = Leaving.Phase.Left))
-				Leaving.Phase.Forcing -> copy(leaving = null)
-				Leaving.Phase.Left, null -> this
+				Leaving.Phase.Forcing -> copy(leaving = waiting.copy(phase = Leaving.Phase.Stopped))
+				Leaving.Phase.Left, Leaving.Phase.Stopped, null -> this
 			} to emptyList()
 		DriveOutcome.Dismissed ->
 			(

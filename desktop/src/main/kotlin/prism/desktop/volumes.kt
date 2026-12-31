@@ -253,11 +253,8 @@ data class Volume(
 	val shown: Boolean = true,
 	val managed: Boolean = true,
 	val doing: Doing? = null,
-	/**
-	 * What prism is doing with it, in its own words ("Copying 3 files"): it is not taken away meanwhile, unless it
-	 * is asked to be whatever is under way ([Pressing.Force]).
-	 */
-	val held: PersistentList<String> = persistentListOf(),
+	/** What prism is doing with it: it is not taken away meanwhile, and asked to leave it waits for these. */
+	val held: PersistentList<Working> = persistentListOf(),
 ) {
 	enum class Kind { System, Internal, Removable, Network }
 
@@ -447,8 +444,20 @@ sealed interface DriveOutcome {
 	 * asked would take it from under that. Asked again, it can wait for the work or be done regardless ([Pressing]).
 	 */
 	data class Busy(
-		val doing: PersistentList<String>,
+		val doing: PersistentList<Working>,
 	) : DriveOutcome
+}
+
+/**
+ * Work of prism's on a volume: [what] it is, as a name that reads before "is in progress" ("Copy"), and how many
+ * entries are [left] to it, where it counts them and as it last said.
+ */
+data class Working(
+	val what: String,
+	val left: Int? = null,
+) {
+	/** As said in the middle of a sentence. */
+	val within: String get() = what.replaceFirstChar(Char::lowercase)
 }
 
 /**
@@ -462,15 +471,19 @@ enum class Pressing {
 	/** Once the work is done: nothing new is begun on the volume meanwhile, and it leaves when the last of it ends. */
 	Wait,
 
-	/** Now, from under the work, which fails where it stands. */
+	/** As soon as the work, told to stop, has: what cannot be stopped is waited for all the same. */
 	Force,
 }
 
 /** A hold on the volumes prism is at work on: nothing is taken away until it is closed. */
 sealed interface Holding : AutoCloseable {
 	class Held internal constructor(
+		private val telling: (Int) -> Unit = {},
 		private val release: () -> Unit,
 	) : Holding {
+		/** [left] entries are still to be done: said to whoever waits for the volume. */
+		fun tell(left: Int) = telling(left)
+
 		override fun close() = release()
 	}
 
@@ -488,7 +501,7 @@ interface Volumes {
 
 	/**
 	 * [act] carried out, where the volume's state and what else is under way allow it. A volume prism is at work on
-	 * leaves as [pressing] says: not at all, once the work is done, or from under it.
+	 * leaves as [pressing] says: not at all, once the work is done, or once it has stopped for being told to.
 	 */
 	suspend fun perform(act: DriveAct, pressing: Pressing = Pressing.Ask): DriveOutcome
 
@@ -496,13 +509,12 @@ interface Volumes {
 	fun stay(volume: VolumeKey)
 
 	/**
-	 * A hold on every volume one of [paths] is on, for [doing] (said to whoever asks why a volume cannot leave).
-	 * Refused where one of them is being taken away or formatted, or is waiting to be. Everything prism writes, and
-	 * everything it reads for longer than a moment, is done under one, so that what leaves never leaves from under
-	 * it unasked. A hold that is [passing] is of work too slight to ask the user about (a thumbnail made): a volume
-	 * leaving waits for it without saying so.
+	 * A hold on every volume one of [paths] is on, for work called [what] (as [Working.what]), which [stop] asks to
+	 * end early where it can be. Refused where one of them is being taken away or formatted, or is waiting to be.
+	 * Everything prism writes is done under one, whatever began it, so that what leaves never leaves from under it:
+	 * this is the one way work is known to be on a volume.
 	 */
-	fun hold(paths: Collection<Path>, doing: String, passing: Boolean = false): Holding
+	fun hold(paths: Collection<Path>, what: String, stop: () -> Unit = {}): Holding
 
 	/** Whether [path] is on a volume that may be pulled out: what is written there is flushed as it goes. */
 	fun removable(path: Path): Boolean =
@@ -519,7 +531,7 @@ interface Volumes {
 
 				override fun stay(volume: VolumeKey) = Unit
 
-				override fun hold(paths: Collection<Path>, doing: String, passing: Boolean): Holding =
+				override fun hold(paths: Collection<Path>, what: String, stop: () -> Unit): Holding =
 					Holding.Held {}
 			}
 	}
@@ -533,16 +545,8 @@ interface VolumeBackend {
 	/** What is there now, read whole: no [Volume.doing] and no [Volume.held], which are [GatedVolumes]'s to say. */
 	suspend fun read(): Drives
 
-	/**
-	 * [act] on [volume], which offers it, carried out; [found] is what was read last. [forced], it is unmounted
-	 * though files on it are open.
-	 */
-	suspend fun carry(
-		act: DriveAct,
-		volume: Volume,
-		found: Drives,
-		forced: Boolean,
-	): DriveOutcome
+	/** [act] on [volume], which offers it, carried out; [found] is what was read last. */
+	suspend fun carry(act: DriveAct, volume: Volume, found: Drives): DriveOutcome
 }
 
 /**
@@ -554,11 +558,24 @@ internal data class Gate(
 	val doing: PersistentMap<String, Offer> = persistentMapOf(),
 	val holds: PersistentMap<String, PersistentList<Hold>> = persistentMapOf(),
 	val leaving: PersistentSet<String> = persistentSetOf(),
+	/** How many entries are left to each hold that has said. */
+	val left: PersistentMap<Hold, Int> = persistentMapOf(),
 ) {
+	/** One piece of work, known by being this object: [what] it is called, and what asks it to [stop]. */
 	internal class Hold(
-		val doing: String,
-		val passing: Boolean = false,
+		val what: String,
+		val stop: () -> Unit = {},
 	)
+
+	/** What is said of [hold]. */
+	private fun working(hold: Hold) = Working(hold.what, left[hold])
+
+	/** These, [hold] having [count] entries left to do. */
+	fun told(hold: Hold, count: Int): Gate =
+		if (holds.values.any { hold in it })
+			copy(left = left.putting(hold, count))
+		else
+			this
 
 	/** What asking a volume to leave comes to, before it is let through. */
 	sealed interface Left {
@@ -567,13 +584,18 @@ internal data class Gate(
 
 		/** Prism is at work on it, and was not asked to wait. */
 		data class Busy(
-			val doing: PersistentList<String>,
+			val doing: PersistentList<Working>,
 		) : Left
 
-		/** It waits, as [gate] has it, on [claim], until nothing holds that. */
+		/**
+		 * It waits, as [gate] has it, on [claim], until nothing holds that; [already] where something waited for it
+		 * before this did. [stops] ask what holds it to end early.
+		 */
 		data class Waits(
 			val gate: Gate,
 			val claim: String,
+			val already: Boolean,
+			val stops: List<() -> Unit>,
 		) : Left
 	}
 
@@ -581,20 +603,24 @@ internal data class Gate(
 	fun free(claim: String): Boolean = holds[claim].isNullOrEmpty()
 
 	/**
-	 * What [act] is to wait for, asked as [pressing] says: nothing, where it takes no volume away, is forced, or the
-	 * volume is held by nothing; what is under way, where the user is to be asked first; else the wait itself.
-	 * Passing work is waited for without asking.
+	 * What [act] is to wait for, asked as [pressing] says: nothing, where it takes no volume away or the volume is
+	 * held by nothing; what is under way, where the user is to be asked first; else the wait itself.
 	 */
 	fun left(act: DriveAct, found: Drives, pressing: Pressing): Left {
 		val volume = found.volume(act.volume)?.takeIf { it.managed && act.offer in it.offers }
 		val held = volume?.let { holds[it.claim] }.orEmpty()
 
 		return when {
-			volume == null || act.offer !in LEAVING || pressing == Pressing.Force || held.isEmpty() ||
+			volume == null || act.offer !in LEAVING || held.isEmpty() ||
 				doing[volume.claim] != null -> Left.Free
-			pressing == Pressing.Ask && held.any { !it.passing } ->
-				Left.Busy(held.filter { !it.passing }.map { it.doing }.toPersistentList())
-			else -> Left.Waits(copy(leaving = leaving.adding(volume.claim)), volume.claim)
+			pressing == Pressing.Ask -> Left.Busy(held.map(::working).toPersistentList())
+			else ->
+				Left.Waits(
+					copy(leaving = leaving.adding(volume.claim)),
+					volume.claim,
+					volume.claim in leaving,
+					held.map { it.stop },
+				)
 		}
 	}
 
@@ -613,7 +639,7 @@ internal data class Gate(
 	}
 
 	/** [act] let through, or why not: asked of [found] as it is this moment, with what else is under way. */
-	fun admit(act: DriveAct, found: Drives, forced: Boolean = false): Admitted {
+	fun admit(act: DriveAct, found: Drives): Admitted {
 		val volume = found.volume(act.volume) ?: return Admitted.No("It is no longer there")
 		val under = doing[volume.claim]
 		val held = holds[volume.claim].orEmpty()
@@ -631,10 +657,10 @@ internal data class Gate(
 				Admitted.No("${volume.label} is mounted: unmount it before formatting it")
 			act.offer !in volume.offers ->
 				Admitted.No("${volume.label} cannot be ${volume.said(act.offer)} as it is now")
-			act.offer in EXCLUSIVE && held.isNotEmpty() && !(forced && act.offer in LEAVING) ->
+			act.offer in EXCLUSIVE && held.isNotEmpty() ->
 				Admitted.No(
-					"${volume.label} cannot be ${volume.said(act.offer)} yet: prism is still " +
-						"${held.first().doing.replaceFirstChar(Char::lowercase)} there",
+					"${volume.label} cannot be ${volume.said(act.offer)} yet: " +
+						"${working(held.first()).within} is in progress there",
 				)
 			act is DriveAct.Rename && volume.renames(act.label) != null ->
 				Admitted.No(volume.renames(act.label)!!)
@@ -677,6 +703,7 @@ internal data class Gate(
 						?.let { all.putting(claim, it.toPersistentList()) }
 						?: all
 				},
+			left = left.removing(hold),
 		)
 
 	/** [found] with what is under way said of each volume. */
@@ -691,8 +718,7 @@ internal data class Gate(
 							held =
 								holds[volume.claim]
 									.orEmpty()
-									.filter { !it.passing }
-									.map { it.doing }
+									.map(::working)
 									.toPersistentList(),
 						)
 					}.toPersistentList(),
@@ -763,12 +789,23 @@ class GatedVolumes(
 			) {
 				Gate.Left.Free -> null
 				is Gate.Left.Busy -> return DriveOutcome.Busy(left.doing)
-				is Gate.Left.Waits -> left.claim
+				is Gate.Left.Waits -> left
+			}?.let { waiting ->
+				publish()
+
+				// Told to go now, what holds it is told to stop; and where something waits for it already, that is
+				// what takes it away when it has, with nothing more to do or say here.
+				if (pressing == Pressing.Force) {
+					waiting.stops.forEach { it() }
+
+					if (waiting.already)
+						return DriveOutcome.Dismissed
+				}
+
+				waiting.claim
 			}
 
 		if (waits != null) {
-			publish()
-
 			// Until nothing holds it, or it is told to stay; cancelled, it stays, and work is begun on it again.
 			val stayed =
 				try {
@@ -782,18 +819,12 @@ class GatedVolumes(
 				return DriveOutcome.Dismissed
 		}
 
-		val forced = pressing == Pressing.Force
-
 		val (volume, found) =
 			held.guarded {
-				// Asked for from under what is already taking it away as asked: there is nothing more to do or say.
-				if (forced && found.volume(act.volume)?.let { gate.doing[it.claim] } == act.offer)
-					return DriveOutcome.Dismissed
-
 				// What waited waits no longer, in the moment it is let through: nothing is begun on it in between.
 				waits?.let { gate = gate.stayed(it) }
 
-				when (val admitted = gate.admit(act, found, forced)) {
+				when (val admitted = gate.admit(act, found)) {
 					is Gate.Admitted.No -> return DriveOutcome.Refused(admitted.why)
 					is Gate.Admitted.Yes -> {
 						gate = admitted.gate
@@ -807,7 +838,7 @@ class GatedVolumes(
 		// Begun, it is finished whoever stops waiting for it: a stick half taken away is no state to leave.
 		return withContext(NonCancellable) {
 			try {
-				backend.carry(act, volume, found, forced)
+				backend.carry(act, volume, found)
 			} finally {
 				held.guarded { gate = gate.finished(volume.claim) }
 				refresh()
@@ -820,8 +851,8 @@ class GatedVolumes(
 		publish()
 	}
 
-	override fun hold(paths: Collection<Path>, doing: String, passing: Boolean): Holding {
-		val hold = Gate.Hold(doing, passing)
+	override fun hold(paths: Collection<Path>, what: String, stop: () -> Unit): Holding {
+		val hold = Gate.Hold(what, stop)
 
 		val refused =
 			held.guarded {
@@ -842,7 +873,13 @@ class GatedVolumes(
 
 		publish()
 
-		return refused?.let(Holding::Refused) ?: Holding.Held {
+		return refused?.let(Holding::Refused) ?: Holding.Held(
+			telling = { left ->
+				// Said only where it is news: work says how far it is far more often than that changes.
+				if (held.guarded { (gate.left[hold] != left).also { gate = gate.told(hold, left) } })
+					publish()
+			},
+		) {
 			held.guarded { gate = gate.released(hold) }
 			publish()
 		}

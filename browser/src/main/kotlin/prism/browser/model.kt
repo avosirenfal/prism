@@ -1738,7 +1738,7 @@ data class Driving(
 
 /**
  * The window open over the browser while a volume prism is at work on waits to leave ([act], asked of [of], the
- * volume as it was): it waits for the work, saying what it is, until it is told to leave from under it or to stay.
+ * volume as it was): it waits for the work, saying what it is, until it is told to stop the work or to stay.
  */
 @Immutable
 data class Leaving(
@@ -1750,11 +1750,18 @@ data class Leaving(
 		/** Nothing new is begun on the volume, and it leaves when what is under way ends. */
 		Waiting,
 
-		/** It was told to leave from under the work, and is leaving. */
+		/** The work was told to stop, and it leaves when that has. */
 		Forcing,
 
 		/** The work ended and it left: said, until the window is closed. */
 		Left,
+
+		/** The work was stopped and it left: said, until the window is closed. */
+		Stopped,
+		;
+
+		/** Whether the volume has left. */
+		val gone: Boolean get() = this == Left || this == Stopped
 	}
 }
 

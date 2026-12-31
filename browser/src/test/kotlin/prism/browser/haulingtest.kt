@@ -311,10 +311,11 @@ class HaulingTest {
 		assertEquals(listOf(Work(task)), asked.state.running)
 		assertEquals(listOf<Effect>(Effect.Make(change)), asked.effects)
 
-		val told = step(asked.state, Answer.Progressed(task, Progress.Carried(3, 6, "one.txt")))
+		val told =
+			step(asked.state, Answer.Progressed(task, Progress.Carried(3, 6, "one.txt", 1)))
 
 		assertEquals(
-			Progress.Carried(3, 6, "one.txt"),
+			Progress.Carried(3, 6, "one.txt", 1),
 			told.state.running
 				.single()
 				.progress,

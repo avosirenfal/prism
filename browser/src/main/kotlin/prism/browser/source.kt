@@ -545,14 +545,15 @@ suspend fun Services.answer(
 				asking.change,
 				held(
 					asking.change.touched,
-					Task.carrying(asking.change)?.label ?: "Changing files",
+					Task.whatOf(asking.change),
+					stop,
 					ChangeResult::Failed,
-				) {
+				) { hold ->
 					reached(asking.change.touched, ChangeResult::Failed) {
 						when (val change = asking.change) {
 							is Change.Pasted -> pasted(change)
 							else ->
-								disk.make(change, stop, watch)
+								disk.make(change, stop, watch.telling(hold))
 						}
 					}
 				},
@@ -562,8 +563,10 @@ suspend fun Services.answer(
 			Answer.Erased(
 				asking.erasing,
 				Task.Deleting(asking.erasing).let { task ->
-					held(asking.erasing.touched, task.label, { it }) {
-						reached(asking.erasing.touched, { it }) { disk.erase(asking.erasing, stop, watch) }
+					held(asking.erasing.touched, task.what, stop, { it }) { hold ->
+						reached(asking.erasing.touched, { it }) {
+							disk.erase(asking.erasing, stop, watch.telling(hold))
+						}
 					}
 				},
 			)
@@ -671,7 +674,7 @@ suspend fun Services.answer(
 			try {
 				Answer.Ran(
 					asking.job,
-					held(asking.job.touched, asking.job.label, { it }) {
+					held(asking.job.touched, asking.job.label, stop, { it }) {
 						asking.job.invocations.firstNotNullOfOrNull { invocation ->
 							killed(stop, watch) { commands.run(invocation, it) }
 								.takeUnless { it.worked }
@@ -794,15 +797,29 @@ private suspend fun <T> Services.reached(
 		is Reach.Asked.Not -> refused(saidOf(asked.why).first)
 	}
 
+/**
+ * [work] done under a hold on every volume one of [paths] is on, as work called [what] that [stop] ends early; or
+ * [refused], with why, where one of them is leaving. Whatever prism does to the disk is done through here.
+ */
 private inline fun <T> Services.held(
 	paths: List<Path>,
-	doing: String,
+	what: String,
+	stop: Stop,
 	refused: (String) -> T,
-	work: () -> T,
+	work: (Holding.Held) -> T,
 ): T =
-	when (val hold = volumes.hold(paths, doing)) {
+	when (val hold = volumes.hold(paths, what, stop::stop)) {
 		is Holding.Refused -> refused(hold.why)
-		is Holding.Held -> hold.use { work() }
+		is Holding.Held -> hold.use { work(hold) }
+	}
+
+/** [this], with whoever waits for a volume [hold] is on told how much is left as well. */
+private fun Watch.telling(hold: Holding.Held): Watch =
+	object : Watch by this {
+		override fun progressed(progress: Progress) {
+			(progress as? Progress.Along)?.let { hold.tell(it.left) }
+			this@telling.progressed(progress)
+		}
 	}
 
 /**
@@ -1353,16 +1370,19 @@ private class Hauling(
 	private val room: (Path) -> Room? = ::roomAt,
 ) {
 	// How large each source is, read once anything is to be copied: one moved by then is gone, and counts for nothing.
-	private val sizes: Map<Path, Long> by lazy {
+	private val sizes: Map<Path, Measured> by lazy {
 		stop.tell(now = true) { Progress.Measuring }
 		sources.associateWith { measured(it) { stop.stopped } }
 	}
+
+	// How many files have arrived where they were going, of all the sources.
+	private val arrived = AtomicInteger(0)
 
 	// How much of it all is before each source.
 	private val before: Map<Path, Long> by lazy {
 		sources
 			.zip(
-				sources.runningFold(0L) { sum, source -> sum + sizes.getValue(source) },
+				sources.runningFold(0L) { sum, source -> sum + sizes.getValue(source).bytes },
 			).toMap()
 	}
 
@@ -1408,7 +1428,7 @@ private class Hauling(
 			limit?.largest?.let { most ->
 				these.firstNotNullOfOrNull { largestOver(it, most) }
 			}
-		val needed = these.sumOf { sizes.getValue(it) }
+		val needed = these.sumOf { sizes.getValue(it).bytes }
 
 		return when {
 			over != null ->
@@ -1437,7 +1457,7 @@ private class Hauling(
 			if (copied(source, target)) {
 				// Copied whole, what it was copied from goes whole: stopped here, there would be two of part of it.
 				whole { erased(source) }
-				Hauled(Moved(target, source), sizes.getValue(source))
+				Hauled(Moved(target, source), sizes.getValue(source).bytes)
 			} else {
 				null
 			}
@@ -1450,7 +1470,8 @@ private class Hauling(
 	 */
 	suspend fun copied(source: Path, target: Path): Boolean {
 		val start = before.getValue(source)
-		val all = sizes.values.sum()
+		val all = sizes.values.sumOf { it.bytes }
+		val files = sizes.values.sumOf { it.files }
 		val done = AtomicLong(0)
 
 		fun at(entry: Path): Path = target.resolve(source.relativize(entry).toString())
@@ -1459,7 +1480,12 @@ private class Hauling(
 			val so = done.addAndGet(bytes)
 
 			stop.tell(now) {
-				Progress.Carried(start + so, all, entry.fileName?.toString() ?: entry.toString())
+				Progress.Carried(
+					start + so,
+					all,
+					entry.fileName?.toString() ?: entry.toString(),
+					(files - arrived.get()).coerceAtLeast(0),
+				)
 			}
 		}
 
@@ -1526,6 +1552,7 @@ private class Hauling(
 													StandardCopyOption.COPY_ATTRIBUTES,
 													LinkOption.NOFOLLOW_LINKS,
 												).also { made.set(made.get() || file == source) }
+										arrived.incrementAndGet()
 
 										return going()
 									}
@@ -1689,9 +1716,16 @@ private fun largestOver(path: Path, most: Long): Pair<Path, Long>? =
 		null
 	}
 
-/** How many bytes the files at and under [path] hold; what cannot be read, or is gone, counts for nothing. */
-private fun measured(path: Path, stopped: () -> Boolean): Long {
+/** How much there is at and under a path: the [bytes] its files hold, and how many [files] there are. */
+private data class Measured(
+	val bytes: Long,
+	val files: Int,
+)
+
+/** How much the files at and under [path] are; what cannot be read, or is gone, counts for nothing. */
+private fun measured(path: Path, stopped: () -> Boolean): Measured {
 	val bytes = AtomicLong(0)
+	val files = AtomicInteger(0)
 
 	try {
 		Files.walkFileTree(
@@ -1700,6 +1734,7 @@ private fun measured(path: Path, stopped: () -> Boolean): Long {
 				override fun visitFile(file: Path, read: BasicFileAttributes): FileVisitResult {
 					if (read.isRegularFile)
 						bytes.addAndGet(read.size())
+					files.incrementAndGet()
 
 					return if (stopped())
 						FileVisitResult.TERMINATE
@@ -1715,7 +1750,7 @@ private fun measured(path: Path, stopped: () -> Boolean): Long {
 		// Counted as far as it could be.
 	}
 
-	return bytes.get()
+	return Measured(bytes.get(), files.get())
 }
 
 /**
