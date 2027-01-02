@@ -72,6 +72,8 @@ data class Seen(
 	 * volume group's, an array's, a cache's. What is built on is in use, whatever is or is not mounted.
 	 */
 	val built: Set<String> = emptySet(),
+	/** Where what is mounted could be written to, were its top folder not someone else's. */
+	val anothers: Set<Path> = emptySet(),
 )
 
 /** How an act on a volume is carried out: which of the system's services answers for it. */
@@ -290,7 +292,16 @@ fun volumesOf(seen: Seen, viewer: Viewer): Found {
 				when {
 					blk.flag("HintIgnore") -> null
 					FILESYSTEM in blk.interfaces ->
-						at?.let { Volume.State.Mounted(it, blk.flag("ReadOnly")) } ?: Volume.State.Unmounted
+						at?.let {
+							Volume.State.Mounted(
+								it,
+								when {
+									blk.flag("ReadOnly") -> Volume.Writing.ReadOnly
+									it in seen.anothers -> Volume.Writing.Anothers
+									else -> Volume.Writing.Allowed
+								},
+							)
+						} ?: Volume.State.Unmounted
 					// What is inside it stands for it once it is unlocked.
 					ENCRYPTED in blk.interfaces ->
 						Volume.State.Locked.takeIf {

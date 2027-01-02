@@ -919,6 +919,9 @@ private fun Slots.drive(volume: Volume) {
 				Offer.Remove -> "builtin.eject" to BrowserEvent.Drive(DriveAct.Remove(volume.key))
 				Offer.Lock -> "builtin.lock" to BrowserEvent.Drive(DriveAct.Lock(volume.key))
 				Offer.Unlock -> "builtin.unlock" to BrowserEvent.AskingDrive(Driving(volume, offer))
+				Offer.TakeOwnership ->
+					"builtin.own-drive" to
+						BrowserEvent.Drive(DriveAct.TakeOwnership(volume.key))
 				Offer.Rename ->
 					"builtin.rename-drive" to
 						BrowserEvent.AskingDrive(Driving(volume, offer))

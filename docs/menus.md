@@ -284,7 +284,7 @@ not done by their key or a double click either, where one hidden from the menus 
 `builtin.properties`, `builtin.undo`, `builtin.redo`, `builtin.empty-trash`, `builtin.paste`, `builtin.sort`,
 `builtin.view`, `builtin.hidden-files`, `builtin.hidden-folders`, `builtin.new-folder`, `builtin.new-file`,
 `builtin.refresh`, `builtin.arrange`; and a drive's, in the sidebar's menu (docs/drives.md): `builtin.mount`,
-`builtin.unlock`, `builtin.unmount`, `builtin.eject`, `builtin.lock`, `builtin.rename-drive`, `builtin.format`, `builtin.hide-drive`.
+`builtin.unlock`, `builtin.unmount`, `builtin.eject`, `builtin.lock`, `builtin.own-drive`, `builtin.rename-drive`, `builtin.format`, `builtin.hide-drive`.
 
 ### The menu's order, and the keys an entry waits for
 

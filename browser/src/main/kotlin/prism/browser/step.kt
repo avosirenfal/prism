@@ -3158,6 +3158,7 @@ private fun BrowserState.ended(answer: Answer.Drove): Step {
 				val verb =
 					when (answer.act) {
 						is DriveAct.Remove -> volume?.removal?.label?.lowercase() ?: "unmount"
+						is DriveAct.TakeOwnership -> "take ownership of"
 						else ->
 							answer.act.offer.name
 								.lowercase()

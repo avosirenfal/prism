@@ -152,7 +152,7 @@ class DriveTest {
 								)
 							}
 						}
-				is DriveAct.Unlock, is DriveAct.Lock -> DriveOutcome.Done()
+				is DriveAct.Unlock, is DriveAct.Lock, is DriveAct.TakeOwnership -> DriveOutcome.Done()
 			}
 		}
 	}
@@ -301,6 +301,19 @@ class DriveTest {
 	}
 
 	@Test
+	fun aDriveWhoseTopFolderIsAnothersHasTakeOwnershipInItsMenu() {
+		val at = root.resolve("media/STICK").createDirectories()
+		val (_, volumes) = machine(Volume.State.Mounted(at, Volume.Writing.Anothers))
+		val explorer = explorer(services(volumes))
+		val items = contextMenuOf(explorer, Target.Sidebar(explorer.drives().last())).items()
+
+		assertEquals(
+			BrowserEvent.Drive(DriveAct.TakeOwnership(stick)),
+			items.single { it.label == "Take ownership" }.action,
+		)
+	}
+
+	@Test
 	fun whileprismIsAtWorkOnADrive_ItIsStillAskedToLeave_AndEachEntryIsHiddenByThePreferencesLikeAnyOther() {
 		val (_, volumes) = machine()
 		val services = services(volumes)
@@ -329,6 +342,7 @@ class DriveTest {
 				"builtin.eject",
 				"builtin.unmount",
 				"builtin.lock",
+				"builtin.own-drive",
 				"builtin.rename-drive",
 				"builtin.format",
 			)

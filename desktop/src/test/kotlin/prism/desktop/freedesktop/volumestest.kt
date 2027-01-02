@@ -194,6 +194,38 @@ class VolumesTest {
 	}
 
 	@Test
+	fun ownershipIsOfferedOnlyOfWhatIsPluggedIn_WhereItsTopFolderIsAnothers() {
+		val at = Path.of("/run/media/avery/STICK")
+
+		fun offers(objects: Map<ObjectPath, Interfaces>, anothers: Set<Path>, node: String = "sdb1") =
+			volumesOf(seen(objects).copy(anothers = anothers), viewer)
+				.drives
+				.volume(key(node))!!
+				.offers
+
+		assertEquals(
+			setOf(Offer.Remove, Offer.Unmount, Offer.Rename, Offer.TakeOwnership),
+			offers(machine(), setOf(at)),
+		)
+		assertFalse(Offer.TakeOwnership in offers(machine(), emptySet()))
+		assertFalse(Offer.TakeOwnership in offers(machine(stickAt = emptyList()), setOf(at)))
+		// The disk the system runs from is root's on purpose.
+		assertEquals(emptySet<Offer>(), offers(machine(), setOf(Path.of("/")), "nvme0n1p2"))
+
+		// Read-only, owning it would not let anyone write.
+		val stick = ObjectPath("$BLOCKS/sdb1")
+		val readOnly =
+			machine().mapValues { (path, interfaces) ->
+				if (path == stick)
+					interfaces + (BLOCK to interfaces.getValue(BLOCK) + ("ReadOnly" to v(true)))
+				else
+					interfaces
+			}
+
+		assertEquals(setOf(Offer.Remove, Offer.Unmount), offers(readOnly, setOf(at)))
+	}
+
+	@Test
 	fun aStickNotMountedIsListedToBeMounted_AndABlankOneToBeFormatted() {
 		val unmounted =
 			volumesOf(
@@ -505,6 +537,7 @@ class FakeUDisksTest {
 			)
 		}
 		service.answers(UDisksApi.unmount(ObjectPath("$BLOCKS/sdb1")), "unmount sdb1")
+		service.answers(UDisksApi.takeOwnership(ObjectPath("$BLOCKS/sdb1")), "own sdb1")
 		service.answers(UDisksApi.powerOff(ObjectPath("$DRIVES/stick")), "power off")
 		service.answers(UDisksApi.format(ObjectPath("$BLOCKS/sdb")), "table")
 		service.serve(UDisksApi.partition(ObjectPath("$BLOCKS/sdb"))) { called ->
@@ -520,7 +553,11 @@ class FakeUDisksTest {
 		return service
 	}
 
-	private fun volumes(bus: PrivateBus): GatedVolumes =
+	private fun volumes(
+		bus: PrivateBus,
+		type: String = "vfat",
+		barred: (Path) -> Boolean = { false },
+	): GatedVolumes =
 		GatedVolumes(
 			UDisks(
 				viewer,
@@ -528,11 +565,12 @@ class FakeUDisksTest {
 				mounts = {
 					mounts(
 						line(1, "/", "ext4", "/dev/nvme0n1p2"),
-						line(2, "/run/media/avery/STICK", "vfat", "/dev/sdb1"),
+						line(2, "/run/media/avery/STICK", type, "/dev/sdb1"),
 					)
 				},
 				tables = { emptyList() },
 				users = { listOf("vlc") },
+				barred = barred,
 			),
 		)
 
@@ -566,6 +604,59 @@ class FakeUDisksTest {
 					volumes.perform(DriveAct.Remove(key("sdb1"))),
 				)
 				assertEquals(listOf("unmount sdb1"), asked, "its power is not cut")
+			}
+		}
+
+	@Test
+	fun ownershipIsTakenThroughUDisks2_AndIsThenNoLongerOffered() =
+		live { bus ->
+			service(bus).use {
+				val volumes =
+					volumes(bus, "ext4") { it.endsWith("STICK") && "own sdb1" !in asked }
+						.also { it.refresh() }
+				val take = DriveAct.TakeOwnership(key("sdb1"))
+
+				assertEquals(DriveOutcome.Done(), volumes.perform(take))
+				assertEquals(listOf("own sdb1"), asked)
+				assertEquals(
+					DriveOutcome.Refused("STICK cannot be given to you as it is now"),
+					volumes.perform(take),
+				)
+			}
+		}
+
+	@Test
+	fun aFolderTakenIsAsOpenToOthersAsItWas() {
+		val at = java.nio.file.Files.createTempDirectory("prism-taken")
+
+		fun mode() = (java.nio.file.Files.getAttribute(at, "unix:mode") as Int) and 0xFFF
+
+		fun become(mode: Int) = java.nio.file.Files.setAttribute(at, "unix:mode", mode)
+
+		try {
+			become("555".toInt(8))
+			runBlocking { keepingMode(at) { become("700".toInt(8)) } }
+			assertEquals("755".toInt(8), mode())
+		} finally {
+			java.nio.file.Files.delete(at)
+		}
+	}
+
+	@Test
+	fun ownershipIsNotAskedAboutOnAFileSystemThatKeepsNone_AndARefusalIsSaid() =
+		live { bus ->
+			service(bus).use {
+				val take = DriveAct.TakeOwnership(key("sdb1"))
+				val fat = volumes(bus) { true }.also { it.refresh() }
+
+				assertInstanceOf(DriveOutcome.Refused::class.java, fat.perform(take))
+				assertEquals(emptyList<String>(), asked)
+
+				failing["own sdb1"] = error("NotAuthorized", "Not authorized to perform operation")
+				assertEquals(
+					DriveOutcome.Refused("You are not allowed to: take ownership of STICK"),
+					volumes(bus, "ext4") { true }.also { it.refresh() }.perform(take),
+				)
 			}
 		}
 

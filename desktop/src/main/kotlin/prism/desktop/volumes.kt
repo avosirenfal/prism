@@ -170,7 +170,7 @@ data class FormatChoice(
 )
 
 /** What can be asked of a volume. */
-enum class Offer { Mount, Unmount, Remove, Unlock, Lock, Rename, Format }
+enum class Offer { Mount, Unmount, Remove, Unlock, Lock, TakeOwnership, Rename, Format }
 
 /** Something asked of the volume [volume]. */
 sealed interface DriveAct {
@@ -211,6 +211,13 @@ sealed interface DriveAct {
 		override val volume: VolumeKey,
 	) : DriveAct {
 		override val offer get() = Offer.Lock
+	}
+
+	/** The top folder of the volume made this user's, kept on the volume; what is in it stays whose it was. */
+	data class TakeOwnership(
+		override val volume: VolumeKey,
+	) : DriveAct {
+		override val offer get() = Offer.TakeOwnership
 	}
 
 	data class Rename(
@@ -263,10 +270,24 @@ data class Volume(
 ) {
 	enum class Kind { System, Internal, Removable, Network }
 
+	/** Whether this user can write in the top folder of a mounted volume, and where not, why. */
+	enum class Writing {
+		Allowed,
+
+		/** Nobody can: the device, or how it is mounted, is read-only. */
+		ReadOnly,
+
+		/**
+		 * The file system keeps owners, and the folder is someone else's: root's, where a tool run as root made the
+		 * file system. Owning it is what would let this user write.
+		 */
+		Anothers,
+	}
+
 	sealed interface State {
 		data class Mounted(
 			val at: Path,
-			val readOnly: Boolean = false,
+			val writing: Writing = Writing.Allowed,
 		) : State
 
 		data object Unmounted : State
@@ -297,6 +318,8 @@ data class Volume(
 	 * What can be asked of it in the state it is in. Taking it away is offered of what can leave; unmounting it alone
 	 * only where that is something else (a stick's one volume unmounted, the stick left in). Formatting and renaming
 	 * are offered of an [Device.erasable] device's volumes and of no other, and formatting of none that is mounted.
+	 * Taking ownership is offered of what is plugged in, where its top folder is another's ([Writing.Anothers]): what
+	 * stays in the machine may be another person's on purpose.
 	 */
 	val offers: Set<Offer>
 		get() =
@@ -313,6 +336,9 @@ data class Volume(
 
 							if (leaves)
 								add(Offer.Unmount)
+
+							if (state.writing == Writing.Anothers && kind == Kind.Removable && removal != null)
+								add(Offer.TakeOwnership)
 						}
 						State.Unmounted -> {
 							add(Offer.Mount)
@@ -334,7 +360,8 @@ data class Volume(
 							add(Offer.Format)
 
 						val written =
-							(state as? State.Mounted)?.readOnly == false || state == State.Unmounted
+							(state is State.Mounted && state.writing != Writing.ReadOnly) ||
+								state == State.Unmounted
 
 						if (written && FileSystem.of(fileSystem) != null)
 							add(Offer.Rename)
@@ -360,6 +387,7 @@ data class Volume(
 				}
 			Offer.Unlock -> "unlocked"
 			Offer.Lock -> "locked"
+			Offer.TakeOwnership -> "given to you"
 			Offer.Rename -> "renamed"
 			Offer.Format -> "formatted"
 		}
@@ -372,6 +400,7 @@ data class Volume(
 			Offer.Remove -> removal?.label ?: "Unmount"
 			Offer.Unlock -> "Unlock…"
 			Offer.Lock -> "Lock"
+			Offer.TakeOwnership -> "Take ownership"
 			Offer.Rename -> "Rename…"
 			Offer.Format -> "Format…"
 		}

@@ -131,6 +131,9 @@ internal object UDisksApi {
 	fun setLabel(path: ObjectPath): Method<Labelling, Unit> =
 		method(UDISKS, path.value, FILESYSTEM, "SetLabel")
 
+	fun takeOwnership(path: ObjectPath): Method<Options, Unit> =
+		method(UDISKS, path.value, FILESYSTEM, "TakeOwnership")
+
 	fun format(path: ObjectPath): Method<Formatting, Unit> =
 		method(UDISKS, path.value, BLOCK, "Format")
 
@@ -164,6 +167,8 @@ class UDisks(
 	private val built: () -> Set<String> = ::builtOn,
 	/** What has files open under a mount point, by name: said where an unmount is refused for being busy. */
 	private val users: (Path) -> List<String> = ::usersOf,
+	/** Whether the folder at a mount point is not this user's to write in, though the mount can be written to. */
+	private val barred: (Path) -> Boolean = ::barredFrom,
 	private val run: (List<String>) -> String? = ::ran,
 ) : VolumeBackend {
 	private class Linked(
@@ -232,6 +237,12 @@ class UDisks(
 					unmanaged,
 					formats,
 					built(),
+					// Asked only of file systems that keep owners: the others' folders are whose the mount says.
+					all
+						.filter { it.type in OWNED }
+						.map { it.at }
+						.filter(barred)
+						.toSet(),
 				),
 				viewer,
 			)
@@ -485,6 +496,11 @@ class UDisks(
 							}
 						}
 						?: DriveOutcome.Done()
+				is DriveAct.TakeOwnership ->
+					keepingMode(volume.at) { ask(UDisksApi.takeOwnership(path), Options()) }
+						.let { it as? Reply.Failed }
+						?.let { refusal(it, "take ownership of") }
+						?: DriveOutcome.Done()
 				is DriveAct.Rename -> renamed(act, path)
 				is DriveAct.Format -> formatted(act, path)
 			}
@@ -682,6 +698,36 @@ private fun children(gvfs: Path): List<Path> =
 		emptyList()
 	} catch (unreadable: ExecutionException) {
 		emptyList()
+	}
+
+/** The file systems that keep whose each file is, of those UDisks2 changes the owner of. */
+private val OWNED = setOf("ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs")
+
+/**
+ * [taking] the ownership of the folder [at], which is then as open to others as it was: UDisks2 closes what it gives to
+ * all but its new owner (0700), which is more than was asked. Its owner can write in it, whatever it was.
+ */
+internal suspend fun <T> keepingMode(at: Path?, taking: suspend () -> T): T {
+	val before = attempted { at?.let { Files.getAttribute(it, "unix:mode") as Int } }.or { null }
+	val taken = taking()
+
+	// Refused, the folder is still another's, and its mode not this user's to set: there is nothing to put back.
+	if (at != null && before != null)
+		attempted { Files.setAttribute(at, "unix:mode", (before and MODE_BITS) or OWNERS_ALL) }.or { }
+
+	return taken
+}
+
+private const val MODE_BITS = 0xFFF
+
+/** rwx, for the owner. */
+private const val OWNERS_ALL = 0x1C0
+
+private fun barredFrom(at: Path): Boolean =
+	try {
+		!Files.isWritable(at) && !Files.getFileStore(at).isReadOnly
+	} catch (unreadable: java.io.IOException) {
+		false
 	}
 
 /** The programs with a file open, or working, under [at]: those of them this user may look at. */

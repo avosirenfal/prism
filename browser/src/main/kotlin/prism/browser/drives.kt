@@ -118,7 +118,7 @@ internal fun DriveLayer(
 		Offer.Rename -> RenameLayer(driving, volume, onEvent)
 		Offer.Unlock -> UnlockLayer(driving, volume, onEvent)
 		// Asked of the volume outright, with nothing to ask the user first.
-		Offer.Mount, Offer.Unmount, Offer.Remove, Offer.Lock -> Unit
+		Offer.Mount, Offer.Unmount, Offer.Remove, Offer.Lock, Offer.TakeOwnership -> Unit
 	}
 }
 

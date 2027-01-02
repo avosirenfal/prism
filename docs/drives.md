@@ -79,6 +79,19 @@ label cannot be set at all, and a volume is mounted at a folder named for its la
 
 prism does not mount disc images and does not burn discs.
 
+## Taking ownership
+
+A drive formatted as ext4 with GParted mounts, and nothing can be put on it: ext4 keeps whose each folder is on the
+drive itself, GParted runs as root, and so the drive's top folder is root's. Such a drive's menu has **Take
+ownership**, which has UDisks2 (`Filesystem.TakeOwnership`) make that folder the user's. An administrator's password is
+asked for, by the desktop's own prompt. It is kept on the drive, so it is done once; and it is of the top folder alone:
+what is in it already stays whose it was. UDisks2 also closes the folder to everyone else (0700); prism puts back what
+others could do there.
+
+It is offered only where it is what is missing: of a removable volume the system does not run from, mounted, not
+read-only, on a file system that keeps owners (ext2 to ext4, XFS, Btrfs, F2FS), whose top folder this user cannot
+write in. FAT32, exFAT and NTFS are mounted as the user's. What prism formats as ext4 is the user's from the start.
+
 ## Which volumes are listed
 
 The same ones GNOME's and Xfce's file managers list, by the same rules (GVfs's), so a machine set up for those is set
@@ -202,6 +215,7 @@ arranges and hides them like any other ([menus](menus.md)):
 | `builtin.unmount` | Unmount | One volume of a device that stays plugged in |
 | `builtin.eject` | Safely remove, Eject, Disconnect or Unmount, as the volume leaves | Anything that can be taken away |
 | `builtin.lock` | Lock | An unlocked volume, not mounted |
+| `builtin.own-drive` | Take ownership | A removable volume, mounted, whose top folder someone else owns and this user cannot write in |
 | `builtin.rename-drive` | Rename… | USB devices only |
 | `builtin.format` | Format… | USB devices only, and not while mounted |
 
